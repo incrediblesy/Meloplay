@@ -9,9 +9,7 @@ part 'song_state.dart';
 class SongBloc extends Bloc<SongEvent, SongState> {
   final SongRepository _repository;
 
-  SongBloc({required SongRepository repository})
-    : _repository = repository,
-      super(PlayerInitial()) {
+  SongBloc({required this._repository}) : super(PlayerInitial()) {
     on<ToggleFavorite>(_onToggleFavorite);
     on<AddToRecentlyPlayed>(_onAddToRecentlyPlayed);
   }

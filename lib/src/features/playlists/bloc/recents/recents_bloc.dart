@@ -10,9 +10,7 @@ part 'recents_state.dart';
 class RecentsBloc extends Bloc<RecentsEvent, RecentsState> {
   final SongRepository _repository;
 
-  RecentsBloc({required SongRepository repository})
-    : _repository = repository,
-      super(RecentsInitial()) {
+  RecentsBloc({required this._repository}) : super(RecentsInitial()) {
     on<FetchRecents>(_onFetchRecents);
   }
 

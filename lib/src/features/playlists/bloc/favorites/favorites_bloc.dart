@@ -10,9 +10,7 @@ part 'favorites_state.dart';
 class FavoritesBloc extends Bloc<FavoritesEvent, FavoritesState> {
   final SongRepository _repository;
 
-  FavoritesBloc({required SongRepository repository})
-    : _repository = repository,
-      super(FavoritesInitial()) {
+  FavoritesBloc({required this._repository}) : super(FavoritesInitial()) {
     on<FetchFavorites>(_onFetchFavorites);
   }
 

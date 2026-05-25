@@ -184,7 +184,7 @@ Distributed under the Attribution-NonCommercial-ShareAlike 4.0 International Lic
 ## Contact
 
 - [Email](mailto:shokh.xyz@gmail.com)
-- [GitHub](https://github.com/ShokhrukhbekYuldoshev)
+- [GitHub](https://github.com/incrediblesy)
 
 ## Show your support
 

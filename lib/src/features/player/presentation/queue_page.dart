@@ -87,7 +87,7 @@ class _QueuePageState extends State<QueuePage> {
           child: ReorderableListView.builder(
             padding: const EdgeInsets.only(bottom: 100),
             physics: const BouncingScrollPhysics(),
-            onReorder: _onReorder,
+            onReorderItem: _onReorder,
             itemCount: _playlist.length,
             itemBuilder: (context, index) {
               final song = _playlist[index];

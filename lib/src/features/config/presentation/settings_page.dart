@@ -65,7 +65,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ShareParams(
           text:
               'Check out Meloplay Music Player!\n\n'
-              'Download it from GitHub: https://github.com/ShokhrukhbekYuldoshev/Meloplay/releases\n\n',
+              'Download it from GitHub: https://github.com/incrediblesy/Meloplay/releases\n\n',
           subject: 'Meloplay Music Player',
         ),
       );
@@ -205,9 +205,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   title: const Text('GitHub Repository'),
                   subtitle: const Text('View source code on GitHub'),
                   onTap: () {
-                    _launchUrl(
-                      'https://github.com/ShokhrukhbekYuldoshev/Meloplay',
-                    );
+                    _launchUrl('https://github.com/incrediblesy/Meloplay');
                   },
                 ),
 
@@ -239,9 +237,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   title: const Text('Rate App'),
                   subtitle: const Text('Rate Meloplay on GitHub'),
                   onTap: () {
-                    _launchUrl(
-                      'https://github.com/ShokhrukhbekYuldoshev/Meloplay',
-                    );
+                    _launchUrl('https://github.com/incrediblesy/Meloplay');
                   },
                 ),
 
@@ -388,7 +384,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ElevatedButton(
             onPressed: () {
               Navigator.of(context).pop();
-              _launchUrl('https://github.com/ShokhrukhbekYuldoshev/Meloplay');
+              _launchUrl('https://github.com/incrediblesy/Meloplay');
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: Theme.of(context).colorScheme.primary,

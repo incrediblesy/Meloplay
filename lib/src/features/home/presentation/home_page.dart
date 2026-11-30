@@ -5,6 +5,7 @@ import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/shared/player_bottom_app_bar.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';
 import 'package:meloplay/src/features/config/presentation/settings_page.dart';
+import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/features/home/bloc/permission/permission_cubit.dart';
 import 'package:meloplay/src/features/home/presentation/search_page.dart';
 import 'package:meloplay/src/features/home/presentation/views/albums_view.dart';
@@ -46,12 +47,25 @@ class _HomePageState extends State<HomePage>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final navBg = ThemeColors.navBarSurface(context);
 
-    return BlocListener<PlayerBloc, PlayerState>(
-      listenWhen: (prev, curr) =>
-          curr.errorMessage != null && prev.errorMessage != curr.errorMessage,
-      listener: (context, state) {
-        AppSnackBar.show(context, state.errorMessage!, isError: true);
-      },
+    return MultiBlocListener(
+      listeners: [
+        BlocListener<PlayerBloc, PlayerState>(
+          listenWhen: (prev, curr) =>
+              curr.errorMessage != null && prev.errorMessage != curr.errorMessage,
+          listener: (context, state) {
+            AppSnackBar.show(context, state.errorMessage!, isError: true);
+          },
+        ),
+        BlocListener<PermissionCubit, PermissionState>(
+          listenWhen: (prev, curr) => !prev.isGranted && curr.isGranted,
+          listener: (context, _) {
+            final homeBloc = context.read<HomeBloc>();
+            if (homeBloc.state.songs.isEmpty && !homeBloc.state.isLoading) {
+              homeBloc.add(GetSongsEvent());
+            }
+          },
+        ),
+      ],
       child: Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: DecoratedBox(

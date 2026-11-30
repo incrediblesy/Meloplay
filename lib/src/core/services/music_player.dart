@@ -82,7 +82,7 @@ class JustAudioPlayer implements MusicPlayer {
   final AndroidEqualizer _equalizer;
 
   late final AudioPlayer _player;
-  bool _initialized = false;
+  Future<void>? _initFuture;
   MeloplayAudioHandler? _audioHandler;
   List<SongModel> _currentPlaylist = [];
   final StreamController<List<SongModel>> _queueController =
@@ -234,10 +234,9 @@ class JustAudioPlayer implements MusicPlayer {
   // ==================== INIT & LOAD METHODS ====================
 
   @override
-  Future<void> init() async {
-    if (_initialized) return;
-    _initialized = true;
+  Future<void> init() => _initFuture ??= _doInit();
 
+  Future<void> _doInit() async {
     _player =
         _providedPlayer ??
         AudioPlayer(
@@ -677,7 +676,7 @@ class JustAudioPlayer implements MusicPlayer {
 
   @override
   Future<void> dispose() async {
-    _initialized = false;
+    _initFuture = null;
     await _recentTrackSub?.cancel();
     await _positionPersistSub?.cancel();
     await _becomingNoisySub?.cancel();

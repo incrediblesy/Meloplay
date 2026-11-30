@@ -1,14 +1,31 @@
 part of 'theme_bloc.dart';
 
 class ThemeState extends Equatable {
-  final String theme;
+  const ThemeState({
+    required this.accentName,
+    this.themeMode = ThemeMode.system,
+    this.amoledBlack = false,
+  });
 
-  const ThemeState({required this.theme});
+  final String accentName;
+  final ThemeMode themeMode;
+  final bool amoledBlack;
 
-  ThemeState copyWith({String? theme}) {
-    return ThemeState(theme: theme ?? this.theme);
+  /// Backwards-compatible alias for [accentName].
+  String get theme => accentName;
+
+  ThemeState copyWith({
+    String? accentName,
+    ThemeMode? themeMode,
+    bool? amoledBlack,
+  }) {
+    return ThemeState(
+      accentName: accentName ?? this.accentName,
+      themeMode: themeMode ?? this.themeMode,
+      amoledBlack: amoledBlack ?? this.amoledBlack,
+    );
   }
 
   @override
-  List<Object> get props => [theme];
+  List<Object> get props => [accentName, themeMode, amoledBlack];
 }

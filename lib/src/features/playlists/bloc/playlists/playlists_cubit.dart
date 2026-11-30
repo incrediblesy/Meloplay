@@ -9,9 +9,11 @@ import 'package:on_audio_query/on_audio_query.dart';
 part 'playlists_state.dart';
 
 class PlaylistsCubit extends Cubit<PlaylistsState> {
-  PlaylistsCubit() : super(PlaylistsInitial());
+  PlaylistsCubit({PlaylistDB? dbService})
+    : _dbService = dbService ?? PlaylistDB(),
+      super(PlaylistsInitial());
 
-  final PlaylistDB _dbService = PlaylistDB();
+  final PlaylistDB _dbService;
 
   Future<void> queryPlaylists() async {
     try {

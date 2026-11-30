@@ -2,6 +2,7 @@
 import 'package:bloc/bloc.dart';
 import 'package:flutter/foundation.dart';
 import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
+import 'package:on_audio_query/on_audio_query.dart';
 
 part 'song_event.dart';
 part 'song_state.dart';
@@ -9,9 +10,27 @@ part 'song_state.dart';
 class SongBloc extends Bloc<SongEvent, SongState> {
   final SongRepository _repository;
 
-  SongBloc({required this._repository}) : super(PlayerInitial()) {
+  SongBloc({required this._repository}) : super(SongInitial()) {
     on<ToggleFavorite>(_onToggleFavorite);
     on<AddToRecentlyPlayed>(_onAddToRecentlyPlayed);
+    on<DeleteSong>(_onDeleteSong);
+  }
+
+  bool isFavorite(String songId) => _repository.isFavorite(songId);
+
+  Stream<Set<String>> get favoritesStream => _repository.favoritesStream;
+
+  Future<void> _onDeleteSong(
+    DeleteSong event,
+    Emitter<SongState> emit,
+  ) async {
+    emit(DeleteSongInProgress());
+    try {
+      await _repository.deleteSong(event.song);
+      emit(DeleteSongSuccess());
+    } catch (e) {
+      emit(DeleteSongFailure(e.toString()));
+    }
   }
 
   Future<void> _onToggleFavorite(

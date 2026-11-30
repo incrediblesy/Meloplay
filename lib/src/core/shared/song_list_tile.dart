@@ -1,18 +1,20 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:just_audio/just_audio.dart';
-import 'package:just_audio_background/just_audio_background.dart';
-import 'package:lottie/lottie.dart';
-import 'package:meloplay/src/core/theme/theme_colors.dart';
+import 'package:meloplay/src/core/extensions/song_model_extensions.dart';
+import 'package:meloplay/src/core/helpers/app_snackbar.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
+import 'package:meloplay/src/features/playlists/bloc/song/song_bloc.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 
-import 'package:meloplay/src/core/constants/assets.dart';
-import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/extensions/int_extensions.dart';
 import 'package:meloplay/src/core/helpers/helpers.dart';
 import 'package:meloplay/src/core/helpers/show_player_sheet.dart';
-import 'package:meloplay/src/core/services/music_player.dart';
 import 'package:meloplay/src/core/shared/add_to_playlist_dialog.dart';
+import 'package:meloplay/src/core/shared/animated_eq_bars.dart';
+import 'package:meloplay/src/core/shared/app_dialog.dart';
+import 'package:meloplay/src/core/shared/cached_artwork.dart';
+import 'package:meloplay/src/core/shared/track_info_sheet.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 
 class SongListTile extends StatefulWidget {
@@ -26,6 +28,7 @@ class SongListTile extends StatefulWidget {
   // For queue
   final bool isQueueMode;
   final VoidCallback? removeFromQueue;
+  final VoidCallback? onRemoveFromPlaylist;
 
   const SongListTile({
     super.key,
@@ -37,6 +40,7 @@ class SongListTile extends StatefulWidget {
     this.onSelectionChanged,
     this.isQueueMode = false,
     this.removeFromQueue,
+    this.onRemoveFromPlaylist,
   });
 
   @override
@@ -44,227 +48,210 @@ class SongListTile extends StatefulWidget {
 }
 
 class _SongListTileState extends State<SongListTile> {
-  final player = sl<MusicPlayer>();
-
   @override
   Widget build(BuildContext context) {
     if (widget.isSelectionMode) {
       return _buildSelectionTile();
     }
 
-    return StreamBuilder<SequenceState?>(
-      key: ValueKey(widget.song.id),
-      stream: player.sequenceState,
-      builder: (context, snapshot) {
-        MediaItem? currentMediaItem;
-        if (snapshot.hasData) {
-          var sequence = snapshot.data;
-          currentMediaItem = sequence!.currentSource?.tag as MediaItem?;
-        }
-
-        return _buildNormalTile(currentMediaItem);
+    final songId = widget.song.id.toString();
+    return BlocSelector<PlayerBloc, PlayerState, bool>(
+      selector: (state) => state.currentSong?.id == songId,
+      builder: (context, isCurrent) {
+        return _buildNormalTile(isCurrent);
       },
     );
   }
 
-  Widget _buildNormalTile(MediaItem? currentMediaItem) {
-    final isPlaying = currentMediaItem?.id == widget.song.id.toString();
+  Widget _buildNormalTile(bool isCurrent) {
+    final colorScheme = Theme.of(context).colorScheme;
 
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        color: isPlaying
-            ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.1)
-            : ThemeColors.surfaceColor(context),
-      ),
-      child: ListTile(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        onTap: () async {
-          MediaItem mediaItem = player.getMediaItemFromSong(widget.song);
-
-          if (currentMediaItem?.id == mediaItem.id) {
-            if (context.mounted) {
+    final tile = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+      child: Material(
+        color: isCurrent
+            ? colorScheme.primary.withValues(alpha: 0.14)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () {
+            if (isCurrent) {
               showPlayerSheet(context);
+            } else {
+              context.read<PlayerBloc>().add(
+                PlayerLoadPlaylist(
+                  mediaItem: widget.song.toMediaItem(),
+                  playlist: widget.songs,
+                ),
+              );
             }
-          } else {
-            context.read<PlayerBloc>().add(
-              PlayerLoadPlaylist(mediaItem: mediaItem, playlist: widget.songs),
-            );
-          }
-        },
-        leading: widget.showAlbumArt ? _buildLeading(currentMediaItem) : null,
-        title: _buildTitle(currentMediaItem, context),
-        subtitle: _buildSubtitle(),
-        trailing: _buildTrailing(context, isPlaying),
-        dense: true,
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              children: [
+                if (widget.showAlbumArt) ...[
+                  _buildLeading(isCurrent),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildTitle(isCurrent, context),
+                      const SizedBox(height: 3),
+                      _buildSubtitle(),
+                    ],
+                  ),
+                ),
+                _buildTrailing(context, isCurrent),
+              ],
+            ),
+          ),
+        ),
       ),
     );
+
+    return tile;
   }
 
   Widget _buildSelectionTile() {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+      child: Material(
         color: widget.isSelected
-            ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.15)
-            : ThemeColors.surfaceColor(context),
-        border: widget.isSelected
-            ? Border.all(
-                color: Theme.of(
-                  context,
-                ).colorScheme.primary.withValues(alpha: 0.3),
-                width: 1,
-              )
-            : null,
-      ),
-      child: CheckboxListTile(
-        value: widget.isSelected,
-        onChanged: widget.onSelectionChanged,
-        secondary: widget.showAlbumArt ? _buildSelectionArtwork() : null,
-        title: Text(
-          widget.song.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontWeight: widget.isSelected ? FontWeight.bold : FontWeight.normal,
+            ? colorScheme.primary.withValues(alpha: 0.14)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => widget.onSelectionChanged?.call(!widget.isSelected),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              children: [
+                if (widget.showAlbumArt) ...[
+                  CachedArtwork(
+                    id: widget.song.albumId ?? 0,
+                    type: ArtworkType.ALBUM,
+                    size: 48,
+                    decodeSize: 96,
+                    borderRadius: 10,
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.song.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: widget.isSelected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: widget.isSelected
+                              ? colorScheme.primary
+                              : colorScheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      _buildSubtitle(),
+                    ],
+                  ),
+                ),
+                Checkbox(
+                  value: widget.isSelected,
+                  onChanged: widget.onSelectionChanged,
+                  activeColor: colorScheme.primary,
+                  checkColor: colorScheme.onPrimary,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        subtitle: Text(
-          widget.song.artist ?? 'Unknown',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 12, color: ThemeColors.iconColor(context)),
-        ),
-        activeColor: Theme.of(context).colorScheme.primary,
-        checkColor: Theme.of(context).colorScheme.onPrimary,
-        controlAffinity: ListTileControlAffinity.trailing,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       ),
     );
   }
 
-  Widget _buildSelectionArtwork() {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      child: QueryArtworkWidget(
-        keepOldArtwork: true,
-        id: widget.song.albumId ?? 0,
-        type: ArtworkType.ALBUM,
-        size: 100,
-        nullArtworkWidget: Container(
-          width: 50,
-          height: 50,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
-            color: Colors.grey.withValues(alpha: 0.2),
-          ),
-          child: Icon(
-            Icons.music_note,
-            size: 20,
-            color: ThemeColors.iconColor(context),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _buildLeading(bool isCurrent) {
+    final colorScheme = Theme.of(context).colorScheme;
 
-  Widget? _buildLeading(MediaItem? currentMediaItem) {
-    final isPlaying = currentMediaItem?.id == widget.song.id.toString();
-
-    return Stack(
-      children: [
-        QueryArtworkWidget(
-          keepOldArtwork: true,
-          id: widget.song.albumId ?? 0,
-          type: ArtworkType.ALBUM,
-          size: 100,
-
-          nullArtworkWidget: Container(
-            width: 50,
-            height: 50,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(50),
-              color: Colors.grey.withValues(alpha: 0.2),
-            ),
-            child: Icon(
-              Icons.music_note,
-              size: 20,
-              color: ThemeColors.iconColor(context),
-            ),
+    return SizedBox(
+      width: 48,
+      height: 48,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          CachedArtwork(
+            id: widget.song.albumId ?? 0,
+            type: ArtworkType.ALBUM,
+            fallbackAudioId: widget.song.id,
+            size: 48,
+            decodeSize: 256,
+            borderRadius: 10,
           ),
-        ),
-        if (isPlaying)
-          Positioned.fill(
-            child: Container(
+          if (isCurrent)
+            DecoratedBox(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(50),
-                color: Colors.black.withValues(alpha: 0.5),
+                borderRadius: BorderRadius.circular(10),
+                color: Colors.black.withValues(alpha: 0.52),
               ),
               child: Center(
-                child: StreamBuilder<bool>(
-                  stream: player.playing,
-                  builder: (context, snapshot) {
-                    final isPlaying = snapshot.data ?? false;
-
-                    return AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 200),
-                      child: isPlaying
-                          ? ColorFiltered(
-                              colorFilter: ColorFilter.mode(
-                                Theme.of(context).colorScheme.primary,
-                                BlendMode.srcIn,
-                              ),
-                              child: Lottie.asset(
-                                Assets.playingAnimation,
-                                animate: true,
-                                height: 28,
-                                width: 28,
-                              ),
-                            )
-                          : Icon(
-                              Icons.play_arrow,
-                              color: Theme.of(context).colorScheme.primary,
-                              size: 24,
-                            ),
+                child: BlocSelector<PlayerBloc, PlayerState, bool>(
+                  selector: (state) => state.isPlaying,
+                  builder: (context, isPlaying) {
+                    return AnimatedEqBars(
+                      isPlaying: isPlaying,
+                      color: colorScheme.primary,
+                      size: 20,
                     );
                   },
                 ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 
-  Widget _buildTitle(MediaItem? currentMediaItem, BuildContext context) {
-    final isPlaying = currentMediaItem?.id == widget.song.id.toString();
-
+  Widget _buildTitle(bool isCurrent, BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Text(
       widget.song.title,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
-        fontWeight: isPlaying ? FontWeight.bold : FontWeight.w500,
-        color: isPlaying ? Theme.of(context).colorScheme.primary : null,
-        fontSize: 14,
+        fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
+        color: isCurrent ? colorScheme.primary : colorScheme.onSurface,
+        fontSize: 15,
+        letterSpacing: -0.1,
       ),
     );
   }
 
   Widget _buildSubtitle() {
     final artist = widget.song.artist ?? 'Unknown';
-
-    // duration
     final duration = widget.song.duration ?? 0;
-    var subtitle = '$artist • ${duration.toHms()}';
     return Text(
-      subtitle,
+      '$artist • ${duration.toHms()}',
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontSize: 12),
+      style: TextStyle(
+        fontSize: 12.5,
+        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+      ),
     );
   }
 
@@ -312,112 +299,127 @@ class _SongListTileState extends State<SongListTile> {
           case 'share':
             shareSong(context, widget.song.data, widget.song.title);
             break;
+          case 'details':
+            showTrackInfoSheet(context, widget.song);
+            break;
+          case 'remove_from_playlist':
+            widget.onRemoveFromPlaylist?.call();
+            break;
         }
       },
-      itemBuilder: (context) => [
-        const PopupMenuItem(
-          value: 'play_next',
-          child: Row(
-            children: [
-              Icon(Icons.playlist_play, size: 20),
-              SizedBox(width: 12),
-              Text('Play next'),
-            ],
+      itemBuilder: (context) {
+        final l10n = AppLocalizations.of(context);
+        return [
+          if (widget.onRemoveFromPlaylist != null)
+            PopupMenuItem(
+              value: 'remove_from_playlist',
+              child: Row(
+                children: [
+                  const Icon(Icons.playlist_remove_rounded, size: 20),
+                  const SizedBox(width: 12),
+                  Text(l10n.tr('removeFromPlaylist')),
+                ],
+              ),
+            ),
+          PopupMenuItem(
+            value: 'details',
+            child: Row(
+              children: [
+                const Icon(Icons.info_outline_rounded, size: 20),
+                const SizedBox(width: 12),
+                Text(l10n.tr('trackDetails')),
+              ],
+            ),
           ),
-        ),
-        const PopupMenuItem(
-          value: 'add_to_queue',
-          child: Row(
-            children: [
-              Icon(Icons.queue_music, size: 20),
-              SizedBox(width: 12),
-              Text('Add to queue'),
-            ],
+          PopupMenuItem(
+            value: 'play_next',
+            child: Row(
+              children: [
+                const Icon(Icons.playlist_play, size: 20),
+                const SizedBox(width: 12),
+                Text(l10n.tr('playNext')),
+              ],
+            ),
           ),
-        ),
-        const PopupMenuDivider(),
-        const PopupMenuItem(
-          value: 'add_to_playlist',
-          child: Row(
-            children: [
-              Icon(Icons.playlist_add, size: 20),
-              SizedBox(width: 12),
-              Text('Add to playlist'),
-            ],
+          PopupMenuItem(
+            value: 'add_to_queue',
+            child: Row(
+              children: [
+                const Icon(Icons.queue_music, size: 20),
+                const SizedBox(width: 12),
+                Text(l10n.tr('addToQueue')),
+              ],
+            ),
           ),
-        ),
-        const PopupMenuItem(
-          value: 'share',
-          child: Row(
-            children: [
-              Icon(Icons.share, size: 20),
-              SizedBox(width: 12),
-              Text('Share'),
-            ],
+          const PopupMenuDivider(),
+          PopupMenuItem(
+            value: 'add_to_playlist',
+            child: Row(
+              children: [
+                const Icon(Icons.playlist_add, size: 20),
+                const SizedBox(width: 12),
+                Text(l10n.tr('addToPlaylist')),
+              ],
+            ),
           ),
-        ),
-        const PopupMenuItem(
-          value: 'delete',
-          child: Row(
-            children: [
-              Icon(Icons.delete_outline, size: 20, color: Colors.red),
-              SizedBox(width: 12),
-              Text('Delete', style: TextStyle(color: Colors.red)),
-            ],
+          PopupMenuItem(
+            value: 'share',
+            child: Row(
+              children: [
+                const Icon(Icons.share, size: 20),
+                const SizedBox(width: 12),
+                Text(l10n.tr('share')),
+              ],
+            ),
           ),
-        ),
-      ],
+          PopupMenuItem(
+            value: 'delete',
+            child: Row(
+              children: [
+                const Icon(Icons.delete_outline, size: 20, color: Colors.red),
+                const SizedBox(width: 12),
+                Text(
+                  l10n.tr('delete'),
+                  style: const TextStyle(color: Colors.red),
+                ),
+              ],
+            ),
+          ),
+        ];
+      },
     );
   }
 
   void _addToQueue() {
-    final player = sl<MusicPlayer>();
-    player.addToQueue(widget.song);
+    context.read<PlayerBloc>().add(PlayerAddToQueue(widget.song));
+    AppSnackBar.show(context, 'Added to queue: ${widget.song.title}');
   }
 
   void _addToQueueNext() {
-    final player = sl<MusicPlayer>();
-    player.addToQueueNext(widget.song);
+    context.read<PlayerBloc>().add(PlayerAddToQueueNext(widget.song));
+    AppSnackBar.show(context, 'Playing next: ${widget.song.title}');
   }
 
   void _showAddToPlaylistDialog() {
-    showDialog(
-      context: context,
-      builder: (context) => AddToPlaylistDialog(song: widget.song),
-    );
+    showAddToPlaylistSheet(context, widget.song);
   }
 
-  void _showDeleteConfirmationDialog() {
-    showDialog(
+  Future<void> _showDeleteConfirmationDialog() async {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await showAppConfirmDialog(
       context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          title: const Text('Delete Song'),
-          content: Text(
-            'Are you sure you want to delete "${widget.song.title}"? This action cannot be undone.',
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                // TODO : implement delete song
-                Navigator.of(context).pop();
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('Delete'),
-            ),
-          ],
-        );
-      },
+      title: l10n.tr('deleteSongTitle'),
+      message:
+          '${l10n.tr('delete')} "${widget.song.title}"?',
+      confirmLabel: l10n.tr('delete'),
+      isDestructive: true,
+      icon: Icons.delete_outline_rounded,
     );
+    if (!confirmed || !mounted) return;
+
+    context.read<PlayerBloc>().add(PlayerRemoveSongById(widget.song.id));
+    context.read<SongBloc>().add(DeleteSong(widget.song));
+    context.read<HomeBloc>().add(GetSongsEvent());
+    AppSnackBar.show(context, 'Deleted "${widget.song.title}"');
   }
 }

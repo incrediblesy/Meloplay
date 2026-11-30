@@ -1,9 +1,10 @@
-import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/features/home/data/models/search_result.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 
 class SearchRepository {
-  final _audioQuery = sl<OnAudioQuery>();
+  SearchRepository({required this._audioQuery});
+
+  final OnAudioQuery _audioQuery;
 
   Future<SearchResultModel> search(String query) async {
     final List<dynamic> songs = await _audioQuery.queryWithFilters(

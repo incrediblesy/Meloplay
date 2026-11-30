@@ -1,0 +1,96 @@
+import 'dart:io';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/helpers/app_snackbar.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/services/backup_service.dart';
+import 'package:meloplay/src/features/playlists/bloc/favorites/favorites_bloc.dart';
+import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
+
+/// Bottom sheet form for restoring playlists, favorites, and settings from JSON.
+class RestoreBackupSheetContent extends StatefulWidget {
+  const RestoreBackupSheetContent({super.key, required this.parentContext});
+
+  final BuildContext parentContext;
+
+  @override
+  State<RestoreBackupSheetContent> createState() =>
+      _RestoreBackupSheetContentState();
+}
+
+class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _restore() async {
+    final input = _controller.text.trim();
+    if (input.isEmpty) return;
+
+    try {
+      String rawJson = input;
+      if (!input.startsWith('{')) {
+        final file = File(input);
+        if (!await file.exists()) {
+          if (mounted) {
+            AppSnackBar.show(context, 'File not found', isError: true);
+          }
+          return;
+        }
+        rawJson = await file.readAsString();
+      }
+
+      final summary = await BackupService().restoreFromJson(rawJson);
+      if (!mounted) return;
+
+      final parent = widget.parentContext;
+      if (parent.mounted) {
+        parent.read<PlaylistsCubit>().queryPlaylists();
+        parent.read<FavoritesBloc>().add(FetchFavorites());
+      }
+      Navigator.of(context).pop();
+      if (parent.mounted) {
+        AppSnackBar.show(
+          parent,
+          'Restored ${summary.playlistsCount} playlists & ${summary.favoritesCount} favorites',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        AppSnackBar.show(context, 'Invalid backup: $e', isError: true);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _controller,
+          maxLines: 5,
+          minLines: 3,
+          decoration: InputDecoration(
+            hintText: '{"version": 1, ...} or /storage/emulated/0/...',
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        FilledButton.icon(
+          onPressed: _restore,
+          icon: const Icon(Icons.restore_rounded),
+          label: Text(AppLocalizations.of(context).tr('restore')),
+        ),
+      ],
+    );
+  }
+}

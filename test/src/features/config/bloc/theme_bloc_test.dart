@@ -1,0 +1,52 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/services/hive_box.dart';
+import 'package:meloplay/src/core/theme/app_accent.dart';
+import 'package:meloplay/src/features/config/bloc/theme/theme_bloc.dart';
+
+import '../../../../helpers/fake_storage.dart';
+
+void main() {
+  group('ThemeBloc', () {
+    test('initializes with Violet accent, system mode, and non-AMOLED by default', () {
+      final storage = FakeAppStorage();
+      final bloc = ThemeBloc(storage: storage);
+
+      expect(bloc.state.accentName, AppAccents.violet.name);
+      expect(bloc.state.themeMode, ThemeMode.system);
+      expect(bloc.state.amoledBlack, false);
+      bloc.close();
+    });
+
+    test('reads persisted theme mode, accent, and AMOLED flag from storage', () async {
+      final storage = FakeAppStorage();
+      await storage.setValue(HiveBox.themeKey, AppAccents.emerald.name);
+      await storage.setValue(HiveBox.themeModeKey, ThemeMode.dark.index);
+      await storage.setValue(HiveBox.amoledBlackKey, true);
+      final bloc = ThemeBloc(storage: storage);
+
+      expect(bloc.state.accentName, AppAccents.emerald.name);
+      expect(bloc.state.themeMode, ThemeMode.dark);
+      expect(bloc.state.amoledBlack, true);
+      bloc.close();
+    });
+
+    test('ChangeThemeMode, ChangeAccent, and ToggleAmoledBlack persist state', () async {
+      final storage = FakeAppStorage();
+      final bloc = ThemeBloc(storage: storage);
+
+      bloc.add(ChangeThemeMode(ThemeMode.light));
+      bloc.add(ChangeAccent(AppAccents.ocean.name));
+      bloc.add(ToggleAmoledBlack(true));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(bloc.state.themeMode, ThemeMode.light);
+      expect(bloc.state.accentName, AppAccents.ocean.name);
+      expect(bloc.state.amoledBlack, true);
+      expect(storage.getValue<int>(HiveBox.themeModeKey, defaultValue: 0), ThemeMode.light.index);
+      expect(storage.getValue<String>(HiveBox.themeKey, defaultValue: ''), AppAccents.ocean.name);
+      expect(storage.getValue<bool>(HiveBox.amoledBlackKey, defaultValue: false), true);
+      await bloc.close();
+    });
+  });
+}

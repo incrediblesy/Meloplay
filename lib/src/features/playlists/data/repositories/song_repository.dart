@@ -1,13 +1,27 @@
-// lib/src/data/repositories/song_repository.dart
-import 'package:hive/hive.dart';
-import 'package:meloplay/src/core/di/service_locator.dart';
+import 'dart:async';
+import 'dart:io';
+
+import 'package:meloplay/src/core/services/app_storage.dart';
 import 'package:meloplay/src/core/services/hive_box.dart';
+import 'package:meloplay/src/core/services/playlist_db.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 
 class SongRepository {
+  SongRepository({
+    required this._storage,
+    required this._audioQuery,
+    required this._playlistDb,
+  });
+
   static const int maxRecentlyPlayed = 50;
 
-  Box get _box => Hive.box(HiveBox.boxName);
+  final AppStorage _storage;
+  final OnAudioQuery _audioQuery;
+  final PlaylistDB _playlistDb;
+  final StreamController<Set<String>> _favoritesController =
+      StreamController<Set<String>>.broadcast();
+
+  Stream<Set<String>> get favoritesStream => _favoritesController.stream;
 
   // ==================== FAVORITES ====================
 
@@ -20,22 +34,24 @@ class SongRepository {
       favorites.add(songId);
     }
 
-    await _box.put(HiveBox.favoriteSongsKey, favorites);
+    await _storage.setValue(HiveBox.favoriteSongsKey, favorites);
+    _favoritesController.add(favorites.toSet());
   }
 
   Future<void> addToFavorites(String songId) async {
     final favorites = _getFavoriteIds();
     if (!favorites.contains(songId)) {
       favorites.add(songId);
-      await _box.put(HiveBox.favoriteSongsKey, favorites);
+      await _storage.setValue(HiveBox.favoriteSongsKey, favorites);
+      _favoritesController.add(favorites.toSet());
     }
   }
 
   Future<void> removeFromFavorites(String songId) async {
     final favorites = _getFavoriteIds();
-    if (favorites.contains(songId)) {
-      favorites.remove(songId);
-      await _box.put(HiveBox.favoriteSongsKey, favorites);
+    if (favorites.remove(songId)) {
+      await _storage.setValue(HiveBox.favoriteSongsKey, favorites);
+      _favoritesController.add(favorites.toSet());
     }
   }
 
@@ -61,12 +77,11 @@ class SongRepository {
     recents.remove(songId);
     recents.insert(0, songId);
 
-    // Keep only last 50
     if (recents.length > maxRecentlyPlayed) {
       recents.removeRange(maxRecentlyPlayed, recents.length);
     }
 
-    await _box.put(HiveBox.recentlyPlayedSongsKey, recents);
+    await _storage.setValue(HiveBox.recentlyPlayedSongsKey, recents);
   }
 
   Future<List<SongModel>> getRecentlyPlayedSongs() async {
@@ -78,7 +93,6 @@ class SongRepository {
         .where((song) => recentIds.contains(song.id.toString()))
         .toList();
 
-    // Sort by the order in recentIds
     songs.sort((a, b) {
       final indexA = recentIds.indexOf(a.id.toString());
       final indexB = recentIds.indexOf(b.id.toString());
@@ -94,26 +108,103 @@ class SongRepository {
   }
 
   Future<void> clearRecentlyPlayed() async {
-    await _box.put(HiveBox.recentlyPlayedSongsKey, <String>[]);
+    await _storage.setValue(HiveBox.recentlyPlayedSongsKey, <String>[]);
+  }
+
+  // ==================== PLAY COUNTS / MOST PLAYED ====================
+
+  Map<String, int> _getPlayCountsMap() {
+    final raw = _storage.getNullable<Map<dynamic, dynamic>>(
+      HiveBox.playCountsKey,
+    );
+    if (raw == null) return {};
+    return {
+      for (final entry in raw.entries)
+        entry.key.toString(): (entry.value as num?)?.toInt() ?? 0,
+    };
+  }
+
+  Future<void> incrementPlayCount(String songId) async {
+    final counts = _getPlayCountsMap();
+    counts[songId] = (counts[songId] ?? 0) + 1;
+    await _storage.setValue(HiveBox.playCountsKey, counts);
+  }
+
+  int getPlayCount(String songId) => _getPlayCountsMap()[songId] ?? 0;
+
+  int getTotalPlays() {
+    final counts = _getPlayCountsMap();
+    return counts.values.fold<int>(0, (sum, c) => sum + c);
+  }
+
+  Future<List<SongModel>> getMostPlayedSongs({int limit = 50}) async {
+    final counts = _getPlayCountsMap();
+    if (counts.isEmpty) return [];
+
+    final allSongs = await _getAllSongs();
+    final played = allSongs
+        .where((song) => (counts[song.id.toString()] ?? 0) > 0)
+        .toList();
+
+    played.sort((a, b) {
+      final countA = counts[a.id.toString()] ?? 0;
+      final countB = counts[b.id.toString()] ?? 0;
+      return countB.compareTo(countA);
+    });
+
+    return played.length > limit ? played.sublist(0, limit) : played;
+  }
+
+  // ==================== DELETE SONG ====================
+
+  /// Deletes the audio file from device storage (if accessible) and cleans up
+  /// references in favorites, recently played, and custom playlists.
+  Future<bool> deleteSong(SongModel song) async {
+    final songIdStr = song.id.toString();
+
+    if (song.data.isNotEmpty) {
+      final file = File(song.data);
+      if (await file.exists()) {
+        await file.delete();
+      }
+    }
+
+    await removeFromFavorites(songIdStr);
+
+    final recents = _getRecentIds();
+    if (recents.remove(songIdStr)) {
+      await _storage.setValue(HiveBox.recentlyPlayedSongsKey, recents);
+    }
+
+    final counts = _getPlayCountsMap();
+    if (counts.remove(songIdStr) != null) {
+      await _storage.setValue(HiveBox.playCountsKey, counts);
+    }
+
+    await _playlistDb.removeSongFromAllPlaylists(song.id);
+    return true;
   }
 
   // ==================== PRIVATE HELPERS ====================
 
   List<String> _getFavoriteIds() {
-    final favorites = _box.get(HiveBox.favoriteSongsKey);
+    final favorites = _storage.getNullable<List<dynamic>>(
+      HiveBox.favoriteSongsKey,
+    );
     if (favorites == null) return [];
-    return List<String>.from(favorites);
+    return favorites.map((e) => e.toString()).toList();
   }
 
   List<String> _getRecentIds() {
-    final recents = _box.get(HiveBox.recentlyPlayedSongsKey);
+    final recents = _storage.getNullable<List<dynamic>>(
+      HiveBox.recentlyPlayedSongsKey,
+    );
     if (recents == null) return [];
-    return List<String>.from(recents);
+    return recents.map((e) => e.toString()).toList();
   }
 
   Future<List<SongModel>> _getAllSongs() async {
-    final audioQuery = sl<OnAudioQuery>();
-    return await audioQuery.querySongs(uriType: UriType.EXTERNAL);
+    return await _audioQuery.querySongs(uriType: UriType.EXTERNAL);
   }
 
   // ==================== UTILITY ====================
@@ -127,7 +218,7 @@ class SongRepository {
   }
 
   Future<void> clearAll() async {
-    await _box.put(HiveBox.favoriteSongsKey, <String>[]);
-    await _box.put(HiveBox.recentlyPlayedSongsKey, <String>[]);
+    await _storage.setValue(HiveBox.favoriteSongsKey, <String>[]);
+    await _storage.setValue(HiveBox.recentlyPlayedSongsKey, <String>[]);
   }
 }

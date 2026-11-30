@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:just_audio_background/just_audio_background.dart';
+import 'package:audio_service/audio_service.dart';
 import 'package:meloplay/src/core/services/music_player.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 
@@ -19,6 +19,8 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   StreamSubscription? _durationSub;
   StreamSubscription? _shuffleSub;
   StreamSubscription? _loopSub;
+  StreamSubscription? _queueSub;
+  StreamSubscription? _speedSub;
 
   PlayerBloc(this._player) : super(const PlayerState()) {
     on<PlayerInit>(_onInit);
@@ -30,6 +32,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     on<PlayerPrevious>((e, emit) => _player.seekToPrevious());
     on<PlayerSetShuffle>(_onSetShuffle);
     on<PlayerSetLoopMode>(_onSetLoopMode);
+    on<PlayerSetSpeed>(_onSetSpeed);
     on<PlayerPositionChanged>(
       (e, emit) => emit(state.copyWith(position: e.position)),
     );
@@ -37,6 +40,55 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     on<PlayerPlayingChanged>(
       (e, emit) => emit(state.copyWith(isPlaying: e.playing)),
     );
+    on<PlayerDurationChanged>(
+      (e, emit) => emit(state.copyWith(duration: e.duration)),
+    );
+    on<PlayerShuffleChanged>(
+      (e, emit) => emit(state.copyWith(isShuffleEnabled: e.enabled)),
+    );
+    on<PlayerLoopModeChanged>(
+      (e, emit) => emit(state.copyWith(loopMode: e.loopMode)),
+    );
+    on<PlayerQueueChanged>((e, emit) {
+      if (e.queue.isEmpty) {
+        emit(
+          state.copyWith(
+            playlist: const [],
+            clearCurrentSong: true,
+            currentIndex: 0,
+            isPlaying: false,
+            position: Duration.zero,
+            duration: Duration.zero,
+          ),
+        );
+      } else {
+        emit(state.copyWith(playlist: e.queue));
+      }
+    });
+    on<PlayerSpeedChanged>(
+      (e, emit) => emit(state.copyWith(speed: e.speed)),
+    );
+    on<PlayerAddToQueue>((e, emit) => _player.addToQueue(e.song));
+    on<PlayerAddToQueueNext>((e, emit) => _player.addToQueueNext(e.song));
+    on<PlayerRemoveFromQueue>((e, emit) => _player.removeFromQueue(e.index));
+    on<PlayerRemoveSongById>((e, emit) => _player.removeSongById(e.songId));
+    on<PlayerMoveInQueue>(
+      (e, emit) => _player.moveInQueue(e.oldIndex, e.newIndex),
+    );
+    on<PlayerClearQueue>((e, emit) async {
+      await _player.clearQueue();
+      emit(
+        state.copyWith(
+          playlist: const [],
+          clearCurrentSong: true,
+          currentIndex: 0,
+          isPlaying: false,
+          position: Duration.zero,
+          duration: Duration.zero,
+        ),
+      );
+    });
+    on<PlayerSetSkipSilence>(_onSetSkipSilence);
     on<StartSleepTimer>(_onStartSleepTimer);
     on<CancelSleepTimer>(_onCancelSleepTimer);
     on<UpdateSleepTimer>(_onUpdateSleepTimer);
@@ -44,6 +96,8 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
   Future<void> _onInit(PlayerInit event, Emitter<PlayerState> emit) async {
     await _player.init();
+
+    await _cancelSubscriptions();
 
     _positionSub = _player.position.listen(
       (pos) => add(PlayerPositionChanged(pos)),
@@ -55,37 +109,74 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
     _durationSub = _player.duration.listen((d) {
       if (d != null) {
-        emit(state.copyWith(duration: d));
+        add(PlayerDurationChanged(d));
       }
     });
 
     _shuffleSub = _player.shuffleModeEnabled.listen(
-      (enabled) => emit(state.copyWith(isShuffleEnabled: enabled)),
+      (enabled) => add(PlayerShuffleChanged(enabled)),
     );
 
     _loopSub = _player.loopMode.listen(
-      (mode) => emit(state.copyWith(loopMode: mode)),
+      (mode) => add(PlayerLoopModeChanged(mode)),
     );
+
+    _queueSub = _player.queueStream.listen(
+      (queue) => add(PlayerQueueChanged(queue)),
+    );
+
+    _speedSub = _player.speedStream.listen(
+      (speed) => add(PlayerSpeedChanged(speed)),
+    );
+
+    final initialQueue = _player.queue;
+    final skipSilence = _player.isSkipSilenceEnabled();
+    if (initialQueue.isNotEmpty) {
+      final rawIdx = _player.currentSongIndex ?? 0;
+      final safeIdx = rawIdx.clamp(0, initialQueue.length - 1);
+      final song = initialQueue[safeIdx];
+      emit(
+        state.copyWith(
+          playlist: initialQueue,
+          currentIndex: safeIdx,
+          currentSong: _player.getMediaItemFromSong(song),
+          skipSilence: skipSilence,
+        ),
+      );
+    } else if (skipSilence) {
+      emit(state.copyWith(skipSilence: skipSilence));
+    }
   }
 
   Future<void> _onLoadPlaylist(
     PlayerLoadPlaylist event,
     Emitter<PlayerState> emit,
   ) async {
-    emit(state.copyWith(isLoading: true));
+    emit(state.copyWith(isLoading: true, clearError: true));
 
-    await _player.load(event.mediaItem, event.playlist);
+    try {
+      await _player.load(event.mediaItem, event.playlist);
 
-    emit(
-      state.copyWith(
-        playlist: event.playlist,
-        currentSong: event.mediaItem,
-        currentIndex: event.playlist.indexWhere(
-          (s) => s.id.toString() == event.mediaItem.id,
+      final idx = event.playlist.indexWhere(
+        (s) => s.id.toString() == event.mediaItem.id,
+      );
+      emit(
+        state.copyWith(
+          playlist: event.playlist,
+          currentSong: event.mediaItem,
+          currentIndex: idx >= 0 ? idx : 0,
+          isLoading: false,
+          clearError: true,
         ),
-        isLoading: false,
-      ),
-    );
+      );
+    } catch (_) {
+      emit(
+        state.copyWith(
+          isLoading: false,
+          errorMessage: 'Could not play "${event.mediaItem.title}"',
+        ),
+      );
+    }
   }
 
   Future<void> _onSeek(PlayerSeek event, Emitter<PlayerState> emit) async {
@@ -106,14 +197,39 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     await _player.setLoopMode(event.loopMode);
   }
 
-  void _onIndexChanged(PlayerIndexChanged event, Emitter<PlayerState> emit) {
-    if (event.index == null || state.playlist.isEmpty) return;
+  Future<void> _onSetSpeed(
+    PlayerSetSpeed event,
+    Emitter<PlayerState> emit,
+  ) async {
+    await _player.setSpeed(event.speed);
+    emit(state.copyWith(speed: event.speed));
+  }
 
-    final song = state.playlist[event.index!];
+  Future<void> _onSetSkipSilence(
+    PlayerSetSkipSilence event,
+    Emitter<PlayerState> emit,
+  ) async {
+    try {
+      await _player.setSkipSilenceEnabled(event.enabled);
+      emit(state.copyWith(skipSilence: event.enabled, clearError: true));
+    } catch (_) {
+      emit(
+        state.copyWith(
+          errorMessage: 'Skip silence is not supported on this device',
+        ),
+      );
+    }
+  }
+
+  void _onIndexChanged(PlayerIndexChanged event, Emitter<PlayerState> emit) {
+    final index = event.index;
+    if (index == null || index < 0 || index >= state.playlist.length) return;
+
+    final song = state.playlist[index];
 
     emit(
       state.copyWith(
-        currentIndex: event.index!,
+        currentIndex: index,
         currentSong: _player.getMediaItemFromSong(song),
       ),
     );
@@ -171,14 +287,20 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     // Debug
   }
 
+  Future<void> _cancelSubscriptions() async {
+    await _positionSub?.cancel();
+    await _indexSub?.cancel();
+    await _playingSub?.cancel();
+    await _durationSub?.cancel();
+    await _shuffleSub?.cancel();
+    await _loopSub?.cancel();
+    await _queueSub?.cancel();
+    await _speedSub?.cancel();
+  }
+
   @override
-  Future<void> close() {
-    _positionSub?.cancel();
-    _indexSub?.cancel();
-    _playingSub?.cancel();
-    _durationSub?.cancel();
-    _shuffleSub?.cancel();
-    _loopSub?.cancel();
+  Future<void> close() async {
+    await _cancelSubscriptions();
     _sleepTimer?.cancel();
     return super.close();
   }

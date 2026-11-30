@@ -1,50 +1,79 @@
 import 'package:get_it/get_it.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:on_audio_query/on_audio_query.dart';
-
-import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
-import 'package:meloplay/src/features/playlists/bloc/favorites/favorites_bloc.dart';
-import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
-import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
-import 'package:meloplay/src/features/playlists/bloc/recents/recents_bloc.dart';
-import 'package:meloplay/src/features/config/bloc/scan/scan_cubit.dart';
-import 'package:meloplay/src/features/home/bloc/search/search_bloc.dart';
-import 'package:meloplay/src/features/playlists/bloc/song/song_bloc.dart';
-import 'package:meloplay/src/features/config/bloc/theme/theme_bloc.dart';
-
-import 'package:meloplay/src/features/home/data/repositories/home_repository.dart';
+import 'package:meloplay/src/core/services/app_storage.dart';
 import 'package:meloplay/src/core/services/music_player.dart';
+import 'package:meloplay/src/core/services/playlist_db.dart';
+import 'package:meloplay/src/features/config/bloc/equalizer/equalizer_cubit.dart';
+import 'package:meloplay/src/features/config/bloc/locale/locale_cubit.dart';
+import 'package:meloplay/src/features/config/bloc/scan/scan_cubit.dart';
+import 'package:meloplay/src/features/config/bloc/theme/theme_bloc.dart';
+import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
+import 'package:meloplay/src/features/home/bloc/permission/permission_cubit.dart';
+import 'package:meloplay/src/features/home/bloc/search/search_bloc.dart';
+import 'package:meloplay/src/features/home/data/repositories/home_repository.dart';
 import 'package:meloplay/src/features/home/data/repositories/search_repository.dart';
+import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
+import 'package:meloplay/src/features/playlists/bloc/favorites/favorites_bloc.dart';
+import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
+import 'package:meloplay/src/features/playlists/bloc/recents/recents_bloc.dart';
+import 'package:meloplay/src/features/playlists/bloc/song/song_bloc.dart';
 import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
+import 'package:on_audio_query/on_audio_query.dart';
 
 final sl = GetIt.instance;
 
-void init() {
+void init({required AppStorage storage, required PlaylistDB playlistDb}) {
+  /// -----------------------
+  /// STORAGE & SERVICES
+  /// -----------------------
+
+  sl.registerSingleton<AppStorage>(storage);
+  sl.registerSingleton<PlaylistDB>(playlistDb);
+
   /// -----------------------
   /// THIRD PARTY
   /// -----------------------
 
-  // Single AudioPlayer instance (VERY IMPORTANT)
-  sl.registerLazySingleton<AudioPlayer>(() => AudioPlayer());
+  sl.registerLazySingleton<AndroidEqualizer>(() => AndroidEqualizer());
 
-  sl.registerLazySingleton(() => OnAudioQuery());
+  // Single AudioPlayer instance (VERY IMPORTANT)
+  sl.registerLazySingleton<AudioPlayer>(
+    () => AudioPlayer(
+      audioPipeline: AudioPipeline(
+        androidAudioEffects: [sl<AndroidEqualizer>()],
+      ),
+    ),
+  );
+
+  sl.registerLazySingleton<OnAudioQuery>(() => OnAudioQuery());
 
   /// -----------------------
   /// REPOSITORIES
   /// -----------------------
 
-  sl.registerLazySingleton(() => HomeRepository());
-  sl.registerLazySingleton(() => SongRepository());
-  sl.registerLazySingleton(() => SearchRepository());
+  sl.registerLazySingleton(
+    () => HomeRepository(audioQuery: sl(), storage: sl()),
+  );
+  sl.registerLazySingleton(
+    () => SongRepository(storage: sl(), audioQuery: sl(), playlistDb: sl()),
+  );
+  sl.registerLazySingleton(() => SearchRepository(audioQuery: sl()));
 
   // MusicPlayer abstraction using SAME AudioPlayer
-  sl.registerLazySingleton<MusicPlayer>(() => JustAudioPlayer());
+  sl.registerLazySingleton<MusicPlayer>(
+    () => JustAudioPlayer(
+      storage: sl(),
+      songRepository: sl(),
+      player: sl(),
+      equalizer: sl(),
+    ),
+  );
 
   /// -----------------------
   /// BLOCS
   /// -----------------------
 
-  sl.registerFactory(() => ThemeBloc());
+  sl.registerFactory(() => ThemeBloc(storage: sl()));
 
   sl.registerFactory(() => HomeBloc(repository: sl()));
 
@@ -62,6 +91,11 @@ void init() {
   /// CUBITS
   /// -----------------------
 
-  sl.registerFactory(() => ScanCubit());
-  sl.registerFactory(() => PlaylistsCubit());
+  sl.registerFactory(() => ScanCubit(storage: sl()));
+  sl.registerFactory(() => LocaleCubit(storage: sl()));
+  sl.registerFactory(() => PermissionCubit(audioQuery: sl()));
+  sl.registerFactory(() => PlaylistsCubit(dbService: sl()));
+  sl.registerFactory(
+    () => EqualizerCubit(musicPlayer: sl(), storage: sl()),
+  );
 }

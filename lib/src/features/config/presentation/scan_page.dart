@@ -1,14 +1,10 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:fluttertoast/fluttertoast.dart';
-import 'package:hive/hive.dart';
-import 'package:lottie/lottie.dart';
-import 'package:meloplay/src/core/theme/theme_colors.dart';
-import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/helpers/app_snackbar.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/shared/themed_scaffold.dart';
 import 'package:meloplay/src/features/config/bloc/scan/scan_cubit.dart';
-import 'package:meloplay/src/core/constants/assets.dart';
-import 'package:meloplay/src/core/theme/themes.dart';
-import 'package:meloplay/src/core/services/hive_box.dart';
+import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 
 class ScanPage extends StatefulWidget {
   const ScanPage({super.key});
@@ -18,22 +14,16 @@ class ScanPage extends StatefulWidget {
 }
 
 class _ScanPageState extends State<ScanPage> {
-  // in seconds
-  late int durationValue;
-  final List<int> durationGroupValue = [0, 15, 30, 60, 120, 300];
-  final Map<int, String> durationLabels = {
+  static const Map<int, String> _durationOptions = {
     0: 'None',
-    15: '15 seconds',
-    30: '30 seconds',
-    60: '1 minute',
-    120: '2 minutes',
-    300: '5 minutes',
+    15: '15 sec',
+    30: '30 sec',
+    60: '1 min',
+    120: '2 min',
+    300: '5 min',
   };
 
-  // in KB
-  late int sizeValue;
-  final List<int> sizeGroupValue = [0, 50, 100, 200, 500, 1024];
-  final Map<int, String> sizeLabels = {
+  static const Map<int, String> _sizeOptions = {
     0: 'None',
     50: '50 KB',
     100: '100 KB',
@@ -42,270 +32,183 @@ class _ScanPageState extends State<ScanPage> {
     1024: '1 MB',
   };
 
+  late int _durationValue;
+  late int _sizeValue;
+  bool _isScanning = false;
+
   @override
   void initState() {
     super.initState();
-    final box = Hive.box(HiveBox.boxName);
-    durationValue = box.get(HiveBox.minSongDurationKey, defaultValue: 0);
-    sizeValue = box.get(HiveBox.minSongSizeKey, defaultValue: 0);
+    final cubit = context.read<ScanCubit>();
+    _durationValue = cubit.minDurationSec;
+    _sizeValue = cubit.minSizeKb;
+  }
+
+  Future<void> _scanLibrary() async {
+    setState(() => _isScanning = true);
+    context.read<HomeBloc>().add(GetSongsEvent());
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    if (!mounted) return;
+    setState(() => _isScanning = false);
+    AppSnackBar.show(context, 'Library rescanned');
+  }
+
+  void _resetDefaults() {
+    setState(() {
+      _durationValue = 0;
+      _sizeValue = 0;
+    });
+    final cubit = context.read<ScanCubit>();
+    cubit.setDuration(0);
+    cubit.setSize(0);
+    context.read<HomeBloc>().add(GetSongsEvent());
+    AppSnackBar.show(context, 'Filters reset to default');
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Themes.getTheme().secondaryColor,
-      appBar: AppBar(
-        backgroundColor: Themes.getTheme().primaryColor,
-        elevation: 0,
-        title: const Text('Scan Settings'),
-        centerTitle: false,
-        actions: [
-          TextButton.icon(
-            onPressed: () {
-              setState(() {
-                durationValue = 0;
-                sizeValue = 0;
-                context.read<ScanCubit>().setDuration(0);
-                context.read<ScanCubit>().setSize(0);
-              });
-              Fluttertoast.showToast(
-                msg: 'Reset to default',
-                backgroundColor: Colors.green,
-                textColor: Colors.white,
-              );
+    final colorScheme = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context);
+
+    return ThemedScaffold(
+      title: l10n.tr('scanAndFilters'),
+      actions: [
+        TextButton(onPressed: _resetDefaults, child: Text(l10n.tr('reset'))),
+      ],
+      body: ListView(
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+        children: [
+          _FilterSection(
+            title: l10n.tr('minDuration'),
+            subtitle: l10n.tr('minDurationSub'),
+            options: _durationOptions,
+            selectedValue: _durationValue,
+            onSelected: (value) {
+              setState(() => _durationValue = value);
+              context.read<ScanCubit>().setDuration(value);
             },
-            icon: const Icon(Icons.refresh, size: 18),
-            label: const Text('Reset'),
+          ),
+          const SizedBox(height: 20),
+          _FilterSection(
+            title: l10n.tr('minFileSize'),
+            subtitle: l10n.tr('minFileSizeSub'),
+            options: _sizeOptions,
+            selectedValue: _sizeValue,
+            onSelected: (value) {
+              setState(() => _sizeValue = value);
+              context.read<ScanCubit>().setSize(value);
+            },
+          ),
+          const SizedBox(height: 28),
+          FilledButton.icon(
+            onPressed: _isScanning ? null : _scanLibrary,
+            icon: _isScanning
+                ? SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: colorScheme.onPrimary,
+                    ),
+                  )
+                : const Icon(Icons.radar_rounded, size: 20),
+            label: Text(_isScanning ? 'Scanning Library...' : 'Rescan Library'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(50),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
           ),
         ],
       ),
-      body: Ink(
-        decoration: BoxDecoration(gradient: Themes.getTheme().gradient),
-        child: ListView(
-          physics: const BouncingScrollPhysics(),
-          children: [
-            // Scanning animation
-            Center(
-              child: Lottie.asset(
-                Assets.scanningAnimation,
-                width: 200,
-                height: 200,
-              ),
-            ),
+    );
+  }
+}
 
-            const SizedBox(height: 8),
+class _FilterSection extends StatelessWidget {
+  const _FilterSection({
+    required this.title,
+    required this.subtitle,
+    required this.options,
+    required this.selectedValue,
+    required this.onSelected,
+  });
 
-            // Info card
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 16),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: ThemeColors.surfaceColor(context),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: ThemeColors.borderColor(context)),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.info_outline,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Configure minimum duration and file size to filter out short audio files, ringtones, and notification sounds.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: ThemeColors.textColor(context),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+  final String title;
+  final String subtitle;
+  final Map<int, String> options;
+  final int selectedValue;
+  final ValueChanged<int> onSelected;
 
-            const SizedBox(height: 24),
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-            // Duration Section
-            _buildSectionHeader(
-              context,
-              title: 'Minimum Duration',
-              icon: Icons.timer_outlined,
-              currentValue: _getDurationText(durationValue),
-            ),
-
-            const SizedBox(height: 8),
-
-            // Duration options
-            Card(
-              margin: const EdgeInsets.symmetric(horizontal: 16),
-              elevation: 0,
-              color: ThemeColors.surfaceColor(context),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Column(
-                  children: durationGroupValue.map((value) {
-                    return _buildRadioTile(
-                      value: value,
-                      groupValue: durationValue,
-                      label: durationLabels[value]!,
-                      onChanged: (newValue) {
-                        setState(() {
-                          durationValue = newValue;
-                          context.read<ScanCubit>().setDuration(durationValue);
-                          context.read<HomeBloc>().add(GetSongsEvent());
-                        });
-                      },
-                    );
-                  }).toList(),
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 24),
-
-            // Size Section
-            _buildSectionHeader(
-              context,
-              title: 'Minimum File Size',
-              icon: Icons.storage_outlined,
-              currentValue: _getSizeText(sizeValue),
-            ),
-
-            const SizedBox(height: 8),
-
-            // Size options
-            Card(
-              margin: const EdgeInsets.symmetric(horizontal: 16),
-              elevation: 0,
-              color: ThemeColors.surfaceColor(context),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Column(
-                  children: sizeGroupValue.map((value) {
-                    return _buildRadioTile(
-                      value: value,
-                      groupValue: sizeValue,
-                      label: sizeLabels[value]!,
-                      onChanged: (newValue) {
-                        setState(() {
-                          sizeValue = newValue;
-                          context.read<ScanCubit>().setSize(sizeValue);
-                          context.read<HomeBloc>().add(GetSongsEvent());
-                        });
-                      },
-                    );
-                  }).toList(),
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 24),
-          ],
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.05)
+            : Colors.black.withValues(alpha: 0.035),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(
+            alpha: isDark ? 0.18 : 0.35,
+          ),
         ),
       ),
-    );
-  }
-
-  Widget _buildSectionHeader(
-    BuildContext context, {
-    required String title,
-    required IconData icon,
-    required String currentValue,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.primary.withValues(alpha: 0.2),
-                ),
-                child: Icon(
-                  icon,
-                  size: 20,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: colorScheme.onSurface,
+            ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              color: Theme.of(
-                context,
-              ).colorScheme.primary.withValues(alpha: 0.2),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            style: TextStyle(
+              fontSize: 13,
+              color: colorScheme.onSurface.withValues(alpha: 0.6),
             ),
-            child: Text(
-              currentValue,
-              style: TextStyle(
-                fontSize: 12,
-                color: Theme.of(context).colorScheme.primary,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: options.entries.map((entry) {
+              final selected = entry.key == selectedValue;
+              return ChoiceChip(
+                label: Text(entry.value),
+                selected: selected,
+                showCheckmark: false,
+                selectedColor: colorScheme.primary,
+                backgroundColor: colorScheme.surfaceContainerHighest.withValues(
+                  alpha: 0.45,
+                ),
+                side: BorderSide.none,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                labelStyle: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: selected
+                      ? colorScheme.onPrimary
+                      : colorScheme.onSurface,
+                ),
+                onSelected: (_) => onSelected(entry.key),
+              );
+            }).toList(),
           ),
         ],
       ),
     );
-  }
-
-  Widget _buildRadioTile({
-    required int value,
-    required int groupValue,
-    required String label,
-    required Function(int) onChanged,
-  }) {
-    return RadioGroup<int>(
-      groupValue: groupValue,
-      onChanged: (newValue) {
-        if (newValue != null) {
-          onChanged(newValue);
-        }
-      },
-      child: RadioListTile<int>(
-        value: value,
-        title: Text(label),
-        activeColor: Theme.of(context).colorScheme.primary,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    );
-  }
-
-  String _getDurationText(int seconds) {
-    if (seconds == 0) return 'None';
-    if (seconds < 60) return '$seconds sec';
-    if (seconds == 60) return '1 min';
-    if (seconds < 3600) return '${seconds ~/ 60} min';
-    return '${seconds ~/ 3600} hr';
-  }
-
-  String _getSizeText(int kb) {
-    if (kb == 0) return 'None';
-    if (kb >= 1024) return '${kb ~/ 1024} MB';
-    return '$kb KB';
   }
 }

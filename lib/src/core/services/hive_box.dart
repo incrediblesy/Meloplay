@@ -2,11 +2,16 @@ class HiveBox {
   static const String boxName = 'myBox';
 
   static const String themeKey = 'theme';
+  static const String themeModeKey = 'themeMode';
+  static const String amoledBlackKey = 'amoledBlack';
+  static const String localeKey = 'locale';
 
   static const String favoriteSongsKey = 'favoriteSongs';
 
   static const String lastPlayedPlaylistKey = 'lastPlayedPlaylist';
+  static const String lastPlayedPositionMsKey = 'lastPlayedPositionMs';
   static const String recentlyPlayedSongsKey = 'recentlyPlayedSongs';
+  static const String playCountsKey = 'playCounts';
   // static const int maxRecentlyPlayed = 50;
 
   static const String searchHistoryKey = 'searchHistory';
@@ -19,6 +24,11 @@ class HiveBox {
 
   static const String shuffleModeKey = 'shuffleMode';
   static const String loopModeKey = 'loopMode';
+  static const String skipSilenceKey = 'skipSilence';
+
+  static const String equalizerEnabledKey = 'equalizerEnabled';
+  static const String equalizerBandsKey = 'equalizerBands';
+  static const String equalizerPresetKey = 'equalizerPreset';
 
   static const String playlistsBox = 'playlists_box';
   static const String playlistSongsBox = 'playlist_songs_box';

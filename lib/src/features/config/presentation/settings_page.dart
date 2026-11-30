@@ -1,17 +1,27 @@
-import 'package:flutter/material.dart';
+import 'package:device_info_plus/device_info_plus.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:fluttertoast/fluttertoast.dart';
-import 'package:meloplay/src/core/shared/sleep_timer_dialog.dart';
-import 'package:meloplay/src/core/theme/theme_colors.dart';
-import 'package:meloplay/src/features/config/bloc/theme/theme_bloc.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/helpers/app_snackbar.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/router/app_router.dart';
-import 'package:meloplay/src/core/theme/themes.dart';
+import 'package:meloplay/src/core/services/backup_service.dart';
+import 'package:meloplay/src/core/shared/app_bottom_sheet.dart';
+import 'package:meloplay/src/core/shared/sleep_timer_dialog.dart';
+import 'package:meloplay/src/core/shared/themed_scaffold.dart';
+import 'package:meloplay/src/features/config/bloc/locale/locale_cubit.dart';
+import 'package:meloplay/src/features/config/presentation/widgets/developer_card.dart';
+import 'package:meloplay/src/features/config/presentation/widgets/language_tile.dart';
+import 'package:meloplay/src/features/config/presentation/widgets/restore_backup_sheet.dart';
+import 'package:meloplay/src/features/config/presentation/widgets/settings_group.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key});
+  const SettingsPage({super.key, this.embedded = false});
+
+  final bool embedded;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -19,24 +29,22 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   PackageInfo _packageInfo = PackageInfo(
-    appName: 'Unknown',
-    packageName: 'Unknown',
-    version: 'Unknown',
-    buildNumber: 'Unknown',
+    appName: 'Meloplay',
+    packageName: 'com.sy.meloplay',
+    version: '1.0.0',
+    buildNumber: '1',
   );
 
   @override
   void initState() {
     super.initState();
-    _getPackageInfo();
+    _loadPackageInfo();
   }
 
-  Future<void> _getPackageInfo() async {
-    final PackageInfo info = await PackageInfo.fromPlatform();
+  Future<void> _loadPackageInfo() async {
+    final info = await PackageInfo.fromPlatform();
     if (mounted) {
-      setState(() {
-        _packageInfo = info;
-      });
+      setState(() => _packageInfo = info);
     }
   }
 
@@ -46,17 +54,37 @@ class _SettingsPageState extends State<SettingsPage> {
       if (await canLaunchUrl(uri)) {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
       } else {
-        throw Exception('Could not launch $url');
+        throw Exception('Cannot launch');
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
-        Fluttertoast.showToast(
-          msg: 'Could not open link',
-          backgroundColor: Colors.red,
-          textColor: Colors.white,
-        );
+        AppSnackBar.show(context, 'Could not open link', isError: true);
       }
     }
+  }
+
+  Future<void> _reportBug() async {
+    var deviceDetails = 'Unknown device';
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        final android = await DeviceInfoPlugin().androidInfo;
+        deviceDetails =
+            '${android.manufacturer} ${android.model} (Android ${android.version.release}, SDK ${android.version.sdkInt})';
+      } catch (_) {}
+    }
+
+    final body =
+        '### Describe the bug\n\n\n'
+        '### Steps to reproduce\n1. \n2. \n\n'
+        '### Environment\n'
+        '- App Version: ${_packageInfo.version} (${_packageInfo.buildNumber})\n'
+        '- Device: $deviceDetails\n';
+
+    final uri = Uri.https('github.com', '/incrediblesy/Meloplay/issues/new', {
+      'labels': 'bug',
+      'body': body,
+    });
+    await _launchUrl(uri.toString());
   }
 
   Future<void> _shareApp() async {
@@ -64,336 +92,224 @@ class _SettingsPageState extends State<SettingsPage> {
       await SharePlus.instance.share(
         ShareParams(
           text:
-              'Check out Meloplay Music Player!\n\n'
-              'Download it from GitHub: https://github.com/incrediblesy/Meloplay/releases\n\n',
+              'Check out Meloplay Music Player!\nhttps://github.com/incrediblesy/Meloplay/releases',
           subject: 'Meloplay Music Player',
         ),
       );
-    } catch (e) {
-      Fluttertoast.showToast(
-        msg: 'Could not share app',
-        backgroundColor: Colors.red,
-        textColor: Colors.white,
-      );
+    } catch (_) {
+      if (mounted) {
+        AppSnackBar.show(context, 'Could not share app', isError: true);
+      }
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return BlocBuilder<ThemeBloc, ThemeState>(
-      builder: (context, state) {
-        return Scaffold(
-          backgroundColor: Themes.getTheme().secondaryColor,
-          appBar: AppBar(
-            backgroundColor: Themes.getTheme().primaryColor,
-            elevation: 0,
-            title: const Text('Settings'),
-            centerTitle: false,
-          ),
-          body: Ink(
-            padding: const EdgeInsets.fromLTRB(0, 16, 0, 16),
-            decoration: BoxDecoration(gradient: Themes.getTheme().gradient),
-            child: ListView(
-              physics: const BouncingScrollPhysics(),
-              children: [
-                // Playback Section
-                _buildSectionHeader('Playback'),
+  Future<void> _exportBackup() async {
+    try {
+      final file = await BackupService().writeBackupTempFile();
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path)],
+          subject: 'meloplay_backup.json',
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        AppSnackBar.show(context, 'Backup export failed: $e', isError: true);
+      }
+    }
+  }
 
-                // Equalizer
-                ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                      color: ThemeColors.surfaceColor(context),
-                    ),
-                    child: const Icon(Icons.equalizer, size: 20),
-                  ),
-                  title: const Text('Equalizer'),
-                  subtitle: const Text('Adjust sound settings'),
-                  onTap: () {
-                    // TODO: Navigate to equalizer
-                    Fluttertoast.showToast(msg: 'Coming soon');
-                  },
-                ),
+  Future<void> _showRestoreBackupSheet() {
+    final l10n = AppLocalizations.of(context);
+    return showAppBottomSheet<void>(
+      context: context,
+      title: l10n.tr('restoreBackup'),
+      subtitle: l10n.tr('restoreBackupSub'),
+      builder: (_) => RestoreBackupSheetContent(parentContext: context),
+    );
+  }
 
-                // Sleep Timer
-                ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                      color: ThemeColors.surfaceColor(context),
-                    ),
-                    child: const Icon(Icons.timer_outlined, size: 20),
-                  ),
-                  title: const Text('Sleep Timer'),
-                  subtitle: const Text('Stop playback after time'),
-                  onTap: () {
-                    showModalBottomSheet<void>(
-                      context: context,
-                      builder: (BuildContext context) => SleepTimerDialog(),
-                      isScrollControlled: true,
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: BorderRadius.vertical(
-                          top: Radius.circular(20),
-                        ),
-                      ),
-                    );
-                  },
-                ),
+  Future<void> _showLanguageSheet() {
+    final l10n = AppLocalizations.of(context);
+    final currentLocale = context.read<LocaleCubit>().state;
+    final currentCode = currentLocale?.languageCode;
 
-                Divider(height: 32, color: ThemeColors.dividerColor(context)),
-
-                // Library Section
-                _buildSectionHeader('Library'),
-
-                // Scan music
-                ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                      color: ThemeColors.surfaceColor(context),
-                    ),
-                    child: const Icon(Icons.wifi_tethering_outlined, size: 20),
-                  ),
-                  title: const Text('Scan Music'),
-                  subtitle: const Text(
-                    'Ignore songs that don\'t meet requirements',
-                  ),
-                  onTap: () {
-                    Navigator.of(context).pushNamed(AppRouter.scanRoute);
-                  },
-                ),
-
-                // Appearance Section
-                _buildSectionHeader('Appearance'),
-
-                // Theme
-                ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                      color: ThemeColors.surfaceColor(context),
-                    ),
-                    child: const Icon(Icons.color_lens_outlined, size: 20),
-                  ),
-                  title: const Text('Theme'),
-                  subtitle: const Text('Select a theme for the app'),
-                  onTap: () {
-                    Navigator.of(context).pushNamed(AppRouter.themesRoute);
-                  },
-                ),
-
-                Divider(height: 32, color: ThemeColors.dividerColor(context)),
-
-                // About Section
-                _buildSectionHeader('About'),
-
-                // GitHub
-                ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                      color: ThemeColors.surfaceColor(context),
-                    ),
-                    child: const Icon(Icons.code_outlined, size: 20),
-                  ),
-                  title: const Text('GitHub Repository'),
-                  subtitle: const Text('View source code on GitHub'),
-                  onTap: () {
-                    _launchUrl('https://github.com/incrediblesy/Meloplay');
-                  },
-                ),
-
-                // Share App
-                ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                      color: ThemeColors.surfaceColor(context),
-                    ),
-                    child: const Icon(Icons.share_outlined, size: 20),
-                  ),
-                  title: const Text('Share App'),
-                  subtitle: const Text('Share Meloplay with friends'),
-                  onTap: _shareApp,
-                ),
-
-                // Rate App
-                ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                      color: ThemeColors.surfaceColor(context),
-                    ),
-                    child: const Icon(Icons.star_outline, size: 20),
-                  ),
-                  title: const Text('Rate App'),
-                  subtitle: const Text('Rate Meloplay on GitHub'),
-                  onTap: () {
-                    _launchUrl('https://github.com/incrediblesy/Meloplay');
-                  },
-                ),
-
-                // Version Info
-                _buildPackageInfoTile(context),
-
-                const SizedBox(height: 32),
-
-                // Footer
-                Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      children: [
-                        Text(
-                          'Made with ❤️',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: ThemeColors.textColor(
-                              context,
-                            ).withValues(alpha: 0.7),
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Open source music player',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: ThemeColors.textColor(
-                              context,
-                            ).withValues(alpha: 0.5),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 20),
-              ],
+    return showAppBottomSheet<void>(
+      context: context,
+      title: l10n.tr('language'),
+      builder: (sheetContext) {
+        final colorScheme = Theme.of(sheetContext).colorScheme;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            LanguageTile(
+              label: l10n.tr('languageSystem'),
+              selected: currentCode == null,
+              colorScheme: colorScheme,
+              onTap: () {
+                context.read<LocaleCubit>().setLocale(null);
+                Navigator.of(sheetContext).pop();
+              },
             ),
-          ),
+            for (final entry in AppLocalizations.languageNames.entries)
+              LanguageTile(
+                label: entry.value,
+                selected: currentCode == entry.key,
+                colorScheme: colorScheme,
+                onTap: () {
+                  context.read<LocaleCubit>().setLocale(Locale(entry.key));
+                  Navigator.of(sheetContext).pop();
+                },
+              ),
+          ],
         );
       },
     );
   }
 
-  Widget _buildSectionHeader(String title) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-      child: Text(
-        title,
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w600,
-          color: Theme.of(context).colorScheme.primary,
-          letterSpacing: 0.5,
-        ),
-      ),
-    );
-  }
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context);
+    final currentLangCode = context.watch<LocaleCubit>().state?.languageCode;
+    final currentLangLabel = currentLangCode == null
+        ? l10n.tr('languageSystem')
+        : (AppLocalizations.languageNames[currentLangCode] ?? currentLangCode);
 
-  ListTile _buildPackageInfoTile(BuildContext context) {
-    return ListTile(
-      leading: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
-          color: ThemeColors.surfaceColor(context),
-        ),
-        child: const Icon(Icons.info_outline, size: 20),
-      ),
-      title: const Text('Version'),
-      subtitle: Text(_packageInfo.version),
-
-      onTap: () {
-        _showVersionDialog();
-      },
-    );
-  }
-
-  void _showVersionDialog() {
-    showDialog(
-      fullscreenDialog: true,
-      context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Row(
-          children: [
-            Icon(
-              Icons.info_outline,
-              color: Theme.of(context).colorScheme.primary,
+    final list = ListView(
+      physics: const BouncingScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(16, widget.embedded ? 14 : 8, 16, 28),
+      children: [
+        if (widget.embedded) ...[
+          Text(
+            l10n.tr('settings'),
+            style: TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.6,
+              color: colorScheme.onSurface,
             ),
-            const SizedBox(width: 8),
-            const Text('About Meloplay'),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.apps, size: 20),
-              title: const Text('App Name'),
-              subtitle: Text(_packageInfo.appName),
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.code, size: 20),
-              title: const Text('Version'),
-              subtitle: Text(
-                '${_packageInfo.version} (${_packageInfo.buildNumber})',
-              ),
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.person, size: 20),
-              title: const Text('Developer'),
-              subtitle: Text('Shokhrukhbek Yuldoshev'),
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.build, size: 20),
-              title: const Text('Package'),
-              subtitle: Text(_packageInfo.packageName),
-            ),
-            const Divider(),
-            const ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.copyright, size: 20),
-              title: Text('License'),
-              subtitle: Text(
-                'Attribution-NonCommercial-ShareAlike 4.0 International',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Close'),
           ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              _launchUrl('https://github.com/incrediblesy/Meloplay');
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.primary,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('View on GitHub'),
-          ),
+          const SizedBox(height: 14),
         ],
-      ),
+        DeveloperCard(
+          name: 'Shokh',
+          subtitle: 'Software Engineer',
+          followLabel: l10n.tr('follow'),
+          starLabel: l10n.tr('starRepo'),
+          onFollow: () => _launchUrl('https://github.com/incrediblesy'),
+          onStarRepo: () =>
+              _launchUrl('https://github.com/incrediblesy/Meloplay'),
+        ),
+        const SizedBox(height: 18),
+        SettingsGroup(
+          title: l10n.tr('playback'),
+          children: [
+            SettingsRow(
+              icon: Icons.equalizer_rounded,
+              title: l10n.tr('audioEqualizer'),
+              subtitle: l10n.tr('audioEqualizerSub'),
+              onTap: () =>
+                  Navigator.of(context).pushNamed(AppRouter.equalizerRoute),
+            ),
+            SettingsRow(
+              icon: Icons.bedtime_rounded,
+              title: l10n.tr('sleepTimer'),
+              subtitle: l10n.tr('sleepTimerSub'),
+              onTap: () => showSleepTimerSheet(context),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        SettingsGroup(
+          title: l10n.tr('appearanceAndLibrary'),
+          children: [
+            SettingsRow(
+              icon: Icons.palette_rounded,
+              title: l10n.tr('themes'),
+              subtitle: l10n.tr('themesSub'),
+              onTap: () =>
+                  Navigator.of(context).pushNamed(AppRouter.themesRoute),
+            ),
+            SettingsRow(
+              icon: Icons.translate_rounded,
+              title: l10n.tr('language'),
+              subtitle: currentLangLabel,
+              onTap: _showLanguageSheet,
+            ),
+            SettingsRow(
+              icon: Icons.radar_rounded,
+              title: l10n.tr('scanAndFilters'),
+              subtitle: l10n.tr('scanAndFiltersSub'),
+              onTap: () => Navigator.of(context).pushNamed(AppRouter.scanRoute),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        SettingsGroup(
+          title: l10n.tr('backupAndData'),
+          children: [
+            SettingsRow(
+              icon: Icons.cloud_upload_outlined,
+              title: l10n.tr('exportBackup'),
+              subtitle: l10n.tr('exportBackupSub'),
+              onTap: _exportBackup,
+            ),
+            SettingsRow(
+              icon: Icons.cloud_download_outlined,
+              title: l10n.tr('restoreBackup'),
+              subtitle: l10n.tr('restoreBackupSub'),
+              onTap: _showRestoreBackupSheet,
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        SettingsGroup(
+          title: l10n.tr('about'),
+          children: [
+            SettingsRow(
+              icon: Icons.share_rounded,
+              title: l10n.tr('shareMeloplay'),
+              subtitle: l10n.tr('shareMeloplaySub'),
+              onTap: _shareApp,
+            ),
+            SettingsRow(
+              icon: Icons.code_rounded,
+              title: l10n.tr('sourceCode'),
+              subtitle: 'github.com/incrediblesy/Meloplay',
+              onTap: () => _launchUrl('https://github.com/incrediblesy/Meloplay'),
+            ),
+            SettingsRow(
+              icon: Icons.bug_report_outlined,
+              title: l10n.tr('reportBug'),
+              subtitle: l10n.tr('reportBugSub'),
+              onTap: _reportBug,
+            ),
+            SettingsRow(
+              icon: Icons.description_outlined,
+              title: l10n.tr('licenses'),
+              subtitle: l10n.tr('licensesSub'),
+              onTap: () => showLicensePage(
+                context: context,
+                applicationName: 'Meloplay',
+                applicationVersion: _packageInfo.version,
+              ),
+            ),
+            SettingsRow(
+              icon: Icons.info_outline_rounded,
+              title: l10n.tr('version'),
+              subtitle: '${_packageInfo.version} (${_packageInfo.buildNumber})',
+              showChevron: false,
+            ),
+          ],
+        ),
+      ],
     );
+
+    if (widget.embedded) {
+      return list;
+    }
+
+    return ThemedScaffold(title: l10n.tr('settings'), body: list);
   }
 }

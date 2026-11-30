@@ -1,9 +1,13 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/router/app_router.dart';
+import 'package:meloplay/src/core/shared/cached_artwork.dart';
+import 'package:meloplay/src/core/shared/collection_actions.dart';
+import 'package:meloplay/src/core/shared/empty_state_view.dart';
+import 'package:meloplay/src/core/shared/quick_play_button.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
-import 'package:meloplay/src/core/router/app_router.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 
 class ArtistsView extends StatefulWidget {
@@ -13,18 +17,11 @@ class ArtistsView extends StatefulWidget {
   State<ArtistsView> createState() => _ArtistsViewState();
 }
 
-class _ArtistsViewState extends State<ArtistsView>
-    with AutomaticKeepAliveClientMixin {
-  @override
-  bool get wantKeepAlive => true;
-
+class _ArtistsViewState extends State<ArtistsView> {
   @override
   void initState() {
     super.initState();
-
     final bloc = context.read<HomeBloc>();
-
-    // Only load once
     if (bloc.state.artists.isEmpty) {
       bloc.add(GetArtistsEvent());
     }
@@ -32,201 +29,152 @@ class _ArtistsViewState extends State<ArtistsView>
 
   @override
   Widget build(BuildContext context) {
-    super.build(context);
-
     return BlocBuilder<HomeBloc, HomeState>(
+      buildWhen: (prev, curr) =>
+          prev.artists != curr.artists || prev.isLoading != curr.isLoading,
       builder: (context, state) {
-        /// FIRST TIME LOADING
         if (state.isLoading && state.artists.isEmpty) {
-          return const Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                CircularProgressIndicator(),
-                SizedBox(height: 16),
-                Text('Loading artists...'),
-              ],
-            ),
-          );
+          return const Center(child: CircularProgressIndicator());
         }
 
-        /// EMPTY STATE
         if (state.artists.isEmpty) {
-          return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.person_outline_rounded,
-                  size: 80,
-                  color: ThemeColors.iconColor(context),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'No artists found',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w500,
-                    color: ThemeColors.iconColor(context),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Add music to your device to see artists',
-                  style: TextStyle(
-                    color: ThemeColors.textColor(
-                      context,
-                    ).withValues(alpha: 0.7),
-                  ),
-                ),
-              ],
-            ),
+          final l10n = AppLocalizations.of(context);
+          return EmptyStateView(
+            icon: Icons.person_outline_rounded,
+            title: l10n.tr('noArtists'),
+            subtitle: l10n.tr('pullToRefresh'),
           );
         }
 
-        /// GRID VIEW - Responsive
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            // Calculate responsive crossAxisCount based on screen width
-            int crossAxisCount;
-            double childAspectRatio;
+        return RefreshIndicator(
+          onRefresh: () async {
+            context.read<HomeBloc>().add(
+              GetArtistsEvent(forceRefresh: true),
+            );
+          },
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final crossAxisCount = constraints.maxWidth >= 900
+                  ? 4
+                  : constraints.maxWidth >= 600
+                  ? 3
+                  : 2;
 
-            if (constraints.maxWidth < 400) {
-              // Small phones
-              crossAxisCount = 2;
-              childAspectRatio = 0.85;
-            } else if (constraints.maxWidth < 600) {
-              // Medium phones
-              crossAxisCount = 2;
-              childAspectRatio = 0.9;
-            } else if (constraints.maxWidth < 900) {
-              // Tablets
-              crossAxisCount = 3;
-              childAspectRatio = 0.85;
-            } else {
-              // Large tablets and desktops
-              crossAxisCount = 4;
-              childAspectRatio = 0.85;
-            }
-
-            return AnimationLimiter(
-              child: GridView.builder(
+              return GridView.builder(
                 physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                addAutomaticKeepAlives: false,
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: crossAxisCount,
                   crossAxisSpacing: 16,
-                  mainAxisSpacing: 16,
-                  childAspectRatio: childAspectRatio,
+                  mainAxisSpacing: 20,
+                  childAspectRatio: 0.80,
                 ),
                 itemCount: state.artists.length,
                 itemBuilder: (context, index) {
                   final artist = state.artists[index];
-
-                  return AnimationConfiguration.staggeredGrid(
-                    position: index,
-                    duration: const Duration(milliseconds: 500),
-                    columnCount: crossAxisCount,
-                    child: ScaleAnimation(
-                      child: FadeInAnimation(child: _buildArtistCard(artist)),
-                    ),
-                  );
+                  return RepaintBoundary(child: _ArtistCard(artist: artist));
                 },
-              ),
-            );
-          },
+              );
+            },
+          ),
         );
       },
     );
   }
+}
 
-  Widget _buildArtistCard(ArtistModel artist) {
-    return GestureDetector(
-      onTap: () {
-        Navigator.of(
+class _ArtistCard extends StatelessWidget {
+  const _ArtistCard({required this.artist});
+
+  final ArtistModel artist;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final trackCount = artist.numberOfTracks ?? 0;
+
+    Future<List<SongModel>> fetchSongs() =>
+        context.read<HomeBloc>().repository.getSongsByArtist(artist.id);
+
+    return Material(
+      color: ThemeColors.cardSurface(context),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => Navigator.of(
           context,
-        ).pushNamed(AppRouter.artistRoute, arguments: artist);
-      },
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              ThemeColors.surfaceColor(context).withValues(alpha: 0.08),
-              ThemeColors.surfaceColor(context).withValues(alpha: 0.03),
-            ],
-          ),
-          border: Border.all(color: ThemeColors.borderColor(context)),
+        ).pushNamed(AppRouter.artistRoute, arguments: artist),
+        onLongPress: () => showCollectionActionsSheet(
+          context: context,
+          title: artist.artist,
+          subtitle:
+              '$trackCount ${AppLocalizations.of(context).tr(trackCount == 1 ? 'songSingular' : 'songPlural')}',
+          fetchSongs: fetchSongs,
         ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // Artist Image
-            Hero(
-              tag: 'artist_${artist.id}',
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(25),
-                child: QueryArtworkWidget(
-                  keepOldArtwork: true,
-                  id: artist.id,
-                  type: ArtworkType.ARTIST,
-                  artworkHeight: 120,
-                  artworkWidth: 120,
-                  size: 500,
-                  artworkBorder: BorderRadius.circular(25),
-                  nullArtworkWidget: Container(
-                    width: 120,
-                    height: 120,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(25),
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          ThemeColors.surfaceColor(
-                            context,
-                          ).withValues(alpha: 0.3),
-                          ThemeColors.surfaceColor(
-                            context,
-                          ).withValues(alpha: 0.1),
-                        ],
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: ThemeColors.borderColor(context)),
+          ),
+          child: Column(
+            children: [
+              Expanded(
+                child: AspectRatio(
+                  aspectRatio: 1,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Hero(
+                        tag: 'artist_art_${artist.id}',
+                        child: ClipOval(
+                          child: CachedArtwork(
+                            id: artist.id,
+                            type: ArtworkType.ARTIST,
+                            size: null,
+                            decodeSize: 512,
+                            borderRadius: 0,
+                            placeholderIcon: Icons.person_rounded,
+                          ),
+                        ),
                       ),
-                    ),
-                    child: Icon(
-                      Icons.person_outline_rounded,
-                      size: 50,
-                      color: ThemeColors.iconColor(context),
-                    ),
+                      Positioned(
+                        right: 4,
+                        bottom: 4,
+                        child: QuickPlayButton(
+                          iconSize: 18,
+                          onTap: () => playCollection(context, fetchSongs),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 12),
-            // Artist Name
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text(
+              const SizedBox(height: 8),
+              Text(
                 artist.artist,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
+                style: TextStyle(
                   fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: colorScheme.onSurface,
                 ),
               ),
-            ),
-            const SizedBox(height: 4),
-            // Song count
-            Text(
-              '${artist.numberOfTracks} ${artist.numberOfTracks == 1 ? 'song' : 'songs'}',
-              style: TextStyle(
-                fontSize: 11,
-                color: ThemeColors.textColor(context).withValues(alpha: 0.5),
+              const SizedBox(height: 2),
+              Text(
+                '$trackCount ${trackCount == 1 ? 'song' : 'songs'}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: colorScheme.onSurface.withValues(alpha: 0.6),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

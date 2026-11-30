@@ -1,38 +1,136 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/theme/app_accent.dart';
+import 'package:meloplay/src/core/theme/design_tokens.dart';
 import 'package:meloplay/src/core/theme/themes.dart';
 
 class AppThemeData {
-  static ThemeData getTheme() {
-    final theme = Themes.getTheme();
+  const AppThemeData._();
+
+  static ThemeData build({
+    required AppAccent accent,
+    required Brightness brightness,
+    bool amoledBlack = false,
+  }) {
+    final isDark = brightness == Brightness.dark;
+    final colorScheme = ColorScheme.fromSeed(
+      seedColor: accent.seedColor,
+      brightness: brightness,
+    );
+
+    final ext = MeloplayThemeExtension.fromAccent(
+      accent: accent,
+      brightness: brightness,
+      colorScheme: colorScheme,
+      amoledBlack: amoledBlack,
+    );
+
+    final scaffoldBg = isDark
+        ? (amoledBlack ? const Color(0xFF000000) : const Color(0xFF0B0B10))
+        : const Color(0xFFFAFAFC);
+    final sheetSurface = isDark
+        ? (amoledBlack ? const Color(0xFF0E0E13) : const Color(0xFF15151E))
+        : const Color(0xFFFFFFFF);
+    final sliderInactive = isDark
+        ? Colors.white.withValues(alpha: 0.18)
+        : Colors.black.withValues(alpha: 0.14);
+
     return ThemeData(
-      appBarTheme: AppBarTheme(
-        elevation: 0,
-        surfaceTintColor: Colors.transparent,
-      ),
-      colorScheme: theme.colorScheme,
       useMaterial3: true,
+      brightness: brightness,
+      colorScheme: colorScheme,
+      scaffoldBackgroundColor: scaffoldBg,
+      extensions: [ext],
+      appBarTheme: AppBarTheme(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
+        centerTitle: false,
+        systemOverlayStyle: isDark
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark,
+        titleTextStyle: TextStyle(
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.3,
+          color: colorScheme.onSurface,
+        ),
+      ),
       actionIconTheme: ActionIconThemeData(
         backButtonIconBuilder: (context) =>
-            const Icon(Icons.arrow_back_ios, size: 20),
+            const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        height: 64,
+        indicatorColor: colorScheme.primary.withValues(alpha: 0.16),
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       ),
       tabBarTheme: TabBarThemeData(
         dividerHeight: 0,
-        labelStyle: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-        unselectedLabelStyle: const TextStyle(fontSize: 16),
+        indicatorSize: TabBarIndicatorSize.label,
+        indicatorColor: colorScheme.primary,
+        labelColor: colorScheme.onSurface,
+        unselectedLabelColor: colorScheme.onSurface.withValues(alpha: 0.52),
+        labelStyle: const TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.1,
+        ),
+        unselectedLabelStyle: const TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w500,
+        ),
       ),
       sliderTheme: SliderThemeData(
-        activeTrackColor: Colors.white,
-        inactiveTrackColor: Colors.grey,
-        thumbColor: Colors.white,
-        trackHeight: 2.0,
-        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6.0),
-        overlayShape: SliderComponentShape.noOverlay,
+        activeTrackColor: colorScheme.primary,
+        inactiveTrackColor: sliderInactive,
+        thumbColor: isDark ? Colors.white : colorScheme.primary,
+        trackHeight: 3.5,
+        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6.5),
+        overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
       ),
-      drawerTheme: DrawerThemeData(backgroundColor: theme.primaryColor),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+        ),
+      ),
+      drawerTheme: DrawerThemeData(
+        backgroundColor: sheetSurface,
+        surfaceTintColor: Colors.transparent,
+      ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: theme.primaryColor,
+        backgroundColor: sheetSurface,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppRadius.lg),
+          ),
+        ),
       ),
-      dialogTheme: DialogThemeData(backgroundColor: theme.primaryColor),
+      dialogTheme: DialogThemeData(
+        backgroundColor: sheetSurface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
+      ),
     );
   }
+
+  /// Legacy compatibility wrapper.
+  static ThemeData getTheme() => build(
+    accent: AppAccents.violet,
+    brightness: Brightness.dark,
+  );
+
+  /// Legacy compatibility wrapper.
+  static ThemeData fromTheme(AbstractThemeColor theme) => build(
+    accent: AppAccents.byName(theme.themeName),
+    brightness: theme.brightness,
+    amoledBlack: theme.themeName == BlackTheme.name,
+  );
 }

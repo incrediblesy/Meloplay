@@ -5,11 +5,20 @@ sealed class HomeEvent {}
 
 class GetSongsEvent extends HomeEvent {}
 
-class GetArtistsEvent extends HomeEvent {}
+class GetArtistsEvent extends HomeEvent {
+  final bool forceRefresh;
+  GetArtistsEvent({this.forceRefresh = false});
+}
 
-class GetAlbumsEvent extends HomeEvent {}
+class GetAlbumsEvent extends HomeEvent {
+  final bool forceRefresh;
+  GetAlbumsEvent({this.forceRefresh = false});
+}
 
-class GetGenresEvent extends HomeEvent {}
+class GetGenresEvent extends HomeEvent {
+  final bool forceRefresh;
+  GetGenresEvent({this.forceRefresh = false});
+}
 
 class SortSongsEvent extends HomeEvent {
   final int songSortType;

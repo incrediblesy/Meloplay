@@ -1,6 +1,4 @@
-import 'package:flutter/material.dart';
-import 'package:hive/hive.dart';
-import 'package:meloplay/src/core/services/hive_box.dart';
+import 'package:material_ui/material_ui.dart';
 
 class Themes {
   static final Map<String, AbstractThemeColor> _themes = {
@@ -19,23 +17,14 @@ class Themes {
     GrayTheme.name: GrayTheme(),
   };
 
-  static Box<dynamic> get _box => Hive.box(HiveBox.boxName);
-
   static List<AbstractThemeColor> get themes => _themes.values.toList();
   static List<String> get themeNames => _themes.keys.toList();
 
-  static AbstractThemeColor getTheme() {
-    final name = _box.get(HiveBox.themeKey, defaultValue: PurpleTheme.name);
+  static AbstractThemeColor getThemeByName(String name) {
     return _themes[name] ?? PurpleTheme();
   }
 
-  static Future<void> setTheme(String themeName) async {
-    await _box.put(HiveBox.themeKey, themeName);
-  }
-
-  static String getThemeName() {
-    return _box.get(HiveBox.themeKey, defaultValue: PurpleTheme.name);
-  }
+  static AbstractThemeColor getTheme() => PurpleTheme();
 }
 
 abstract class AbstractThemeColor {
@@ -52,11 +41,35 @@ abstract class AbstractThemeColor {
   ColorScheme get colorScheme =>
       ColorScheme.fromSeed(seedColor: secondaryColor, brightness: brightness);
 
-  LinearGradient get gradient => LinearGradient(
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-    colors: [primaryColor, secondaryColor],
-  );
+  LinearGradient get gradient {
+    if (brightness == Brightness.light) {
+      return LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: const [0.0, 0.35, 1.0],
+        colors: [
+          Color.alphaBlend(
+            secondaryColor.withValues(alpha: 0.08),
+            const Color(0xFFF6F7FB),
+          ),
+          const Color(0xFFFAFAFC),
+          const Color(0xFFFFFFFF),
+        ],
+      );
+    }
+
+    const baseSurface = Color(0xFF0B0B10);
+    final topTint = Color.alphaBlend(
+      secondaryColor.withValues(alpha: 0.18),
+      const Color(0xFF101018),
+    );
+    return LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      stops: const [0.0, 0.32, 1.0],
+      colors: [topTint, baseSurface, const Color(0xFF08080C)],
+    );
+  }
 
   Brightness get brightness;
 }

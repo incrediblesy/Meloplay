@@ -1,522 +1,400 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/di/service_locator.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/router/app_router.dart';
+import 'package:meloplay/src/core/services/app_storage.dart';
+import 'package:meloplay/src/core/services/hive_box.dart';
+import 'package:meloplay/src/core/shared/cached_artwork.dart';
+import 'package:meloplay/src/core/shared/song_list_tile.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';
+import 'package:meloplay/src/features/home/bloc/search/search_bloc.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 
-import 'package:meloplay/src/features/home/bloc/search/search_bloc.dart';
-import 'package:meloplay/src/core/extensions/string_extensions.dart';
-import 'package:meloplay/src/core/theme/themes.dart';
-import 'package:meloplay/src/core/shared/song_list_tile.dart';
-
 class SearchPage extends StatefulWidget {
-  const SearchPage({super.key});
+  const SearchPage({super.key, this.embedded = false, this.storage});
+
+  final bool embedded;
+  final AppStorage? storage;
 
   @override
   State<SearchPage> createState() => _SearchPageState();
 }
 
 class _SearchPageState extends State<SearchPage> {
-  final searchController = TextEditingController();
-  final FocusNode _focusNode = FocusNode();
+  final TextEditingController _controller = TextEditingController();
+  late List<String> _history;
+
+  AppStorage get _storage => widget.storage ?? sl<AppStorage>();
 
   @override
   void initState() {
     super.initState();
-    _focusNode.requestFocus();
+    _history = List<String>.from(
+      _storage.getValue<List<dynamic>>(
+        HiveBox.searchHistoryKey,
+        defaultValue: const <dynamic>[],
+      ),
+    );
   }
 
   @override
   void dispose() {
-    searchController.dispose();
-    _focusNode.dispose();
+    _controller.dispose();
     super.dispose();
+  }
+
+  void _onQueryChanged(String value) {
+    setState(() {});
+    context.read<SearchBloc>().add(SearchQueryChanged(value.trim()));
+  }
+
+  void _saveSearchTerm(String term) {
+    final trimmed = term.trim();
+    if (trimmed.isEmpty) return;
+    _history.remove(trimmed);
+    _history.insert(0, trimmed);
+    if (_history.length > 10) {
+      _history = _history.sublist(0, 10);
+    }
+    _storage.setValue(HiveBox.searchHistoryKey, _history);
+    setState(() {});
+  }
+
+  void _clearHistory() {
+    _history.clear();
+    _storage.setValue(HiveBox.searchHistoryKey, const <String>[]);
+    setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (widget.embedded)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+            child: Text(
+              l10n.tr('search'),
+              style: TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.6,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+          ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(16, widget.embedded ? 0 : 8, 16, 12),
+          child: _buildSearchField(context),
+        ),
+        Expanded(child: _buildResults()),
+      ],
+    );
+
+    if (widget.embedded) {
+      return content;
+    }
+
     return Scaffold(
-      backgroundColor: Themes.getTheme().secondaryColor,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
+        backgroundColor: Colors.transparent,
         elevation: 0,
-        backgroundColor: Themes.getTheme().primaryColor,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.of(context).pop(),
+        title: Text(l10n.tr('search')),
+      ),
+      body: DecoratedBox(
+        decoration: BoxDecoration(gradient: ThemeColors.gradient(context)),
+        child: Material(type: MaterialType.transparency, child: content),
+      ),
+    );
+  }
+
+  Widget _buildSearchField(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return TextField(
+      controller: _controller,
+      onChanged: _onQueryChanged,
+      onSubmitted: _saveSearchTerm,
+      textInputAction: TextInputAction.search,
+      style: TextStyle(color: colorScheme.onSurface, fontSize: 15),
+      decoration: InputDecoration(
+        hintText: AppLocalizations.of(context).tr('searchHint'),
+        hintStyle: TextStyle(
+          color: colorScheme.onSurface.withValues(alpha: 0.5),
+          fontSize: 15,
         ),
-        title: Container(
-          height: 40,
-          decoration: BoxDecoration(
-            color: ThemeColors.surfaceColor(context),
-            borderRadius: BorderRadius.circular(30),
-          ),
-          child: TextField(
-            focusNode: _focusNode,
-            controller: searchController,
-            onChanged: (value) {
-              context.read<SearchBloc>().add(SearchQueryChanged(value.trim()));
-            },
-            style: TextStyle(color: ThemeColors.textColor(context)),
-            decoration: InputDecoration(
-              hintText: 'Search songs, artists, albums...',
-              hintStyle: TextStyle(
-                color: ThemeColors.textColor(context).withValues(alpha: 0.5),
-              ),
-              prefixIcon: Icon(
-                Icons.search,
-                color: ThemeColors.textColor(context),
-              ),
-              border: InputBorder.none,
-              contentPadding: const EdgeInsets.symmetric(vertical: 10),
-            ),
-          ),
+        prefixIcon: Icon(
+          Icons.search_rounded,
+          color: colorScheme.onSurface.withValues(alpha: 0.65),
         ),
-        actions: [
-          if (searchController.text.isNotEmpty)
-            IconButton(
-              onPressed: () {
-                searchController.clear();
-                context.read<SearchBloc>().add(SearchQueryChanged(''));
-                _focusNode.requestFocus();
-              },
-              icon: const Icon(Icons.clear),
-              tooltip: 'Clear',
-            ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: Ink(
-        decoration: BoxDecoration(gradient: Themes.getTheme().gradient),
-        child: BlocBuilder<SearchBloc, SearchState>(
-          builder: (context, state) {
-            if (searchController.text.isEmpty) {
-              return _buildRecentSearches();
-            }
-
-            if (state is SearchError) {
-              return _buildErrorState(state.message);
-            }
-
-            if (state is SearchLoading) {
-              return _buildLoadingState();
-            }
-
-            if (state is SearchLoaded) {
-              final hasResults =
-                  state.searchResult.songs.isNotEmpty ||
-                  state.searchResult.albums.isNotEmpty ||
-                  state.searchResult.artists.isNotEmpty ||
-                  state.searchResult.genres.isNotEmpty;
-
-              if (!hasResults) {
-                return _buildNoResultsState(searchController.text);
-              }
-
-              return _buildSearchResults(state);
-            }
-
-            return const SizedBox();
-          },
+        suffixIcon: _controller.text.isNotEmpty
+            ? IconButton(
+                onPressed: () {
+                  _controller.clear();
+                  _onQueryChanged('');
+                },
+                icon: const Icon(Icons.close_rounded, size: 20),
+              )
+            : null,
+        filled: true,
+        fillColor: isDark
+            ? Colors.white.withValues(alpha: 0.08)
+            : Colors.black.withValues(alpha: 0.05),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide.none,
         ),
+        contentPadding: const EdgeInsets.symmetric(vertical: 12),
       ),
     );
   }
 
-  Widget _buildRecentSearches() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.search_rounded,
-            size: 80,
-            color: ThemeColors.textColor(context).withValues(alpha: 0.3),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Search for music',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w500,
-              color: ThemeColors.textColor(context).withValues(alpha: 0.7),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Find your favorite songs, artists, and albums',
-            style: TextStyle(
-              color: ThemeColors.textColor(context).withValues(alpha: 0.5),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _buildResults() {
+    final colorScheme = Theme.of(context).colorScheme;
 
-  Widget _buildLoadingState() {
-    return const Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          CircularProgressIndicator(),
-          SizedBox(height: 16),
-          Text('Searching...'),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildErrorState(String message) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.error_outline,
-            size: 64,
-            color: ThemeColors.textColor(context).withValues(alpha: 0.5),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            message,
-            style: TextStyle(
-              color: ThemeColors.textColor(context).withValues(alpha: 0.7),
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 16),
-          ElevatedButton(
-            onPressed: () {
-              context.read<SearchBloc>().add(
-                SearchQueryChanged(searchController.text.trim()),
-              );
-            },
-            child: const Text('Retry'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildNoResultsState(String query) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.search_off_rounded,
-            size: 64,
-            color: ThemeColors.textColor(context).withValues(alpha: 0.5),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'No results found',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w500,
-              color: ThemeColors.textColor(context).withValues(alpha: 0.7),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'No matches for "$query"',
-            style: TextStyle(
-              color: ThemeColors.textColor(context).withValues(alpha: 0.5),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSearchResults(SearchLoaded state) {
-    return AnimationLimiter(
-      child: SingleChildScrollView(
-        physics: const BouncingScrollPhysics(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Songs Section
-            if (state.searchResult.songs.isNotEmpty)
-              _buildSection(
-                title: 'Songs',
-                count: state.searchResult.songs.length,
-                child: Column(
-                  children: AnimationConfiguration.toStaggeredList(
-                    duration: const Duration(milliseconds: 500),
-                    childAnimationBuilder: (widget) => SlideAnimation(
-                      verticalOffset: 50,
-                      child: FadeInAnimation(child: widget),
-                    ),
-                    children: state.searchResult.songs.map((song) {
-                      return SongListTile(
-                        song: song,
-                        songs: state.searchResult.songs,
-                        showAlbumArt: true,
+    return BlocBuilder<SearchBloc, SearchState>(
+      builder: (context, state) {
+        if (_controller.text.trim().isEmpty || state is SearchInitial) {
+          if (_history.isNotEmpty) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Recent Searches',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: colorScheme.onSurface,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _clearHistory,
+                        child: Text(AppLocalizations.of(context).tr('clear')),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _history.map((term) {
+                      return ActionChip(
+                        avatar: const Icon(Icons.history_rounded, size: 16),
+                        label: Text(term),
+                        onPressed: () {
+                          _controller.text = term;
+                          _onQueryChanged(term);
+                        },
                       );
                     }).toList(),
                   ),
-                ),
+                ],
               ),
-
-            // Albums Section
-            if (state.searchResult.albums.isNotEmpty)
-              _buildSection(
-                title: 'Albums',
-                count: state.searchResult.albums.length,
-                child: Column(
-                  children: AnimationConfiguration.toStaggeredList(
-                    duration: const Duration(milliseconds: 500),
-                    childAnimationBuilder: (widget) => SlideAnimation(
-                      verticalOffset: 50,
-                      child: FadeInAnimation(child: widget),
-                    ),
-                    children: state.searchResult.albums.map((album) {
-                      return _buildAlbumTile(album);
-                    }).toList(),
-                  ),
+            );
+          }
+          return Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.search_rounded,
+                  size: 56,
+                  color: colorScheme.onSurface.withValues(alpha: 0.25),
                 ),
-              ),
-
-            // Artists Section
-            if (state.searchResult.artists.isNotEmpty)
-              _buildSection(
-                title: 'Artists',
-                count: state.searchResult.artists.length,
-                child: Column(
-                  children: AnimationConfiguration.toStaggeredList(
-                    duration: const Duration(milliseconds: 500),
-                    childAnimationBuilder: (widget) => SlideAnimation(
-                      verticalOffset: 50,
-                      child: FadeInAnimation(child: widget),
-                    ),
-                    children: state.searchResult.artists.map((artist) {
-                      return _buildArtistTile(artist);
-                    }).toList(),
-                  ),
-                ),
-              ),
-
-            // Genres Section
-            if (state.searchResult.genres.isNotEmpty)
-              _buildSection(
-                title: 'Genres',
-                count: state.searchResult.genres.length,
-                child: Column(
-                  children: AnimationConfiguration.toStaggeredList(
-                    duration: const Duration(milliseconds: 500),
-                    childAnimationBuilder: (widget) => SlideAnimation(
-                      verticalOffset: 50,
-                      child: FadeInAnimation(child: widget),
-                    ),
-                    children: state.searchResult.genres.map((genre) {
-                      return _buildGenreTile(genre);
-                    }).toList(),
-                  ),
-                ),
-              ),
-
-            const SizedBox(height: 100),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSection({
-    required String title,
-    required int count,
-    required Widget child,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.primary.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  '$count ${'result'.pluralize(count)}',
+                const SizedBox(height: 12),
+                Text(
+                  'Search your library',
                   style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).colorScheme.primary,
-                    fontWeight: FontWeight.w500,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: colorScheme.onSurface.withValues(alpha: 0.65),
                   ),
+                ),
+              ],
+            ),
+          );
+        }
+
+        if (state is SearchLoading) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        if (state is SearchError) {
+          return Center(
+            child: Text(
+              state.message,
+              style: TextStyle(color: colorScheme.error),
+            ),
+          );
+        }
+
+        if (state is! SearchLoaded) {
+          return const SizedBox.shrink();
+        }
+
+        final result = state.searchResult;
+        final isEmpty =
+            result.songs.isEmpty &&
+            result.albums.isEmpty &&
+            result.artists.isEmpty &&
+            result.genres.isEmpty;
+
+        if (isEmpty) {
+          return Center(
+            child: Text(
+              'No matches for "${_controller.text.trim()}"',
+              style: TextStyle(
+                fontSize: 15,
+                color: colorScheme.onSurface.withValues(alpha: 0.6),
+              ),
+            ),
+          );
+        }
+
+        return CustomScrollView(
+          physics: const BouncingScrollPhysics(),
+          slivers: [
+            if (result.songs.isNotEmpty) ...[
+              _sectionHeader(context, 'Songs'),
+              SliverFixedExtentList(
+                itemExtent: 70,
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) => RepaintBoundary(
+                    child: SongListTile(
+                      song: result.songs[index],
+                      songs: result.songs,
+                    ),
+                  ),
+                  childCount: result.songs.length,
+                  addAutomaticKeepAlives: false,
                 ),
               ),
             ],
-          ),
-        ),
-        child,
-        const SizedBox(height: 8),
-      ],
-    );
-  }
-
-  Widget _buildAlbumTile(AlbumModel album) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        color: ThemeColors.surfaceColor(context),
-      ),
-      child: ListTile(
-        onTap: () {
-          Navigator.pushNamed(context, '/album', arguments: album);
-        },
-        leading: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: QueryArtworkWidget(
-            keepOldArtwork: true,
-            id: album.id,
-            type: ArtworkType.ALBUM,
-            size: 200,
-            nullArtworkWidget: Container(
-              width: 50,
-              height: 50,
-              color: Colors.grey.withValues(alpha: 0.2),
-              child: Icon(Icons.album, color: ThemeColors.iconColor(context)),
-            ),
-          ),
-        ),
-        title: Text(
-          album.album,
-          style: const TextStyle(fontWeight: FontWeight.w500),
-        ),
-        subtitle: Text(
-          album.artist ?? 'Unknown Artist',
-          style: TextStyle(
-            fontSize: 12,
-            color: ThemeColors.textColor(context).withValues(alpha: 0.7),
-          ),
-        ),
-        trailing: Icon(
-          Icons.chevron_right,
-          color: ThemeColors.iconColor(context).withValues(alpha: 0.5),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildArtistTile(ArtistModel artist) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        color: ThemeColors.surfaceColor(context),
-      ),
-      child: ListTile(
-        onTap: () {
-          Navigator.pushNamed(context, '/artist', arguments: artist);
-        },
-        leading: ClipRRect(
-          borderRadius: BorderRadius.circular(25),
-          child: QueryArtworkWidget(
-            keepOldArtwork: true,
-            id: artist.id,
-            type: ArtworkType.ARTIST,
-            size: 200,
-            nullArtworkWidget: Container(
-              width: 50,
-              height: 50,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Theme.of(
+            if (result.albums.isNotEmpty) ...[
+              _sectionHeader(context, 'Albums'),
+              SliverList.builder(
+                itemCount: result.albums.length,
+                itemBuilder: (context, index) {
+                  final album = result.albums[index];
+                  return ListTile(
+                    leading: CachedArtwork(
+                      id: album.id,
+                      type: ArtworkType.ALBUM,
+                      size: 44,
+                      decodeSize: 96,
+                      borderRadius: 8,
+                      placeholderIcon: Icons.album_rounded,
+                    ),
+                    title: Text(
+                      album.album,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      album.artist ?? 'Unknown',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onTap: () => Navigator.of(
                       context,
-                    ).colorScheme.primary.withValues(alpha: 0.3),
-                    Theme.of(
+                    ).pushNamed(AppRouter.albumRoute, arguments: album),
+                  );
+                },
+              ),
+            ],
+            if (result.artists.isNotEmpty) ...[
+              _sectionHeader(context, 'Artists'),
+              SliverList.builder(
+                itemCount: result.artists.length,
+                itemBuilder: (context, index) {
+                  final artist = result.artists[index];
+                  return ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: colorScheme.primary.withValues(
+                        alpha: 0.15,
+                      ),
+                      child: Icon(
+                        Icons.person_rounded,
+                        color: colorScheme.primary,
+                      ),
+                    ),
+                    title: Text(
+                      artist.artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      '${artist.numberOfTracks ?? 0} ${AppLocalizations.of(context).tr((artist.numberOfTracks ?? 0) == 1 ? 'songSingular' : 'songPlural')}',
+                    ),
+                    onTap: () => Navigator.of(
                       context,
-                    ).colorScheme.primary.withValues(alpha: 0.1),
-                  ],
-                ),
+                    ).pushNamed(AppRouter.artistRoute, arguments: artist),
+                  );
+                },
               ),
-              child: Icon(
-                Icons.person_outline_rounded,
-                color: Theme.of(
-                  context,
-                ).colorScheme.primary.withValues(alpha: 0.5),
+            ],
+            if (result.genres.isNotEmpty) ...[
+              _sectionHeader(
+                context,
+                AppLocalizations.of(context).tr('genres'),
               ),
-            ),
-          ),
-        ),
-        title: Text(
-          artist.artist,
-          style: const TextStyle(fontWeight: FontWeight.w500),
-        ),
-        subtitle: Text(
-          '${artist.numberOfTracks} ${'song'.pluralize(artist.numberOfTracks ?? 0)}',
-          style: TextStyle(
-            fontSize: 12,
-            color: ThemeColors.textColor(context).withValues(alpha: 0.7),
-          ),
-        ),
-        trailing: Icon(
-          Icons.chevron_right,
-          color: ThemeColors.iconColor(context).withValues(alpha: 0.5),
-        ),
-      ),
+              SliverList.builder(
+                itemCount: result.genres.length,
+                itemBuilder: (context, index) {
+                  final genre = result.genres[index];
+                  return ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: colorScheme.secondary.withValues(
+                        alpha: 0.15,
+                      ),
+                      child: Icon(
+                        Icons.category_rounded,
+                        color: colorScheme.secondary,
+                      ),
+                    ),
+                    title: Text(
+                      genre.genre,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      '${genre.numOfSongs} ${AppLocalizations.of(context).tr(genre.numOfSongs == 1 ? 'songSingular' : 'songPlural')}',
+                    ),
+                    onTap: () => Navigator.of(
+                      context,
+                    ).pushNamed(AppRouter.genreRoute, arguments: genre),
+                  );
+                },
+              ),
+            ],
+            const SliverToBoxAdapter(child: SizedBox(height: 24)),
+          ],
+        );
+      },
     );
   }
 
-  Widget _buildGenreTile(GenreModel genre) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        color: ThemeColors.surfaceColor(context),
-      ),
-      child: ListTile(
-        onTap: () {
-          Navigator.pushNamed(context, '/genre', arguments: genre);
-        },
-        leading: Container(
-          width: 50,
-          height: 50,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
-                Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
-              ],
-            ),
+  SliverToBoxAdapter _sectionHeader(BuildContext context, String title) {
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+        child: Text(
+          title,
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: Theme.of(context).colorScheme.onSurface,
           ),
-          child: Icon(
-            Icons.category_outlined,
-            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.7),
-          ),
-        ),
-        title: Text(
-          genre.genre,
-          style: const TextStyle(fontWeight: FontWeight.w500),
-        ),
-        trailing: Icon(
-          Icons.chevron_right,
-          color: ThemeColors.textColor(context),
         ),
       ),
     );

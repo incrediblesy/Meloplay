@@ -1,0 +1,227 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/theme/app_accent.dart';
+import 'package:meloplay/src/core/theme/themes.dart';
+
+/// Consistent spacing scale across Meloplay.
+class AppSpacing {
+  const AppSpacing._();
+
+  static const double xs = 4;
+  static const double sm = 8;
+  static const double md = 16;
+  static const double lg = 24;
+  static const double xl = 32;
+}
+
+/// Consistent border radius tokens across Meloplay.
+class AppRadius {
+  const AppRadius._();
+
+  static const double sm = 8;
+  static const double md = 12;
+  static const double lg = 20;
+  static const double pill = 999;
+}
+
+/// Reactive theme extension exposing Meloplay's custom surface, gradient,
+/// and semantic tokens across Light, Dark, and AMOLED True Black modes.
+@immutable
+class MeloplayThemeExtension extends ThemeExtension<MeloplayThemeExtension> {
+  const MeloplayThemeExtension({
+    required this.primaryColor,
+    required this.secondaryColor,
+    required this.gradient,
+    required this.surfaceColor,
+    required this.surfaceHoverColor,
+    required this.cardSurface,
+    required this.miniPlayerSurface,
+    required this.navBarSurface,
+    required this.borderColor,
+    required this.dividerColor,
+    required this.iconColor,
+    required this.shadowColor,
+    required this.overlayColor,
+    required this.textColor,
+    required this.amoledBlack,
+  });
+
+  final Color primaryColor;
+  final Color secondaryColor;
+  final LinearGradient gradient;
+  final Color surfaceColor;
+  final Color surfaceHoverColor;
+  final Color cardSurface;
+  final Color miniPlayerSurface;
+  final Color navBarSurface;
+  final Color borderColor;
+  final Color dividerColor;
+  final Color iconColor;
+  final Color shadowColor;
+  final Color overlayColor;
+  final Color textColor;
+  final bool amoledBlack;
+
+  factory MeloplayThemeExtension.fromAccent({
+    required AppAccent accent,
+    required Brightness brightness,
+    required ColorScheme colorScheme,
+    bool amoledBlack = false,
+  }) {
+    final isDark = brightness == Brightness.dark;
+
+    if (!isDark) {
+      final topTint = Color.alphaBlend(
+        accent.seedColor.withValues(alpha: 0.08),
+        const Color(0xFFF6F7FB),
+      );
+      return MeloplayThemeExtension(
+        primaryColor: const Color(0xFFFAFAFC),
+        secondaryColor: accent.seedColor,
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const [0.0, 0.34, 1.0],
+          colors: [topTint, const Color(0xFFFAFAFC), const Color(0xFFFFFFFF)],
+        ),
+        surfaceColor: Colors.black.withValues(alpha: 0.035),
+        surfaceHoverColor: Colors.black.withValues(alpha: 0.06),
+        cardSurface: Colors.black.withValues(alpha: 0.035),
+        miniPlayerSurface: Color.alphaBlend(
+          colorScheme.primary.withValues(alpha: 0.08),
+          const Color(0xFFFFFFFF),
+        ),
+        navBarSurface: const Color(0xFFFFFFFF),
+        borderColor: Colors.black.withValues(alpha: 0.08),
+        dividerColor: Colors.black.withValues(alpha: 0.08),
+        iconColor: Colors.black87.withValues(alpha: 0.65),
+        shadowColor: Colors.black.withValues(alpha: 0.10),
+        overlayColor: colorScheme.primary.withValues(alpha: 0.14),
+        textColor: const Color(0xFF14141A),
+        amoledBlack: false,
+      );
+    }
+
+    final baseSurface = amoledBlack
+        ? const Color(0xFF000000)
+        : const Color(0xFF0B0B10);
+    final bottomSurface = amoledBlack
+        ? const Color(0xFF000000)
+        : const Color(0xFF08080C);
+    final topTint = Color.alphaBlend(
+      accent.seedColor.withValues(alpha: amoledBlack ? 0.12 : 0.18),
+      amoledBlack ? const Color(0xFF050508) : const Color(0xFF101018),
+    );
+    final elevatedBase = amoledBlack
+        ? const Color(0xFF0D0D12)
+        : const Color(0xFF171722);
+
+    return MeloplayThemeExtension(
+      primaryColor: baseSurface,
+      secondaryColor: accent.seedColor,
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: const [0.0, 0.34, 1.0],
+        colors: [topTint, baseSurface, bottomSurface],
+      ),
+      surfaceColor: Colors.white.withValues(alpha: amoledBlack ? 0.045 : 0.05),
+      surfaceHoverColor: Colors.white.withValues(alpha: 0.10),
+      cardSurface: Colors.white.withValues(alpha: amoledBlack ? 0.045 : 0.05),
+      miniPlayerSurface: Color.alphaBlend(
+        colorScheme.primary.withValues(alpha: 0.15),
+        elevatedBase,
+      ),
+      navBarSurface: amoledBlack
+          ? const Color(0xFF000000)
+          : const Color(0xFF0E0E14),
+      borderColor: Colors.white.withValues(alpha: 0.10),
+      dividerColor: Colors.white.withValues(alpha: 0.09),
+      iconColor: Colors.white.withValues(alpha: 0.72),
+      shadowColor: Colors.black.withValues(alpha: 0.45),
+      overlayColor: colorScheme.primary.withValues(alpha: 0.16),
+      textColor: Colors.white.withValues(alpha: 0.90),
+      amoledBlack: amoledBlack,
+    );
+  }
+
+  /// Backwards-compatible factory for legacy [AbstractThemeColor] instances.
+  factory MeloplayThemeExtension.fromTheme(AbstractThemeColor theme) {
+    final accent = AppAccents.byName(theme.themeName);
+    return MeloplayThemeExtension.fromAccent(
+      accent: accent,
+      brightness: theme.brightness,
+      colorScheme: theme.colorScheme,
+      amoledBlack: theme.themeName == BlackTheme.name,
+    );
+  }
+
+  @override
+  MeloplayThemeExtension copyWith({
+    Color? primaryColor,
+    Color? secondaryColor,
+    LinearGradient? gradient,
+    Color? surfaceColor,
+    Color? surfaceHoverColor,
+    Color? cardSurface,
+    Color? miniPlayerSurface,
+    Color? navBarSurface,
+    Color? borderColor,
+    Color? dividerColor,
+    Color? iconColor,
+    Color? shadowColor,
+    Color? overlayColor,
+    Color? textColor,
+    bool? amoledBlack,
+  }) {
+    return MeloplayThemeExtension(
+      primaryColor: primaryColor ?? this.primaryColor,
+      secondaryColor: secondaryColor ?? this.secondaryColor,
+      gradient: gradient ?? this.gradient,
+      surfaceColor: surfaceColor ?? this.surfaceColor,
+      surfaceHoverColor: surfaceHoverColor ?? this.surfaceHoverColor,
+      cardSurface: cardSurface ?? this.cardSurface,
+      miniPlayerSurface: miniPlayerSurface ?? this.miniPlayerSurface,
+      navBarSurface: navBarSurface ?? this.navBarSurface,
+      borderColor: borderColor ?? this.borderColor,
+      dividerColor: dividerColor ?? this.dividerColor,
+      iconColor: iconColor ?? this.iconColor,
+      shadowColor: shadowColor ?? this.shadowColor,
+      overlayColor: overlayColor ?? this.overlayColor,
+      textColor: textColor ?? this.textColor,
+      amoledBlack: amoledBlack ?? this.amoledBlack,
+    );
+  }
+
+  @override
+  MeloplayThemeExtension lerp(
+    covariant ThemeExtension<MeloplayThemeExtension>? other,
+    double t,
+  ) {
+    if (other is! MeloplayThemeExtension) return this;
+    return MeloplayThemeExtension(
+      primaryColor: Color.lerp(primaryColor, other.primaryColor, t)!,
+      secondaryColor: Color.lerp(secondaryColor, other.secondaryColor, t)!,
+      gradient: LinearGradient.lerp(gradient, other.gradient, t)!,
+      surfaceColor: Color.lerp(surfaceColor, other.surfaceColor, t)!,
+      surfaceHoverColor: Color.lerp(
+        surfaceHoverColor,
+        other.surfaceHoverColor,
+        t,
+      )!,
+      cardSurface: Color.lerp(cardSurface, other.cardSurface, t)!,
+      miniPlayerSurface: Color.lerp(
+        miniPlayerSurface,
+        other.miniPlayerSurface,
+        t,
+      )!,
+      navBarSurface: Color.lerp(navBarSurface, other.navBarSurface, t)!,
+      borderColor: Color.lerp(borderColor, other.borderColor, t)!,
+      dividerColor: Color.lerp(dividerColor, other.dividerColor, t)!,
+      iconColor: Color.lerp(iconColor, other.iconColor, t)!,
+      shadowColor: Color.lerp(shadowColor, other.shadowColor, t)!,
+      overlayColor: Color.lerp(overlayColor, other.overlayColor, t)!,
+      textColor: Color.lerp(textColor, other.textColor, t)!,
+      amoledBlack: t < 0.5 ? amoledBlack : other.amoledBlack,
+    );
+  }
+}

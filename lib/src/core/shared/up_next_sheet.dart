@@ -1,0 +1,181 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/helpers/app_snackbar.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/shared/animated_eq_bars.dart';
+import 'package:meloplay/src/core/shared/app_bottom_sheet.dart';
+import 'package:meloplay/src/core/shared/app_dialog.dart';
+import 'package:meloplay/src/core/shared/cached_artwork.dart';
+import 'package:meloplay/src/core/shared/empty_state_view.dart';
+import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
+import 'package:on_audio_query/on_audio_query.dart';
+
+/// Opens an in-place "Up Next" queue bottom sheet from Now Playing.
+Future<void> showUpNextSheet(BuildContext context) {
+  final queueLen = context.read<PlayerBloc>().state.playlist.length;
+  final l10n = AppLocalizations.of(context);
+  return showAppBottomSheet<void>(
+    context: context,
+    title: l10n.tr('upNext'),
+    subtitle:
+        '$queueLen ${l10n.tr(queueLen == 1 ? 'songSingular' : 'songPlural')}',
+    trailing: queueLen > 0
+        ? TextButton(
+            onPressed: () async {
+              final confirmed = await showAppConfirmDialog(
+                context: context,
+                title: l10n.tr('clearQueue'),
+                message: l10n.tr('clearQueueMsg'),
+                confirmLabel: l10n.tr('clear'),
+                isDestructive: true,
+              );
+              if (!confirmed || !context.mounted) return;
+              context.read<PlayerBloc>().add(const PlayerClearQueue());
+              Navigator.of(context).pop();
+              AppSnackBar.show(context, l10n.tr('queueEmpty'));
+            },
+            child: Text(l10n.tr('clear')),
+          )
+        : null,
+    contentPadding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+    builder: (_) => const _UpNextBody(),
+  );
+}
+
+class _UpNextBody extends StatelessWidget {
+  const _UpNextBody();
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * 0.56,
+      child: BlocBuilder<PlayerBloc, PlayerState>(
+        buildWhen: (prev, curr) =>
+            prev.playlist != curr.playlist ||
+            prev.currentIndex != curr.currentIndex ||
+            prev.isPlaying != curr.isPlaying,
+        builder: (context, state) {
+          final playlist = state.playlist;
+          if (playlist.isEmpty) {
+            return EmptyStateView(
+              icon: Icons.queue_music_rounded,
+              title: AppLocalizations.of(context).tr('queueEmpty'),
+            );
+          }
+
+          return ReorderableListView.builder(
+            physics: const BouncingScrollPhysics(),
+            itemCount: playlist.length,
+            onReorderItem: (oldIndex, newIndex) {
+              context.read<PlayerBloc>().add(
+                PlayerMoveInQueue(oldIndex: oldIndex, newIndex: newIndex),
+              );
+            },
+            itemBuilder: (context, index) {
+              final song = playlist[index];
+              final isCurrent = index == state.currentIndex;
+
+              return Material(
+                key: ValueKey('upnext_${song.id}_$index'),
+                color: isCurrent
+                    ? colorScheme.primary.withValues(alpha: 0.14)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+                child: ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 2,
+                  ),
+                  leading: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      CachedArtwork(
+                        id: song.albumId ?? 0,
+                        type: ArtworkType.ALBUM,
+                        fallbackAudioId: song.id,
+                        size: 44,
+                        decodeSize: 256,
+                        borderRadius: 10,
+                      ),
+                      if (isCurrent)
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.5),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Center(
+                            child: AnimatedEqBars(
+                              isPlaying: state.isPlaying,
+                              color: colorScheme.primary,
+                              size: 18,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  title: Text(
+                    song.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
+                      color: isCurrent
+                          ? colorScheme.primary
+                          : colorScheme.onSurface,
+                    ),
+                  ),
+                  subtitle: Text(
+                    song.artist ?? 'Unknown Artist',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colorScheme.onSurface.withValues(alpha: 0.6),
+                    ),
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                        onPressed: () => context.read<PlayerBloc>().add(
+                          PlayerRemoveFromQueue(index),
+                        ),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      ReorderableDragStartListener(
+                        index: index,
+                        child: Icon(
+                          Icons.drag_handle_rounded,
+                          color: colorScheme.onSurface.withValues(alpha: 0.45),
+                        ),
+                      ),
+                    ],
+                  ),
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    context.read<PlayerBloc>().add(
+                      PlayerSeek(Duration.zero, index: index),
+                    );
+                    if (!state.isPlaying) {
+                      context.read<PlayerBloc>().add(PlayerPlay());
+                    }
+                  },
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}

@@ -1,15 +1,22 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:meloplay/src/core/theme/theme_colors.dart';
-import 'package:on_audio_query/on_audio_query.dart';
-
-import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
-import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
-import 'package:meloplay/src/core/constants/assets.dart';
-import 'package:meloplay/src/core/extensions/song_model_extensions.dart';
-import 'package:meloplay/src/features/home/presentation/widgets/sort_bottom_sheet.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/helpers/app_snackbar.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/shared/app_bottom_sheet.dart';
+import 'package:meloplay/src/core/shared/app_dialog.dart';
+import 'package:meloplay/src/core/shared/empty_state_view.dart';
+import 'package:meloplay/src/core/shared/play_shuffle_bar.dart';
 import 'package:meloplay/src/core/shared/song_list_tile.dart';
+import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
+import 'package:meloplay/src/features/home/presentation/widgets/alphabet_scrubber.dart';
+import 'package:meloplay/src/features/home/presentation/widgets/jump_back_in_strip.dart';
+import 'package:meloplay/src/features/home/presentation/widgets/sort_bottom_sheet.dart';
+import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
+import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
+import 'package:meloplay/src/features/playlists/bloc/recents/recents_bloc.dart';
+import 'package:meloplay/src/features/playlists/bloc/song/song_bloc.dart';
+import 'package:on_audio_query/on_audio_query.dart';
 
 class SongsView extends StatefulWidget {
   const SongsView({super.key});
@@ -23,16 +30,28 @@ class _SongsViewState extends State<SongsView>
   @override
   bool get wantKeepAlive => true;
 
-  final _scrollController = ScrollController();
+  static const double _itemExtent = 70;
+  static const double _headerApproxHeight = 136;
 
-  // Cache for expensive calculations
-  String? _cachedStatsText;
+  final ScrollController _scrollController = ScrollController();
+  final Set<int> _selectedIds = {};
+  bool _isSelectionMode = false;
+  String? _activeLetter;
+
+  Duration _cachedTotalDuration = Duration.zero;
   int _cachedSongCount = -1;
 
   @override
   void initState() {
     super.initState();
-    _loadSongs();
+    final bloc = context.read<HomeBloc>();
+    if (bloc.state.songs.isEmpty && !bloc.state.isLoading) {
+      bloc.add(GetSongsEvent());
+    }
+    final recentsBloc = context.read<RecentsBloc>();
+    if (recentsBloc.state is RecentsInitial) {
+      recentsBloc.add(FetchRecents());
+    }
   }
 
   @override
@@ -41,332 +60,498 @@ class _SongsViewState extends State<SongsView>
     super.dispose();
   }
 
-  void _loadSongs() {
-    final bloc = context.read<HomeBloc>();
-    if (bloc.state.songs.isEmpty && !bloc.state.isLoading) {
-      bloc.add(GetSongsEvent());
-    }
+  void _toggleSelectionMode({int? initialSongId}) {
+    setState(() {
+      _isSelectionMode = !_isSelectionMode;
+      _selectedIds.clear();
+      if (_isSelectionMode && initialSongId != null) {
+        _selectedIds.add(initialSongId);
+      }
+    });
   }
 
-  @override
-  Widget build(BuildContext context) {
-    super.build(context);
+  void _toggleSongSelection(int songId) {
+    setState(() {
+      if (!_selectedIds.add(songId)) {
+        _selectedIds.remove(songId);
+      }
+    });
+  }
 
-    return BlocBuilder<HomeBloc, HomeState>(
-      buildWhen: (previous, current) {
-        // Only rebuild when relevant data changes
-        return previous.songs != current.songs ||
-            previous.isLoading != current.isLoading ||
-            previous.error != current.error;
-      },
-      builder: (context, state) {
-        /// FIRST TIME LOADING
-        if (state.isLoading && state.songs.isEmpty) {
-          return const Center(
+  void _addSelectedToQueue(List<SongModel> allSongs) {
+    final selected = allSongs.where((s) => _selectedIds.contains(s.id)).toList();
+    if (selected.isEmpty) return;
+
+    final bloc = context.read<PlayerBloc>();
+    for (final song in selected) {
+      bloc.add(PlayerAddToQueue(song));
+    }
+    AppSnackBar.show(
+      context,
+      'Added ${selected.length} ${selected.length == 1 ? 'song' : 'songs'} to queue',
+    );
+    setState(() {
+      _isSelectionMode = false;
+      _selectedIds.clear();
+    });
+  }
+
+  Future<void> _addSelectedToPlaylist(List<SongModel> allSongs) async {
+    final selected = allSongs.where((s) => _selectedIds.contains(s.id)).toList();
+    if (selected.isEmpty) return;
+
+    final cubit = context.read<PlaylistsCubit>();
+    await cubit.queryPlaylists();
+    if (!mounted) return;
+
+    final state = cubit.state;
+    final playlists = state is PlaylistsLoaded ? state.playlists : [];
+
+    await showAppBottomSheet<void>(
+      context: context,
+      title: 'Add ${selected.length} ${selected.length == 1 ? 'Song' : 'Songs'}',
+      subtitle: 'Choose a playlist',
+      builder: (sheetContext) {
+        if (playlists.isEmpty) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                CircularProgressIndicator(),
-                SizedBox(height: 16),
-                Text('Loading your music...'),
+                Text(AppLocalizations.of(sheetContext).tr('noPlaylists')),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: () async {
+                    Navigator.of(sheetContext).pop();
+                    final l10n = AppLocalizations.of(context);
+                    final name = await showAppTextInputDialog(
+                      context: context,
+                      title: l10n.tr('newPlaylist'),
+                      hintText: l10n.tr('playlistName'),
+                      confirmLabel: l10n.tr('create'),
+                    );
+                    if (name == null || !mounted) return;
+                    await cubit.createPlaylist(name);
+                    await cubit.queryPlaylists();
+                    final updated = cubit.state;
+                    if (updated is PlaylistsLoaded &&
+                        updated.playlists.isNotEmpty) {
+                      for (final song in selected) {
+                        await cubit.addToPlaylist(
+                          updated.playlists.first.id,
+                          song,
+                        );
+                      }
+                      if (mounted) {
+                        AppSnackBar.show(
+                          context,
+                          'Added ${selected.length} songs to "$name"',
+                        );
+                        setState(() {
+                          _isSelectionMode = false;
+                          _selectedIds.clear();
+                        });
+                      }
+                    }
+                  },
+                  icon: const Icon(Icons.add_rounded),
+                  label: Text(
+                    AppLocalizations.of(sheetContext).tr('createPlaylist'),
+                  ),
+                ),
               ],
             ),
           );
         }
 
-        /// EMPTY STATE
-        if (state.songs.isEmpty && !state.isLoading) {
-          return _buildEmptyState(context);
-        }
-
-        /// MAIN CONTENT
-        return RefreshIndicator(
-          onRefresh: () async {
-            context.read<HomeBloc>().add(GetSongsEvent());
-          },
-          child: CustomScrollView(
-            controller: _scrollController,
-            physics: const BouncingScrollPhysics(),
-            slivers: [
-              const SliverToBoxAdapter(child: SizedBox(height: 16)),
-
-              /// HEADER WITH STATS AND SORT
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      _buildStatsText(state),
-                      _buildSortButton(context),
-                    ],
-                  ),
+        return ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 280),
+          child: ListView.builder(
+            shrinkWrap: true,
+            itemCount: playlists.length,
+            itemBuilder: (_, index) {
+              final playlist = playlists[index];
+              return ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
                 ),
-              ),
-
-              const SliverToBoxAdapter(child: SizedBox(height: 16)),
-
-              /// QUICK ACTION BUTTONS
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _buildShuffleButton(context, state.songs),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(child: _buildPlayButton(context, state.songs)),
-                    ],
-                  ),
+                leading: const Icon(Icons.playlist_play_rounded),
+                title: Text(playlist.playlist),
+                subtitle: Text(
+                  '${playlist.numOfSongs} ${AppLocalizations.of(sheetContext).tr(playlist.numOfSongs == 1 ? 'songSingular' : 'songPlural')}',
                 ),
-              ),
-
-              const SliverToBoxAdapter(child: SizedBox(height: 20)),
-
-              /// SONG LIST - Optimized with const and keys
-              SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    final song = state.songs[index];
-                    return _buildSongTile(song, state.songs, index);
-                  },
-                  childCount: state.songs.length,
-                  addAutomaticKeepAlives: true,
-                  addRepaintBoundaries: true,
-                ),
-              ),
-
-              /// BOTTOM SPACING
-              const SliverToBoxAdapter(child: SizedBox(height: 100)),
-            ],
+                onTap: () async {
+                  Navigator.of(sheetContext).pop();
+                  for (final song in selected) {
+                    await cubit.addToPlaylist(playlist.id, song);
+                  }
+                  if (mounted) {
+                    AppSnackBar.show(
+                      context,
+                      'Added ${selected.length} songs to "${playlist.playlist}"',
+                    );
+                    setState(() {
+                      _isSelectionMode = false;
+                      _selectedIds.clear();
+                    });
+                  }
+                },
+              );
+            },
           ),
         );
       },
     );
   }
 
-  // Optimized song tile builder with caching
-  Widget _buildSongTile(SongModel song, List<SongModel> songs, int index) {
-    return RepaintBoundary(
-      child: SongListTile(song: song, songs: songs),
+  Future<void> _deleteSelectedSongs(List<SongModel> allSongs) async {
+    final selected = allSongs.where((s) => _selectedIds.contains(s.id)).toList();
+    if (selected.isEmpty) return;
+
+    final confirmed = await showAppConfirmDialog(
+      context: context,
+      title: 'Delete ${selected.length} ${selected.length == 1 ? 'Song' : 'Songs'}',
+      message: 'Delete selected audio files from your device? This cannot be undone.',
+      confirmLabel: AppLocalizations.of(context).tr('delete'),
+      isDestructive: true,
+      icon: Icons.delete_outline_rounded,
     );
+    if (!confirmed || !mounted) return;
+
+    final playerBloc = context.read<PlayerBloc>();
+    final songBloc = context.read<SongBloc>();
+    for (final song in selected) {
+      playerBloc.add(PlayerRemoveSongById(song.id));
+      songBloc.add(DeleteSong(song));
+    }
+    context.read<HomeBloc>().add(GetSongsEvent());
+    AppSnackBar.show(context, 'Deleted ${selected.length} songs');
+    setState(() {
+      _isSelectionMode = false;
+      _selectedIds.clear();
+    });
   }
 
-  Widget _buildEmptyState(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.music_note_outlined,
-            size: 80,
-            color: ThemeColors.iconColor(context),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'No Songs Found',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              color: ThemeColors.textColor(context).withValues(alpha: 0.7),
+  void _jumpToLetter(String letter, List<SongModel> songs) {
+    final index = songs.indexWhere((song) {
+      final first = song.title.trim().isNotEmpty
+          ? song.title.trim()[0].toUpperCase()
+          : '#';
+      if (letter == '#') {
+        return !RegExp(r'[A-Z]').hasMatch(first);
+      }
+      return first == letter;
+    });
+    if (index == -1 || !_scrollController.hasClients) return;
+
+    final recentsState = context.read<RecentsBloc>().state;
+    final hasJumpBackIn =
+        !_isSelectionMode &&
+        recentsState is RecentsLoaded &&
+        recentsState.songs.isNotEmpty;
+    final headerHeight = _headerApproxHeight + (hasJumpBackIn ? 174.0 : 0.0);
+
+    final targetOffset = (headerHeight + index * _itemExtent).clamp(
+      0.0,
+      _scrollController.position.maxScrollExtent,
+    );
+    _scrollController.jumpTo(targetOffset);
+  }
+
+  String _statsText(List<SongModel> songs, AppLocalizations l10n) {
+    if (_cachedSongCount != songs.length) {
+      _cachedSongCount = songs.length;
+      _cachedTotalDuration = songs.fold<Duration>(
+        Duration.zero,
+        (sum, s) => sum + Duration(milliseconds: s.duration ?? 0),
+      );
+    }
+    final h = _cachedTotalDuration.inHours;
+    final m = _cachedTotalDuration.inMinutes.remainder(60);
+    return h > 0
+        ? '$h ${l10n.tr('hrShort')} $m ${l10n.tr('minShort')}'
+        : '$m ${l10n.tr('minShort')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return BlocBuilder<HomeBloc, HomeState>(
+      buildWhen: (prev, curr) =>
+          prev.songs != curr.songs ||
+          prev.isLoading != curr.isLoading ||
+          prev.sortType != curr.sortType ||
+          prev.error != curr.error,
+      builder: (context, state) {
+        if (state.isLoading && state.songs.isEmpty) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        if (state.songs.isEmpty) {
+          final l10n = AppLocalizations.of(context);
+          return EmptyStateView(
+            icon: Icons.music_note_rounded,
+            title: l10n.tr('noSongs'),
+            subtitle: l10n.tr('noSongsSub'),
+            action: FilledButton.icon(
+              onPressed: () => context.read<HomeBloc>().add(GetSongsEvent()),
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: Text(l10n.tr('refresh')),
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Add music to your device to get started',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: ThemeColors.textColor(context).withValues(alpha: 0.5),
-            ),
-          ),
-          const SizedBox(height: 24),
-          ElevatedButton.icon(
-            onPressed: () {
-              context.read<HomeBloc>().add(GetSongsEvent());
-            },
-            icon: const Icon(Icons.refresh),
-            label: const Text('Refresh'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.primary,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(30),
+          );
+        }
+
+        final songs = state.songs;
+        final isSortedByTitle = state.sortType == SongSortType.TITLE.index;
+        final showScrubber =
+            songs.length >= 20 && !_isSelectionMode && isSortedByTitle;
+
+        return Stack(
+          children: [
+            RefreshIndicator(
+              onRefresh: () async {
+                context.read<HomeBloc>().add(GetSongsEvent());
+              },
+              child: CustomScrollView(
+                controller: _scrollController,
+                physics: const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                ),
+                slivers: [
+                  const SliverToBoxAdapter(child: SizedBox(height: 10)),
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: _isSelectionMode
+                          ? _buildSelectionBar(songs, colorScheme)
+                          : _buildHeaderRow(songs, colorScheme),
+                    ),
+                  ),
+                  if (!_isSelectionMode) ...[
+                    const SliverToBoxAdapter(child: SizedBox(height: 12)),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: PlayShuffleBar(songs: songs),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: BlocBuilder<RecentsBloc, RecentsState>(
+                        builder: (context, recentsState) {
+                          if (recentsState is! RecentsLoaded ||
+                              recentsState.songs.isEmpty) {
+                            return const SizedBox.shrink();
+                          }
+                          return JumpBackInStrip(
+                            songs: recentsState.songs.take(8).toList(),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                  const SliverToBoxAdapter(child: SizedBox(height: 12)),
+                  SliverFixedExtentList(
+                    itemExtent: _itemExtent,
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) {
+                        final song = songs[index];
+                        return RepaintBoundary(
+                          child: GestureDetector(
+                            onLongPress: _isSelectionMode
+                                ? null
+                                : () => _toggleSelectionMode(
+                                    initialSongId: song.id,
+                                  ),
+                            child: SongListTile(
+                              song: song,
+                              songs: songs,
+                              isSelectionMode: _isSelectionMode,
+                              isSelected: _selectedIds.contains(song.id),
+                              onSelectionChanged: (_) =>
+                                  _toggleSongSelection(song.id),
+                            ),
+                          ),
+                        );
+                      },
+                      childCount: songs.length,
+                      addAutomaticKeepAlives: false,
+                      addRepaintBoundaries: true,
+                    ),
+                  ),
+                  const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                ],
               ),
             ),
-          ),
-        ],
-      ),
+            if (showScrubber)
+              Positioned(
+                right: 2,
+                top: 90,
+                bottom: 16,
+                child: AlphabetScrubber(
+                  activeLetter: _activeLetter,
+                  onLetterChanged: (letter) {
+                    if (letter != null && letter != _activeLetter) {
+                      HapticFeedback.selectionClick();
+                      _jumpToLetter(letter, songs);
+                    }
+                    setState(() => _activeLetter = letter);
+                  },
+                ),
+              ),
+            Center(
+              child: IgnorePointer(
+                child: AnimatedScale(
+                  scale: _activeLetter != null ? 1.0 : 0.65,
+                  duration: const Duration(milliseconds: 140),
+                  curve: Curves.easeOutBack,
+                  child: AnimatedOpacity(
+                    opacity: _activeLetter != null ? 1.0 : 0.0,
+                    duration: const Duration(milliseconds: 120),
+                    child: Container(
+                      width: 68,
+                      height: 68,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: colorScheme.primary,
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.35),
+                            blurRadius: 16,
+                          ),
+                        ],
+                      ),
+                      child: Text(
+                        _activeLetter ?? '',
+                        style: TextStyle(
+                          fontSize: 30,
+                          fontWeight: FontWeight.w800,
+                          color: colorScheme.onPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
-  Widget _buildStatsText(HomeState state) {
-    // Cache expensive calculations
-    if (_cachedSongCount != state.songs.length) {
-      _cachedSongCount = state.songs.length;
-      _cachedStatsText = _calculateStatsText(state);
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildHeaderRow(List<SongModel> songs, ColorScheme colorScheme) {
+    final l10n = AppLocalizations.of(context);
+    return Row(
       children: [
-        Text(
-          '${state.songs.length} ${state.songs.length == 1 ? 'song' : 'songs'}',
-          style: Theme.of(
-            context,
-          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          (_cachedStatsText ?? ''),
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: ThemeColors.textColor(context).withValues(alpha: 0.7),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${songs.length} ${songs.length == 1 ? l10n.tr('songSingular') : l10n.tr('songPlural')}',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: colorScheme.onSurface,
+                ),
+              ),
+              Text(
+                _statsText(songs, l10n),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: colorScheme.onSurface.withValues(alpha: 0.6),
+                ),
+              ),
+            ],
           ),
+        ),
+        IconButton(
+          onPressed: _toggleSelectionMode,
+          icon: const Icon(Icons.checklist_rounded, size: 22),
+          tooltip: AppLocalizations.of(context).tr('select'),
+        ),
+        IconButton(
+          onPressed: () => showSortSongsSheet(context),
+          icon: const Icon(Icons.sort_rounded, size: 22),
+          tooltip: AppLocalizations.of(context).tr('sortSongs'),
         ),
       ],
     );
   }
 
-  String _calculateStatsText(HomeState state) {
-    final totalDuration = state.songs.fold<Duration>(
-      Duration.zero,
-      (sum, song) => sum + Duration(milliseconds: song.duration ?? 0),
-    );
-
-    final hours = totalDuration.inHours;
-    final minutes = totalDuration.inMinutes.remainder(60);
-
-    if (hours > 0) {
-      return '$hours hr $minutes min';
-    }
-    return '$minutes min';
-  }
-
-  Widget _buildSortButton(BuildContext context) {
+  Widget _buildSelectionBar(List<SongModel> songs, ColorScheme colorScheme) {
+    final allSelected = _selectedIds.length == songs.length;
+    final l10n = AppLocalizations.of(context);
     return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: ThemeColors.surfaceColor(context),
-        borderRadius: BorderRadius.circular(30),
+        color: colorScheme.primary.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(14),
       ),
-      child: IconButton(
-        icon: const Icon(Icons.sort),
-        onPressed: () {
-          showModalBottomSheet(
-            context: context,
-            isScrollControlled: true,
-
-            builder: (_) => const SortBottomSheet(),
-          );
-        },
-        tooltip: 'Sort songs',
-      ),
-    );
-  }
-
-  Widget _buildShuffleButton(BuildContext context, List<SongModel> songs) {
-    return Container(
-      height: 48,
-      decoration: BoxDecoration(
-        color: ThemeColors.surfaceColor(context),
-        borderRadius: BorderRadius.circular(32),
-        border: Border.all(color: ThemeColors.borderColor(context), width: 0.5),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(32),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(32),
-          onTap: () {
-            final randomIndex =
-                DateTime.now().millisecondsSinceEpoch % songs.length;
-
-            context.read<PlayerBloc>().add(PlayerSetShuffle(true));
-            context.read<PlayerBloc>().add(
-              PlayerLoadPlaylist(
-                mediaItem: songs[randomIndex].toMediaItem(),
-                playlist: songs,
-              ),
-            );
-          },
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              SvgPicture.asset(
-                Assets.shuffleSvg,
-                width: 20,
-                colorFilter: ColorFilter.mode(
-                  ThemeColors.iconColor(context),
-                  BlendMode.srcIn,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Shuffle',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w500),
-              ),
-            ],
+      child: Row(
+        children: [
+          IconButton(
+            onPressed: _toggleSelectionMode,
+            icon: const Icon(Icons.close_rounded, size: 20),
+            tooltip: l10n.tr('cancel'),
+            visualDensity: VisualDensity.compact,
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPlayButton(BuildContext context, List<SongModel> songs) {
-    return Container(
-      height: 48,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Theme.of(context).colorScheme.primary.withValues(alpha: 0.8),
-            Theme.of(context).colorScheme.primary.withValues(alpha: 0.9),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(32),
-        boxShadow: [
-          BoxShadow(
-            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+          Expanded(
+            child: Text(
+              '${_selectedIds.length} ${l10n.tr('selected')}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w700,
+                color: colorScheme.onSurface,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () {
+              setState(() {
+                if (allSelected) {
+                  _selectedIds.clear();
+                } else {
+                  _selectedIds.addAll(songs.map((s) => s.id));
+                }
+              });
+            },
+            child: Text(allSelected ? l10n.tr('none') : l10n.tr('all')),
+          ),
+          IconButton(
+            onPressed: _selectedIds.isEmpty
+                ? null
+                : () => _addSelectedToPlaylist(songs),
+            icon: const Icon(Icons.playlist_add_rounded, size: 22),
+            tooltip: l10n.tr('addToPlaylist'),
+            visualDensity: VisualDensity.compact,
+          ),
+          IconButton(
+            onPressed: _selectedIds.isEmpty
+                ? null
+                : () => _addSelectedToQueue(songs),
+            icon: const Icon(Icons.queue_music_rounded, size: 21),
+            tooltip: l10n.tr('addToQueue'),
+            visualDensity: VisualDensity.compact,
+          ),
+          IconButton(
+            onPressed: _selectedIds.isEmpty
+                ? null
+                : () => _deleteSelectedSongs(songs),
+            icon: Icon(
+              Icons.delete_outline_rounded,
+              size: 21,
+              color: _selectedIds.isEmpty ? null : colorScheme.error,
+            ),
+            tooltip: AppLocalizations.of(context).tr('delete'),
+            visualDensity: VisualDensity.compact,
           ),
         ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(32),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(32),
-          onTap: () {
-            context.read<PlayerBloc>().add(PlayerSetShuffle(false));
-            context.read<PlayerBloc>().add(
-              PlayerLoadPlaylist(
-                mediaItem: songs.first.toMediaItem(),
-                playlist: songs,
-              ),
-            );
-          },
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              SvgPicture.asset(
-                Assets.playSvg,
-                width: 20,
-                colorFilter: const ColorFilter.mode(
-                  Colors.white,
-                  BlendMode.srcIn,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Play All',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w500,
-                  color: Colors.white,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

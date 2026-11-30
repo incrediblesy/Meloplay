@@ -1,376 +1,574 @@
-import 'package:auto_size_text/auto_size_text.dart';
-import 'package:flutter/material.dart';
+import 'package:audio_service/audio_service.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:just_audio/just_audio.dart';
-import 'package:just_audio_background/just_audio_background.dart';
-import 'package:marquee/marquee.dart';
-import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart'
-    as bloc;
+import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/helpers/artwork_color_extractor.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/router/app_router.dart';
+import 'package:meloplay/src/core/shared/buttons/animated_favorite_button.dart';
 import 'package:meloplay/src/core/shared/buttons/next_button.dart';
 import 'package:meloplay/src/core/shared/buttons/play_pause_button.dart';
 import 'package:meloplay/src/core/shared/buttons/previous_button.dart';
 import 'package:meloplay/src/core/shared/buttons/repeat_button.dart';
 import 'package:meloplay/src/core/shared/buttons/shuffle_button.dart';
-import 'package:meloplay/src/core/shared/sleep_timer_dialog.dart';
-import 'package:on_audio_query/on_audio_query.dart';
-import 'package:meloplay/src/features/playlists/bloc/song/song_bloc.dart';
-import 'package:meloplay/src/core/di/service_locator.dart';
-import 'package:meloplay/src/core/services/music_player.dart';
-import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
-import 'package:meloplay/src/core/shared/buttons/animated_favorite_button.dart';
+import 'package:meloplay/src/core/shared/cached_artwork.dart';
+import 'package:meloplay/src/core/shared/lyrics_sheet.dart';
+import 'package:meloplay/src/core/shared/marquee_text.dart';
 import 'package:meloplay/src/core/shared/seek_bar.dart';
+import 'package:meloplay/src/core/shared/sleep_timer_dialog.dart';
+import 'package:meloplay/src/core/shared/track_info_sheet.dart';
+import 'package:meloplay/src/core/shared/up_next_sheet.dart';
+import 'package:meloplay/src/core/theme/theme_colors.dart';
+import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
+import 'package:meloplay/src/features/player/presentation/widgets/playback_speed_sheet.dart';
+import 'package:meloplay/src/features/player/presentation/widgets/player_ambient_glow.dart';
+import 'package:meloplay/src/features/player/presentation/widgets/player_dock_action.dart';
+import 'package:meloplay/src/features/player/presentation/widgets/sleep_timer_indicator.dart';
+import 'package:meloplay/src/features/playlists/bloc/song/song_bloc.dart';
+import 'package:on_audio_query/on_audio_query.dart';
 
 class PlayerPage extends StatefulWidget {
   const PlayerPage({super.key, this.scrollController});
 
   final ScrollController? scrollController;
 
+  static const List<double> _speedOptions = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+
   @override
   State<PlayerPage> createState() => _PlayerPageState();
 }
 
-class _PlayerPageState extends State<PlayerPage>
-    with SingleTickerProviderStateMixin {
-  final player = sl<MusicPlayer>();
+class _PlayerPageState extends State<PlayerPage> {
+  Color? _ambientColor;
+  int? _lastColorSongId;
+
+  void _resolveAmbientColor(int songId) {
+    if (_lastColorSongId == songId) return;
+    _lastColorSongId = songId;
+
+    final cached = ArtworkColorExtractor.peek(songId);
+    if (cached != null) {
+      _ambientColor = cached;
+      return;
+    }
+
+    ArtworkColorExtractor.extractForSong(songId).then((color) {
+      if (!mounted || _lastColorSongId != songId) return;
+      if (color != _ambientColor) {
+        setState(() => _ambientColor = color);
+      }
+    });
+  }
+
+  LinearGradient _buildBackgroundGradient(BuildContext context) {
+    if (_ambientColor == null) {
+      return ThemeColors.gradient(context);
+    }
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isAmoled = ThemeColors.isAmoled(context);
+    if (isDark) {
+      final base = isAmoled ? const Color(0xFF000000) : const Color(0xFF0B0B10);
+      final bottom = isAmoled
+          ? const Color(0xFF000000)
+          : const Color(0xFF08080C);
+      final topTint = Color.alphaBlend(
+        _ambientColor!.withValues(alpha: isAmoled ? 0.24 : 0.36),
+        isAmoled ? const Color(0xFF050508) : const Color(0xFF0E0E14),
+      );
+      return LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: const [0.0, 0.48, 1.0],
+        colors: [topTint, base, bottom],
+      );
+    } else {
+      final topTint = Color.alphaBlend(
+        _ambientColor!.withValues(alpha: 0.16),
+        const Color(0xFFF6F7FB),
+      );
+      return LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: const [0.0, 0.45, 1.0],
+        colors: [topTint, const Color(0xFFFAFAFC), const Color(0xFFFFFFFF)],
+      );
+    }
+  }
+
+  SongModel? _currentSongModel(BuildContext context, MediaItem mediaItem) {
+    final playlist = context.read<PlayerBloc>().state.playlist;
+    for (final song in playlist) {
+      if (song.id.toString() == mediaItem.id) return song;
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: _buildAppBar(),
-      body: StreamBuilder<SequenceState?>(
-        stream: player.sequenceState,
-        builder: (context, snapshot) {
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
-          final sequence = snapshot.data;
-          final mediaItem = sequence!.currentSource?.tag as MediaItem?;
-
-          if (mediaItem == null) {
-            return const SizedBox.shrink();
-          }
-
-          return _buildPlayerContent(mediaItem);
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      body: BlocListener<PlayerBloc, PlayerState>(
+        listenWhen: (prev, curr) =>
+            prev.currentSong != null &&
+            curr.currentSong == null &&
+            curr.playlist.isEmpty,
+        listener: (context, _) {
+          Navigator.of(context).maybePop();
         },
+        child: BlocSelector<PlayerBloc, PlayerState, MediaItem?>(
+          selector: (state) => state.currentSong,
+          builder: (context, mediaItem) {
+          if (mediaItem != null) {
+            final songId = int.tryParse(mediaItem.id);
+            if (songId != null) {
+              _resolveAmbientColor(songId);
+            }
+          }
+
+          return GestureDetector(
+            onVerticalDragEnd: (details) {
+              if ((details.primaryVelocity ?? 0) > 450) {
+                Navigator.of(context).pop();
+              }
+            },
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 420),
+              curve: Curves.easeOut,
+              decoration: BoxDecoration(
+                gradient: _buildBackgroundGradient(context),
+              ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  BlocSelector<PlayerBloc, PlayerState, bool>(
+                    selector: (state) => state.isPlaying,
+                    builder: (context, isPlaying) {
+                      return PlayerAmbientGlowBackdrop(
+                        isPlaying: isPlaying,
+                        glowColor:
+                            _ambientColor ?? Theme.of(context).colorScheme.primary,
+                      );
+                    },
+                  ),
+                  Material(
+                    type: MaterialType.transparency,
+                    child: SafeArea(
+                      child: mediaItem == null
+                          ? const Center(child: CircularProgressIndicator())
+                          : LayoutBuilder(
+                              builder: (context, constraints) {
+                                if (constraints.maxWidth > 680) {
+                                  return _buildLandscapeLayout(
+                                    context,
+                                    mediaItem,
+                                  );
+                                }
+                                return _buildPortraitLayout(context, mediaItem);
+                              },
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+        ),
       ),
     );
   }
 
-  PreferredSizeWidget? _buildAppBar() {
-    return AppBar(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      surfaceTintColor: Colors.transparent,
-      leading: IconButton(
-        icon: const Icon(Icons.close, color: Colors.white),
-        onPressed: () => Navigator.of(context).pop(),
+  Widget _buildTopHeader(BuildContext context, MediaItem mediaItem) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+      child: Column(
+        children: [
+          Container(
+            width: 36,
+            height: 4,
+            margin: const EdgeInsets.only(bottom: 6),
+            decoration: BoxDecoration(
+              color: colorScheme.onSurface.withValues(alpha: 0.22),
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+          Row(
+            children: [
+              SizedBox(
+                width: 48,
+                child: IconButton(
+                  icon: Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 30,
+                    color: colorScheme.onSurface,
+                  ),
+                  onPressed: () => Navigator.of(context).pop(),
+                  tooltip: AppLocalizations.of(context).tr('close'),
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      AppLocalizations.of(context).tr('nowPlaying'),
+                      style: TextStyle(
+                        color: colorScheme.onSurface.withValues(alpha: 0.52),
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                    if (mediaItem.album != null && mediaItem.album!.isNotEmpty)
+                      MarqueeText(
+                        mediaItem.album!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: colorScheme.onSurface.withValues(alpha: 0.85),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              SizedBox(
+                width: 48,
+                child: IconButton(
+                  icon: Icon(
+                    Icons.queue_music_rounded,
+                    color: colorScheme.onSurface,
+                  ),
+                  onPressed: () => showUpNextSheet(context),
+                  tooltip: AppLocalizations.of(context).tr('upNext'),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
-      centerTitle: true,
-      title: const Text(
-        'Now Playing',
-        style: TextStyle(color: Colors.white, fontSize: 16),
-      ),
-      actions: [
-        IconButton(
-          icon: BlocBuilder<bloc.PlayerBloc, bloc.PlayerState>(
-            builder: (context, state) {
-              return Icon(
-                state.isSleepTimerActive
-                    ? Icons.bedtime
-                    : Icons.bedtime_outlined,
-                color: state.isSleepTimerActive
-                    ? Theme.of(context).colorScheme.primary
-                    : null,
+    );
+  }
+
+  Widget _buildPortraitLayout(BuildContext context, MediaItem mediaItem) {
+    return Column(
+      children: [
+        _buildTopHeader(context, mediaItem),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
+            child: Center(child: _buildArtwork(context, mediaItem)),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildTrackHeader(context, mediaItem),
+              const SizedBox(height: 12),
+              const SeekBar(),
+              const SizedBox(height: 16),
+              _buildControlButtons(context),
+              const SleepTimerIndicator(),
+              const SizedBox(height: 18),
+              _buildUtilityDock(context, mediaItem),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLandscapeLayout(BuildContext context, MediaItem mediaItem) {
+    return Column(
+      children: [
+        _buildTopHeader(context, mediaItem),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(28, 8, 28, 20),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Center(child: _buildArtwork(context, mediaItem)),
+                ),
+                const SizedBox(width: 32),
+                Expanded(
+                  flex: 2,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _buildTrackHeader(context, mediaItem),
+                      const SizedBox(height: 20),
+                      const SeekBar(),
+                      const SizedBox(height: 18),
+                      _buildControlButtons(context),
+                      const SleepTimerIndicator(),
+                      const SizedBox(height: 18),
+                      _buildUtilityDock(context, mediaItem),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildArtwork(BuildContext context, MediaItem mediaItem) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final artSize = constraints.biggest.shortestSide.clamp(160.0, 340.0);
+
+        return GestureDetector(
+          onHorizontalDragEnd: (details) {
+            final v = details.primaryVelocity ?? 0;
+            if (v < -240) {
+              HapticFeedback.selectionClick();
+              context.read<PlayerBloc>().add(PlayerNext());
+            } else if (v > 240) {
+              HapticFeedback.selectionClick();
+              context.read<PlayerBloc>().add(PlayerPrevious());
+            }
+          },
+          child: BlocSelector<PlayerBloc, PlayerState, bool>(
+            selector: (state) => state.isPlaying,
+            builder: (context, isPlaying) {
+              return AnimatedScale(
+                scale: isPlaying ? 1.0 : 0.92,
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeOutCubic,
+                child: Hero(
+                  tag: 'now_playing_artwork',
+                  child: Container(
+                    width: artSize,
+                    height: artSize,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(24),
+                      boxShadow: [
+                        BoxShadow(
+                          color: (_ambientColor ?? Colors.black).withValues(
+                            alpha: isDark ? (isPlaying ? 0.46 : 0.28) : 0.20,
+                          ),
+                          blurRadius: isPlaying ? 34 : 20,
+                          offset: const Offset(0, 14),
+                        ),
+                      ],
+                    ),
+                    child: CachedArtwork(
+                      id: int.tryParse(mediaItem.id) ?? 0,
+                      type: ArtworkType.AUDIO,
+                      size: artSize,
+                      decodeSize: 900,
+                      borderRadius: 24,
+                    ),
+                  ),
+                ),
               );
             },
           ),
-          onPressed: () {
-            showModalBottomSheet<void>(
-              context: context,
-              builder: (BuildContext context) => SleepTimerDialog(),
-              isScrollControlled: true,
-              shape: const RoundedRectangleBorder(
-                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-              ),
+        );
+      },
+    );
+  }
+
+  Widget _buildTrackHeader(BuildContext context, MediaItem mediaItem) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final songModel = _currentSongModel(context, mediaItem);
+    final ext = songModel?.fileExtension.toUpperCase();
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            switchInCurve: Curves.easeOutCubic,
+            layoutBuilder: (currentChild, previousChildren) => Stack(
+              alignment: Alignment.centerLeft,
+              children: [...previousChildren, ?currentChild],
+            ),
+            child: Column(
+              key: ValueKey(mediaItem.id),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                MarqueeText(
+                  mediaItem.title,
+                  style: TextStyle(
+                    fontSize: 21,
+                    height: 1.2,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.4,
+                    color: colorScheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Flexible(
+                      child: MarqueeText(
+                        mediaItem.artist ?? 'Unknown Artist',
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w500,
+                          color: colorScheme.onSurface.withValues(alpha: 0.64),
+                        ),
+                      ),
+                    ),
+                    if (ext != null && ext.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colorScheme.primary.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          ext,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.5,
+                            color: colorScheme.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        StreamBuilder<Set<String>>(
+          stream: context.read<SongBloc>().favoritesStream,
+          builder: (context, _) {
+            return BlocBuilder<SongBloc, SongState>(
+              builder: (context, state) {
+                return AnimatedFavoriteButton(
+                  isFavorite: context.read<SongBloc>().isFavorite(mediaItem.id),
+                  mediaItem: mediaItem,
+                );
+              },
             );
           },
-          tooltip: 'Sleep Timer',
         ),
       ],
     );
   }
 
-  Widget _buildPlayerContent(MediaItem mediaItem) {
-    return SingleChildScrollView(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          32,
-          16,
-          32,
-          MediaQuery.of(context).padding.bottom + 32,
-        ),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            if (constraints.maxWidth > 600) {
-              return _buildLargeScreenLayout(mediaItem);
-            }
-            return _buildSmallScreenLayout(mediaItem);
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLargeScreenLayout(MediaItem mediaItem) {
+  Widget _buildControlButtons(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        // Artwork
-        Expanded(child: _buildArtwork(mediaItem, isLarge: true)),
-        const SizedBox(width: 32),
-        // Info section
-        Expanded(
-          flex: 2,
-          child: Column(
-            children: [
-              _buildTitleAndArtist(mediaItem),
-              const SizedBox(height: 32),
-              SeekBar(player: player),
-              const SizedBox(height: 32),
-              _buildControlButtons(),
-              // Sleep Timer Indicator
-              SleepTimerIndicator(),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSmallScreenLayout(MediaItem mediaItem) {
-    return Column(
-      children: [
-        // Artwork
-        _buildArtwork(mediaItem, isLarge: false),
-
-        const SizedBox(height: 24),
-
-        // Title and artist
-        _buildTitleAndArtist(mediaItem, centerAlign: true),
-
-        const SizedBox(height: 32),
-
-        SeekBar(player: player),
-
-        const SizedBox(height: 32),
-
-        _buildControlButtons(),
-
-        // Sleep Timer Indicator
-        SleepTimerIndicator(),
-      ],
-    );
-  }
-
-  Widget _buildArtwork(MediaItem mediaItem, {required bool isLarge}) {
-    final size = isLarge
-        ? MediaQuery.of(context).size.width / 3
-        : MediaQuery.of(context).size.width - 64;
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.3),
-              blurRadius: 20,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            QueryArtworkWidget(
-              keepOldArtwork: true,
-              id: int.parse(mediaItem.id),
-              type: ArtworkType.AUDIO,
-              size: 500,
-              artworkWidth: double.infinity,
-              artworkHeight: double.infinity,
-              nullArtworkWidget: Container(
-                color: Colors.grey.withValues(alpha: 0.1),
-                child: Icon(
-                  Icons.music_note_outlined,
-                  size: size / 4,
-                  color: Colors.white.withValues(alpha: 0.5),
-                ),
-              ),
-            ),
-            Positioned(
-              bottom: 8,
-              right: 8,
-              child: BlocBuilder<SongBloc, SongState>(
-                builder: (context, state) {
-                  return AnimatedFavoriteButton(
-                    isFavorite: sl<SongRepository>().isFavorite(mediaItem.id),
-                    mediaItem: mediaItem,
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTitleAndArtist(MediaItem mediaItem, {bool centerAlign = false}) {
-    return StreamBuilder<SequenceState?>(
-      stream: player.sequenceState,
-      builder: (context, snapshot) {
-        final currentMediaItem =
-            snapshot.data?.currentSource?.tag as MediaItem?;
-        final displayItem = currentMediaItem ?? mediaItem;
-
-        final titleWidget = _buildAnimatedTitle(
-          displayItem.title,
-          fontSize: centerAlign ? 24 : 20,
-        );
-        final artistWidget = _buildAnimatedArtist(
-          displayItem.artist ?? 'Unknown',
-          fontSize: centerAlign ? 18 : 16,
-        );
-
-        if (centerAlign) {
-          return Column(
-            children: [titleWidget, const SizedBox(height: 8), artistWidget],
-          );
-        }
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [titleWidget, const SizedBox(height: 4), artistWidget],
-        );
-      },
-    );
-  }
-
-  Widget _buildAnimatedTitle(String title, {required double fontSize}) {
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 200),
-      child: SizedBox(
-        height: fontSize + 10,
-        child: AutoSizeText(
-          title,
-          key: ValueKey(title),
-          maxLines: 1,
-          style: TextStyle(
-            fontSize: fontSize,
-            fontWeight: FontWeight.bold,
-            color: Colors.white,
-          ),
-          minFontSize: fontSize,
-          overflowReplacement: Marquee(
-            text: title,
-            blankSpace: 100,
-            startAfter: const Duration(seconds: 2),
-            pauseAfterRound: const Duration(seconds: 2),
-            style: TextStyle(
-              fontSize: fontSize,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAnimatedArtist(String artist, {required double fontSize}) {
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 200),
-      child: SizedBox(
-        height: fontSize + 10,
-        child: AutoSizeText(
-          artist,
-          key: ValueKey(artist),
-          maxLines: 1,
-          style: TextStyle(fontSize: fontSize, color: Colors.grey.shade400),
-          minFontSize: fontSize,
-          overflowReplacement: Marquee(
-            text: artist,
-            blankSpace: 100,
-            startAfter: const Duration(seconds: 2),
-            pauseAfterRound: const Duration(seconds: 2),
-            style: TextStyle(fontSize: fontSize, color: Colors.grey.shade400),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildControlButtons() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      children: [
-        const ShuffleButton(),
-        const PreviousButton(),
-        const PlayPauseButton(),
-        const NextButton(),
-        const RepeatButton(),
-      ],
-    );
-  }
-}
-
-class SleepTimerIndicator extends StatelessWidget {
-  const SleepTimerIndicator({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return BlocBuilder<bloc.PlayerBloc, bloc.PlayerState>(
-      builder: (context, state) {
-        if (!state.isSleepTimerActive || state.sleepTimerRemaining == null) {
-          return const SizedBox.shrink();
-        }
-
-        final remaining = state.sleepTimerRemaining!;
-        final minutes = remaining.inMinutes;
-        final seconds = remaining.inSeconds.remainder(60);
-
-        return Container(
-          margin: const EdgeInsets.all(16),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        const SizedBox(width: 48, height: 48, child: Center(child: ShuffleButton())),
+        const SizedBox(width: 48, height: 48, child: Center(child: PreviousButton())),
+        Container(
+          width: 72,
+          height: 72,
           decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.7),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.bedtime, size: 16, color: Colors.white),
-              const SizedBox(width: 8),
-              Text(
-                'Sleep timer: ${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}',
-                style: const TextStyle(color: Colors.white),
-              ),
-              const SizedBox(width: 8),
-              GestureDetector(
-                onTap: () => context.read<bloc.PlayerBloc>().add(
-                  bloc.CancelSleepTimer(),
-                ),
-                child: const Icon(Icons.close, size: 16, color: Colors.white),
+            shape: BoxShape.circle,
+            color: colorScheme.primary,
+            boxShadow: [
+              BoxShadow(
+                color: colorScheme.primary.withValues(alpha: 0.36),
+                blurRadius: 18,
+                offset: const Offset(0, 6),
               ),
             ],
           ),
-        );
-      },
+          child: Center(
+            child: PlayPauseButton(width: 30, color: colorScheme.onPrimary),
+          ),
+        ),
+        const SizedBox(width: 48, height: 48, child: Center(child: NextButton())),
+        const SizedBox(width: 48, height: 48, child: Center(child: RepeatButton())),
+      ],
+    );
+  }
+
+  Widget _buildUtilityDock(BuildContext context, MediaItem mediaItem) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+      decoration: BoxDecoration(
+        color: ThemeColors.cardSurface(context),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: ThemeColors.borderColor(context)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: PlayerDockAction(
+              icon: Icons.lyrics_outlined,
+              label: AppLocalizations.of(context).tr('lyrics'),
+              onTap: () {
+                final song = _currentSongModel(context, mediaItem);
+                if (song != null) showLyricsSheet(context, song);
+              },
+            ),
+          ),
+          Expanded(
+            child: BlocSelector<PlayerBloc, PlayerState, double>(
+              selector: (state) => state.speed,
+              builder: (context, speed) {
+                return PlayerDockAction(
+                  icon: Icons.speed_rounded,
+                  label: speed == 1.0 ? '1x' : '${speed}x',
+                  isActive: speed != 1.0,
+                  onTap: () => showPlaybackSpeedSheet(
+                    context,
+                    currentSpeed: speed,
+                    speedOptions: PlayerPage._speedOptions,
+                  ),
+                );
+              },
+            ),
+          ),
+          Expanded(
+            child: PlayerDockAction(
+              icon: Icons.equalizer_rounded,
+              label: AppLocalizations.of(context).tr('eq'),
+              onTap: () =>
+                  Navigator.of(context).pushNamed(AppRouter.equalizerRoute),
+            ),
+          ),
+          Expanded(
+            child: BlocSelector<PlayerBloc, PlayerState, bool>(
+              selector: (state) => state.isSleepTimerActive,
+              builder: (context, isActive) {
+                return PlayerDockAction(
+                  icon: isActive
+                      ? Icons.bedtime_rounded
+                      : Icons.bedtime_outlined,
+                  label: AppLocalizations.of(context).tr('timer'),
+                  isActive: isActive,
+                  onTap: () => showSleepTimerSheet(context),
+                );
+              },
+            ),
+          ),
+          Expanded(
+            child: PlayerDockAction(
+              icon: Icons.info_outline_rounded,
+              label: AppLocalizations.of(context).tr('info'),
+              onTap: () {
+                final song = _currentSongModel(context, mediaItem);
+                if (song != null) showTrackInfoSheet(context, song);
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

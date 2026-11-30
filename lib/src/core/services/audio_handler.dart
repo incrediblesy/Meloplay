@@ -1,0 +1,225 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:audio_service/audio_service.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:meloplay/src/core/di/service_locator.dart';
+import 'package:meloplay/src/core/shared/cached_artwork.dart';
+import 'package:on_audio_query/on_audio_query.dart';
+
+/// Bridges [AudioPlayer] playback state and media controls with [AudioService]
+/// for Android notification and lock-screen controls.
+class MeloplayAudioHandler extends BaseAudioHandler
+    with QueueHandler, SeekHandler {
+  final AudioPlayer _player;
+  final Future<void> Function(String songId)? onToggleFavorite;
+  final bool Function(String songId)? isFavorite;
+  StreamSubscription<PlaybackEvent>? _playbackEventSub;
+  StreamSubscription<int?>? _currentIndexSub;
+  StreamSubscription<Duration?>? _durationSub;
+
+  MeloplayAudioHandler(
+    this._player, {
+    this.onToggleFavorite,
+    this.isFavorite,
+  }) {
+    _playbackEventSub = _player.playbackEventStream.listen(_broadcastState);
+    _currentIndexSub = _player.currentIndexStream.listen(_updateCurrentMediaItem);
+    _durationSub = _player.durationStream.listen(_syncMediaItemDuration);
+  }
+
+  void _syncMediaItemDuration(Duration? resolvedDuration) {
+    if (resolvedDuration == null || resolvedDuration <= Duration.zero) return;
+    final current = mediaItem.value;
+    if (current != null && current.duration != resolvedDuration) {
+      mediaItem.add(current.copyWith(duration: resolvedDuration));
+    }
+  }
+
+  void updateQueueItems(List<MediaItem> items, {int? currentIndex}) {
+    queue.add(List.unmodifiable(items));
+    _updateCurrentMediaItem(currentIndex ?? _player.currentIndex);
+  }
+
+  void refreshPlaybackState() => _broadcastState(_player.playbackEvent);
+
+  void _updateCurrentMediaItem(int? index) {
+    final currentQueue = queue.value;
+    if (index != null && index >= 0 && index < currentQueue.length) {
+      final item = currentQueue[index];
+      mediaItem.add(item);
+      unawaited(_resolveNotificationArtUri(item));
+    } else if (currentQueue.isEmpty) {
+      mediaItem.add(null);
+    }
+  }
+
+  Future<void> _resolveNotificationArtUri(MediaItem item) async {
+    final songId = int.tryParse(item.id);
+    if (songId == null || songId <= 0 || !sl.isRegistered<OnAudioQuery>()) {
+      return;
+    }
+
+    try {
+      final file = File(
+        '${Directory.systemTemp.path}/meloplay_notif_art_$songId.jpg',
+      );
+      if (!await file.exists()) {
+        final bytes = await ArtworkMemoryCache.load(
+          id: songId,
+          type: ArtworkType.AUDIO,
+          size: 512,
+        );
+        if (bytes == null || bytes.isEmpty) return;
+        await file.writeAsBytes(bytes, flush: true);
+      }
+      final current = mediaItem.value;
+      if (current != null && current.id == item.id) {
+        mediaItem.add(current.copyWith(artUri: Uri.file(file.path)));
+      }
+    } catch (_) {
+      // Ignore artwork temp-file errors in background notification updates.
+    }
+  }
+
+  void _broadcastState(PlaybackEvent event) {
+    final playing = _player.playing;
+    final currentIndex = _player.currentIndex;
+    final currentId = mediaItem.value?.id;
+    final liked = currentId != null && (isFavorite?.call(currentId) ?? false);
+    final shuffled = _player.shuffleModeEnabled;
+
+    playbackState.add(
+      playbackState.value.copyWith(
+        controls: [
+          MediaControl.custom(
+            androidIcon: shuffled
+                ? 'drawable/ic_shuffle_on'
+                : 'drawable/ic_shuffle_off',
+            label: shuffled ? 'Shuffle On' : 'Shuffle Off',
+            name: 'toggle_shuffle',
+          ),
+          MediaControl.skipToPrevious,
+          if (playing) MediaControl.pause else MediaControl.play,
+          MediaControl.skipToNext,
+          MediaControl.custom(
+            androidIcon: liked
+                ? 'drawable/ic_favorite'
+                : 'drawable/ic_favorite_border',
+            label: liked ? 'Unlike' : 'Like',
+            name: 'toggle_favorite',
+          ),
+        ],
+        systemActions: const {
+          MediaAction.seek,
+          MediaAction.seekForward,
+          MediaAction.seekBackward,
+        },
+        androidCompactActionIndices: const [1, 2, 3],
+        processingState: _mapProcessingState(_player.processingState),
+        playing: playing,
+        updatePosition: _player.position,
+        bufferedPosition: _player.bufferedPosition,
+        speed: _player.speed,
+        queueIndex: currentIndex,
+        repeatMode: _mapLoopMode(_player.loopMode),
+        shuffleMode: _player.shuffleModeEnabled
+            ? AudioServiceShuffleMode.all
+            : AudioServiceShuffleMode.none,
+      ),
+    );
+  }
+
+  AudioProcessingState _mapProcessingState(ProcessingState state) {
+    switch (state) {
+      case ProcessingState.idle:
+        return AudioProcessingState.idle;
+      case ProcessingState.loading:
+        return AudioProcessingState.loading;
+      case ProcessingState.buffering:
+        return AudioProcessingState.buffering;
+      case ProcessingState.ready:
+        return AudioProcessingState.ready;
+      case ProcessingState.completed:
+        return AudioProcessingState.completed;
+    }
+  }
+
+  AudioServiceRepeatMode _mapLoopMode(LoopMode mode) {
+    switch (mode) {
+      case LoopMode.off:
+        return AudioServiceRepeatMode.none;
+      case LoopMode.one:
+        return AudioServiceRepeatMode.one;
+      case LoopMode.all:
+        return AudioServiceRepeatMode.all;
+    }
+  }
+
+  @override
+  Future<void> play() => _player.play();
+
+  @override
+  Future<void> pause() => _player.pause();
+
+  @override
+  Future<void> stop() async {
+    // Pause rather than calling _player.stop() so ExoPlayer does not reset
+    // currentIndex back to 0 when the notification or service stops.
+    await _player.pause();
+    return super.stop();
+  }
+
+  @override
+  Future<void> seek(Duration position) => _player.seek(position);
+
+  @override
+  Future<void> skipToNext() => _player.seekToNext();
+
+  @override
+  Future<void> skipToPrevious() => _player.seekToPrevious();
+
+  @override
+  Future<void> skipToQueueItem(int index) async {
+    if (index < 0 || index >= queue.value.length) return;
+    await _player.seek(Duration.zero, index: index);
+    await _player.play();
+  }
+
+  @override
+  Future<void> setRepeatMode(AudioServiceRepeatMode repeatMode) async {
+    final loopMode = switch (repeatMode) {
+      AudioServiceRepeatMode.none => LoopMode.off,
+      AudioServiceRepeatMode.one => LoopMode.one,
+      AudioServiceRepeatMode.all ||
+      AudioServiceRepeatMode.group => LoopMode.all,
+    };
+    await _player.setLoopMode(loopMode);
+  }
+
+  @override
+  Future<void> setShuffleMode(AudioServiceShuffleMode shuffleMode) async {
+    final enabled = shuffleMode != AudioServiceShuffleMode.none;
+    await _player.setShuffleModeEnabled(enabled);
+  }
+
+  @override
+  Future<void> customAction(String name, [Map<String, dynamic>? extras]) async {
+    if (name == 'toggle_favorite') {
+      final id = mediaItem.value?.id;
+      if (id != null && onToggleFavorite != null) {
+        await onToggleFavorite!(id);
+        _broadcastState(_player.playbackEvent);
+      }
+    } else if (name == 'toggle_shuffle') {
+      await _player.setShuffleModeEnabled(!_player.shuffleModeEnabled);
+      _broadcastState(_player.playbackEvent);
+    }
+  }
+
+  Future<void> disposeHandler() async {
+    await _playbackEventSub?.cancel();
+    await _currentIndexSub?.cancel();
+    await _durationSub?.cancel();
+  }
+}

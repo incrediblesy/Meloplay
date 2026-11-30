@@ -1,0 +1,184 @@
+import 'package:material_ui/material_ui.dart';
+
+/// Displays a consistent Material 3 confirmation dialog.
+/// Returns `true` if confirmed, `false`/`null` otherwise.
+Future<bool> showAppConfirmDialog({
+  required BuildContext context,
+  required String title,
+  required String message,
+  String confirmLabel = 'Confirm',
+  String cancelLabel = 'Cancel',
+  bool isDestructive = false,
+  IconData? icon,
+}) async {
+  final colorScheme = Theme.of(context).colorScheme;
+
+  final result = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      icon: icon != null
+          ? Icon(
+              icon,
+              size: 28,
+              color: isDestructive ? colorScheme.error : colorScheme.primary,
+            )
+          : null,
+      title: Text(
+        title,
+        style: const TextStyle(
+          fontSize: 19,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.2,
+        ),
+      ),
+      content: Text(
+        message,
+        style: TextStyle(
+          fontSize: 14.5,
+          height: 1.4,
+          color: colorScheme.onSurface.withValues(alpha: 0.78),
+        ),
+      ),
+      actionsPadding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: Text(cancelLabel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          style: isDestructive
+              ? FilledButton.styleFrom(
+                  backgroundColor: colorScheme.error,
+                  foregroundColor: colorScheme.onError,
+                )
+              : null,
+          child: Text(confirmLabel),
+        ),
+      ],
+    ),
+  );
+
+  return result ?? false;
+}
+
+/// Displays a consistent Material 3 single-line text input dialog.
+/// Returns the trimmed input string if submitted, or `null` if cancelled.
+Future<String?> showAppTextInputDialog({
+  required BuildContext context,
+  required String title,
+  required String hintText,
+  String initialValue = '',
+  String confirmLabel = 'Save',
+  String cancelLabel = 'Cancel',
+}) {
+  return showDialog<String>(
+    context: context,
+    builder: (_) => _AppTextInputDialog(
+      title: title,
+      hintText: hintText,
+      initialValue: initialValue,
+      confirmLabel: confirmLabel,
+      cancelLabel: cancelLabel,
+    ),
+  );
+}
+
+class _AppTextInputDialog extends StatefulWidget {
+  const _AppTextInputDialog({
+    required this.title,
+    required this.hintText,
+    required this.initialValue,
+    required this.confirmLabel,
+    required this.cancelLabel,
+  });
+
+  final String title;
+  final String hintText;
+  final String initialValue;
+  final String confirmLabel;
+  final String cancelLabel;
+
+  @override
+  State<_AppTextInputDialog> createState() => _AppTextInputDialogState();
+}
+
+class _AppTextInputDialogState extends State<_AppTextInputDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialValue);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final text = _controller.text.trim();
+    if (text.isNotEmpty) {
+      Navigator.of(context).pop(text);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final canSubmit = _controller.text.trim().isNotEmpty;
+
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      title: Text(
+        widget.title,
+        style: const TextStyle(
+          fontSize: 19,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.2,
+        ),
+      ),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        textCapitalization: TextCapitalization.sentences,
+        onChanged: (_) => setState(() {}),
+        onSubmitted: (_) => _submit(),
+        decoration: InputDecoration(
+          hintText: widget.hintText,
+          filled: true,
+          fillColor: isDark
+              ? Colors.white.withValues(alpha: 0.07)
+              : Colors.black.withValues(alpha: 0.045),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: BorderSide.none,
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
+          ),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 14,
+          ),
+        ),
+      ),
+      actionsPadding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(widget.cancelLabel),
+        ),
+        FilledButton(
+          onPressed: canSubmit ? _submit : null,
+          child: Text(widget.confirmLabel),
+        ),
+      ],
+    );
+  }
+}

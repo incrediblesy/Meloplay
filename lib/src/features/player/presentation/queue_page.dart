@@ -1,13 +1,13 @@
-import 'package:flutter/material.dart';
-import 'package:fluttertoast/fluttertoast.dart';
-
-import 'package:meloplay/src/core/di/service_locator.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/helpers/app_snackbar.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/shared/app_dialog.dart';
+import 'package:meloplay/src/core/shared/empty_state_view.dart';
 import 'package:meloplay/src/core/shared/player_bottom_app_bar.dart';
-import 'package:meloplay/src/core/theme/theme_colors.dart';
-import 'package:meloplay/src/core/theme/themes.dart';
-import 'package:meloplay/src/core/services/music_player.dart';
 import 'package:meloplay/src/core/shared/song_list_tile.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/shared/themed_scaffold.dart';
+import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 
 class QueuePage extends StatefulWidget {
   const QueuePage({super.key});
@@ -17,213 +17,125 @@ class QueuePage extends StatefulWidget {
 }
 
 class _QueuePageState extends State<QueuePage> {
-  final MusicPlayer _player = sl<MusicPlayer>();
-  int? _currentPlayingIndex;
-  List<SongModel> _playlist = [];
+  final ScrollController _scrollController = ScrollController();
 
   @override
   void initState() {
     super.initState();
-    _playlist = _player.playlist;
-
-    // Listen to current index changes
-    _player.currentIndex.listen((index) {
-      if (mounted) {
-        setState(() {
-          _currentPlayingIndex = index;
-        });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final state = context.read<PlayerBloc>().state;
+      if (state.currentIndex > 2 && state.playlist.isNotEmpty) {
+        final offset = ((state.currentIndex - 1) * 70.0).clamp(
+          0.0,
+          _scrollController.position.maxScrollExtent,
+        );
+        _scrollController.jumpTo(offset);
       }
     });
-
-    // Listen to playlist changes
-    _player.queueStream.listen((playlist) {
-      if (mounted) {
-        setState(() {
-          _playlist = playlist;
-        });
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      bottomNavigationBar: const PlayerBottomAppBar(),
-      extendBody: true,
-      appBar: AppBar(
-        backgroundColor: Themes.getTheme().primaryColor,
-        elevation: 0,
-        title: const Text('Play Queue'),
-        centerTitle: false,
-        actions: [
-          if (_playlist.isNotEmpty)
-            IconButton(
-              icon: const Icon(Icons.clear_all),
-              onPressed: _showClearQueueDialog,
-              tooltip: 'Clear queue',
-            ),
-        ],
-      ),
-      body: Ink(
-        decoration: BoxDecoration(gradient: Themes.getTheme().gradient),
-        child: _buildBody(),
-      ),
-    );
-  }
-
-  Widget _buildBody() {
-    if (_playlist.isEmpty) {
-      return _buildEmptyState();
-    }
-
-    return Column(
-      children: [
-        // Up next section header
-        if (_playlist.length > 1 && _currentPlayingIndex != null)
-          _buildUpNextHeader(),
-
-        // Reorderable playlist using SongListTile
-        Expanded(
-          child: ReorderableListView.builder(
-            padding: const EdgeInsets.only(bottom: 100),
-            physics: const BouncingScrollPhysics(),
-            onReorderItem: _onReorder,
-            itemCount: _playlist.length,
-            itemBuilder: (context, index) {
-              final song = _playlist[index];
-
-              return Container(
-                key: ValueKey(song.id),
-
-                child: SongListTile(
-                  song: song,
-                  songs: _playlist,
-                  showAlbumArt: true,
-                  isQueueMode: true,
-                  removeFromQueue: () => _removeFromQueue(index, song.title),
-                ),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildUpNextHeader() {
-    final upcomingCount = _playlist.length - (_currentPlayingIndex ?? 0) - 1;
-
-    if (upcomingCount <= 0) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: ThemeColors.surfaceColor(context),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              'UP NEXT ($upcomingCount)',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-                color: ThemeColors.iconColor(context),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildEmptyState() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.queue_music_outlined,
-            size: 80,
-            color: ThemeColors.iconColor(context),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Queue is empty',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w500,
-              color: ThemeColors.textColor(context).withValues(alpha: 0.7),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Tap + to add songs to the queue',
-            style: TextStyle(
-              fontSize: 14,
-              color: ThemeColors.textColor(context).withValues(alpha: 0.7),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _onReorder(int oldIndex, int newIndex) {
-    if (newIndex > oldIndex) {
-      newIndex -= 1;
-    }
-    _player.moveInQueue(oldIndex, newIndex);
-  }
-
-  void _removeFromQueue(int index, String songTitle) {
-    _player.removeFromQueue(index);
-    Fluttertoast.showToast(
-      msg: 'Removed: $songTitle',
-      backgroundColor: Colors.grey.shade800,
-      textColor: Colors.white,
-      gravity: ToastGravity.BOTTOM,
-    );
-  }
-
-  void _showClearQueueDialog() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Clear Queue'),
-        content: const Text(
-          'This will remove all songs from the queue and stop playback.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              _player.clearQueue();
-              Navigator.pop(context);
-              Fluttertoast.showToast(
-                msg: 'Queue cleared',
-                backgroundColor: Colors.green,
-                textColor: Colors.white,
-              );
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Clear'),
-          ),
-        ],
-      ),
-    );
   }
 
   @override
   void dispose() {
+    _scrollController.dispose();
     super.dispose();
+  }
+
+  Future<void> _showClearQueueDialog(BuildContext context) async {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await showAppConfirmDialog(
+      context: context,
+      title: l10n.tr('clearQueue'),
+      message: l10n.tr('clearQueueMsg'),
+      confirmLabel: l10n.tr('clear'),
+      isDestructive: true,
+      icon: Icons.clear_all_rounded,
+    );
+    if (!confirmed || !context.mounted) return;
+    context.read<PlayerBloc>().add(const PlayerClearQueue());
+    AppSnackBar.show(context, 'Queue cleared');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return BlocBuilder<PlayerBloc, PlayerState>(
+      buildWhen: (prev, curr) =>
+          prev.playlist != curr.playlist ||
+          prev.currentIndex != curr.currentIndex,
+      builder: (context, state) {
+        final playlist = state.playlist;
+
+        final l10n = AppLocalizations.of(context);
+        return ThemedScaffold(
+          title: l10n.tr('playQueue'),
+          extendBody: true,
+          bottomNavigationBar: const PlayerBottomAppBar(),
+          actions: [
+            if (playlist.isNotEmpty)
+              IconButton(
+                icon: const Icon(Icons.clear_all_rounded),
+                onPressed: () => _showClearQueueDialog(context),
+                tooltip: l10n.tr('clearQueue'),
+              ),
+          ],
+          body: playlist.isEmpty
+              ? EmptyStateView(
+                  icon: Icons.queue_music_rounded,
+                  title: l10n.tr('queueEmpty'),
+                  subtitle: l10n.tr('queueEmptySub'),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                      child: Text(
+                        '${playlist.length} ${l10n.tr(playlist.length == 1 ? 'songSingular' : 'songPlural')} • ${l10n.tr('playingIndex')} #${state.currentIndex + 1}',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: colorScheme.onSurface.withValues(alpha: 0.65),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: ReorderableListView.builder(
+                        scrollController: _scrollController,
+                        padding: const EdgeInsets.only(bottom: 100),
+                        physics: const BouncingScrollPhysics(),
+                        onReorderItem: (oldIndex, newIndex) {
+                          if (newIndex > oldIndex) newIndex--;
+                          context.read<PlayerBloc>().add(
+                            PlayerMoveInQueue(
+                              oldIndex: oldIndex,
+                              newIndex: newIndex,
+                            ),
+                          );
+                        },
+                        itemCount: playlist.length,
+                        itemBuilder: (context, index) {
+                          final song = playlist[index];
+                          return SongListTile(
+                            key: ValueKey('queue_${song.id}_$index'),
+                            song: song,
+                            songs: playlist,
+                            isQueueMode: true,
+                            removeFromQueue: () {
+                              context.read<PlayerBloc>().add(
+                                PlayerRemoveFromQueue(index),
+                              );
+                              AppSnackBar.show(context, 'Removed from queue');
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+        );
+      },
+    );
   }
 }

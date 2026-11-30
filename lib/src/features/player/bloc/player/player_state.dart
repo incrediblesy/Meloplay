@@ -9,7 +9,10 @@ class PlayerState extends Equatable {
   final LoopMode loopMode;
   final Duration position;
   final Duration duration;
+  final double speed;
+  final bool skipSilence;
   final bool isLoading;
+  final String? errorMessage;
 
   // sleep timer fields
   final Duration? sleepTimerRemaining;
@@ -24,7 +27,10 @@ class PlayerState extends Equatable {
     this.loopMode = LoopMode.off,
     this.position = Duration.zero,
     this.duration = Duration.zero,
+    this.speed = 1.0,
+    this.skipSilence = false,
     this.isLoading = false,
+    this.errorMessage,
 
     // sleep timer defaults
     this.sleepTimerRemaining,
@@ -34,26 +40,34 @@ class PlayerState extends Equatable {
   PlayerState copyWith({
     List<SongModel>? playlist,
     MediaItem? currentSong,
+    bool clearCurrentSong = false,
     int? currentIndex,
     bool? isPlaying,
     bool? isShuffleEnabled,
     LoopMode? loopMode,
     Duration? position,
     Duration? duration,
+    double? speed,
+    bool? skipSilence,
     bool? isLoading,
+    String? errorMessage,
+    bool clearError = false,
     Duration? sleepTimerRemaining,
     bool? isSleepTimerActive,
   }) {
     return PlayerState(
       playlist: playlist ?? this.playlist,
-      currentSong: currentSong ?? this.currentSong,
+      currentSong: clearCurrentSong ? null : (currentSong ?? this.currentSong),
       currentIndex: currentIndex ?? this.currentIndex,
       isPlaying: isPlaying ?? this.isPlaying,
       isShuffleEnabled: isShuffleEnabled ?? this.isShuffleEnabled,
       loopMode: loopMode ?? this.loopMode,
       position: position ?? this.position,
       duration: duration ?? this.duration,
+      speed: speed ?? this.speed,
+      skipSilence: skipSilence ?? this.skipSilence,
       isLoading: isLoading ?? this.isLoading,
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       sleepTimerRemaining: sleepTimerRemaining ?? this.sleepTimerRemaining,
       isSleepTimerActive: isSleepTimerActive ?? this.isSleepTimerActive,
     );
@@ -69,7 +83,10 @@ class PlayerState extends Equatable {
     loopMode,
     position,
     duration,
+    speed,
+    skipSilence,
     isLoading,
+    errorMessage,
     sleepTimerRemaining,
     isSleepTimerActive,
   ];

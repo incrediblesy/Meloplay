@@ -1,153 +1,97 @@
-import 'package:flutter/material.dart';
-import 'package:marquee/marquee.dart';
-import 'package:on_audio_query/on_audio_query.dart';
-
+import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/di/service_locator.dart';
-import 'package:meloplay/src/core/extensions/string_extensions.dart';
-import 'package:meloplay/src/core/helpers/helpers.dart';
-import 'package:meloplay/src/core/theme/themes.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/shared/empty_state_view.dart';
+import 'package:meloplay/src/core/shared/media_collection_header.dart';
 import 'package:meloplay/src/core/shared/player_bottom_app_bar.dart';
 import 'package:meloplay/src/core/shared/song_list_tile.dart';
+import 'package:meloplay/src/core/shared/themed_scaffold.dart';
+import 'package:meloplay/src/features/home/data/repositories/home_repository.dart';
+import 'package:on_audio_query/on_audio_query.dart';
 
 class AlbumPage extends StatefulWidget {
-  final AlbumModel album;
+  const AlbumPage({super.key, required this.album, this.repository});
 
-  const AlbumPage({super.key, required this.album});
+  final AlbumModel album;
+  final HomeRepository? repository;
 
   @override
   State<AlbumPage> createState() => _AlbumPageState();
 }
 
 class _AlbumPageState extends State<AlbumPage> {
-  late List<SongModel> _songs;
+  List<SongModel> _songs = [];
+  bool _isLoading = true;
 
   @override
   void initState() {
     super.initState();
-    _songs = [];
-    _getSongs();
+    _loadSongs();
   }
 
-  Future<void> _getSongs() async {
-    final OnAudioQuery audioQuery = sl<OnAudioQuery>();
-
-    final List<SongModel> songs = await audioQuery.queryAudiosFrom(
-      AudiosFromType.ALBUM_ID,
-      widget.album.id,
-    );
-
-    // remove songs less than 10 seconds long (10,000 milliseconds)
-    songs.removeWhere((song) => (song.duration ?? 0) < 10000);
-
-    // await songRepository.addSongsToQueue(songs);
+  Future<void> _loadSongs() async {
+    final repo = widget.repository ?? sl<HomeRepository>();
+    final songs = await repo.getSongsByAlbum(widget.album.id);
+    if (!mounted) return;
     setState(() {
       _songs = songs;
+      _isLoading = false;
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      // current song, play/pause button, song progress bar, song queue button
-      bottomNavigationBar: const PlayerBottomAppBar(),
+    return ThemedScaffold(
+      title: '',
       extendBody: true,
-      body: Ink(
-        decoration: BoxDecoration(gradient: Themes.getTheme().gradient),
-        child: CustomScrollView(
-          slivers: [
-            SliverAppBar(
-              backgroundColor: Themes.getTheme().primaryColor,
-              expandedHeight: 400,
-              pinned: true,
-              flexibleSpace: FlexibleSpaceBar(
-                title: LayoutBuilder(
-                  builder: (context, constraints) {
-                    bool isLarge = constraints.maxHeight > 100;
-                    bool isLong = widget.album.album.length > 20;
-
-                    if (isLarge) {
-                      return Text(
-                        widget.album.album,
-                        style: const TextStyle(color: Colors.white),
-                      );
-                    } else if (!isLong) {
-                      return Text(
-                        widget.album.album,
-                        style: TextStyle(
-                          color: calculateTextColor(
-                            Theme.of(context).scaffoldBackgroundColor,
-                          ),
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        softWrap: false,
-                      );
-                    } else {
-                      return Marquee(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        text: widget.album.album,
-                        style: TextStyle(
-                          color: calculateTextColor(
-                            Theme.of(context).scaffoldBackgroundColor,
-                          ),
-                        ),
-                        blankSpace: 100,
-                        pauseAfterRound: const Duration(seconds: 1),
-                      );
-                    }
-                  },
+      bottomNavigationBar: const PlayerBottomAppBar(),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : RefreshIndicator(
+              onRefresh: _loadSongs,
+              child: CustomScrollView(
+                physics: const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
                 ),
-                background: QueryArtworkWidget(
-                  keepOldArtwork: true,
-                  artworkBlendMode: BlendMode.darken,
-                  artworkColor: Colors.black.withValues(alpha: 0.5),
-                  id: widget.album.id,
-                  type: ArtworkType.ALBUM,
-                  size: 10000,
-                  artworkWidth: double.infinity,
-                  artworkBorder: BorderRadius.circular(0),
-                  nullArtworkWidget: Container(
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(0),
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: MediaCollectionHeader(
+                      id: widget.album.id,
+                      artworkType: ArtworkType.ALBUM,
+                      heroTag: 'album_art_${widget.album.id}',
+                      title: widget.album.album,
+                      subtitle:
+                          '${widget.album.artist ?? 'Unknown Artist'} • ${_songs.length} ${_songs.length == 1 ? 'song' : 'songs'}',
+                      songs: _songs,
+                      artworkSize: 210,
                     ),
-                    child: const Icon(Icons.album_outlined, size: 100),
                   ),
-                ),
+                  if (_songs.isEmpty)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: EmptyStateView(
+                        icon: Icons.album_rounded,
+                        title: AppLocalizations.of(context).tr('noSongs'),
+                      ),
+                    )
+                  else
+                    SliverFixedExtentList(
+                      itemExtent: 70,
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) => RepaintBoundary(
+                          child: SongListTile(
+                            song: _songs[index],
+                            songs: _songs,
+                          ),
+                        ),
+                        childCount: _songs.length,
+                        addAutomaticKeepAlives: false,
+                      ),
+                    ),
+                  const SliverToBoxAdapter(child: SizedBox(height: 100)),
+                ],
               ),
             ),
-
-            // number of songs
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 16,
-                ),
-                child: Text(
-                  '${_songs.length} ${'song'.pluralize(_songs.length)}',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-            ),
-
-            // song list
-            SliverList(
-              delegate: SliverChildBuilderDelegate((context, index) {
-                return SongListTile(
-                  song: _songs[index],
-                  showAlbumArt: false,
-                  songs: _songs,
-                );
-              }, childCount: _songs.length),
-            ),
-
-            // margin for bottom app bar
-            const SliverToBoxAdapter(child: SizedBox(height: 100)),
-          ],
-        ),
-      ),
     );
   }
 }

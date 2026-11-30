@@ -1,20 +1,20 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:on_audio_query/on_audio_query.dart';
-import 'package:permission_handler/permission_handler.dart';
-
-import 'package:meloplay/src/features/config/bloc/theme/theme_bloc.dart';
-import 'package:meloplay/src/core/constants/assets.dart';
-import 'package:meloplay/src/core/di/service_locator.dart';
-import 'package:meloplay/src/core/router/app_router.dart';
-import 'package:meloplay/src/core/theme/themes.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/helpers/app_snackbar.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/shared/player_bottom_app_bar.dart';
+import 'package:meloplay/src/core/theme/theme_colors.dart';
+import 'package:meloplay/src/features/config/presentation/settings_page.dart';
+import 'package:meloplay/src/features/home/bloc/permission/permission_cubit.dart';
+import 'package:meloplay/src/features/home/presentation/search_page.dart';
 import 'package:meloplay/src/features/home/presentation/views/albums_view.dart';
 import 'package:meloplay/src/features/home/presentation/views/artists_view.dart';
+import 'package:meloplay/src/features/home/presentation/views/folders_view.dart';
 import 'package:meloplay/src/features/home/presentation/views/genres_view.dart';
 import 'package:meloplay/src/features/home/presentation/views/playlists_view.dart';
 import 'package:meloplay/src/features/home/presentation/views/songs_view.dart';
-import 'package:meloplay/src/core/shared/player_bottom_app_bar.dart';
+import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -23,185 +23,296 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
-  final OnAudioQuery _audioQuery = sl<OnAudioQuery>();
-  late TabController _tabController;
-  bool _hasPermission = false;
-  var scaffoldKey = GlobalKey<ScaffoldState>();
+class _HomePageState extends State<HomePage>
+    with SingleTickerProviderStateMixin {
+  late final TabController _libraryTabController;
+  int _selectedNavIndex = 0;
 
   @override
   void initState() {
     super.initState();
-    checkAndRequestPermissions();
-    _tabController = TabController(length: tabs.length, vsync: this);
+    _libraryTabController = TabController(length: 5, vsync: this);
   }
 
-  Future checkAndRequestPermissions({bool retry = false}) async {
-    // The param 'retryRequest' is false, by default.
-    _hasPermission = await _audioQuery.checkAndRequest(retryRequest: retry);
-
-    // Only call update the UI if application has all required permissions.
-    _hasPermission ? setState(() {}) : checkAndRequestPermissions(retry: true);
+  @override
+  void dispose() {
+    _libraryTabController.dispose();
+    super.dispose();
   }
-
-  final tabs = ['Songs', 'Playlists', 'Artists', 'Albums', 'Genres'];
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<ThemeBloc, ThemeState>(
-      builder: (context, state) {
-        return Scaffold(
-          key: scaffoldKey,
-          // current song, play/pause button, song progress bar, song queue button
-          bottomNavigationBar: const PlayerBottomAppBar(),
-          extendBody: true,
-          backgroundColor: Themes.getTheme().secondaryColor,
-          drawer: _buildDrawer(context),
-          appBar: _buildAppBar(),
-          body: _buildBody(context),
-        );
+    final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final navBg = ThemeColors.navBarSurface(context);
+
+    return BlocListener<PlayerBloc, PlayerState>(
+      listenWhen: (prev, curr) =>
+          curr.errorMessage != null && prev.errorMessage != curr.errorMessage,
+      listener: (context, state) {
+        AppSnackBar.show(context, state.errorMessage!, isError: true);
       },
-    );
-  }
-
-  Ink _buildBody(BuildContext context) {
-    return Ink(
-      decoration: BoxDecoration(gradient: Themes.getTheme().gradient),
-      child: _hasPermission
-          ? Column(
-              children: [
-                TabBar(
-                  dividerColor: Theme.of(
-                    context,
-                  ).colorScheme.onPrimary.withValues(alpha: 0.3),
-                  tabAlignment: TabAlignment.start,
-                  isScrollable: true,
-                  controller: _tabController,
-                  tabs: tabs.map((e) => Tab(text: e)).toList(),
+      child: Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      body: DecoratedBox(
+        decoration: BoxDecoration(gradient: ThemeColors.gradient(context)),
+        child: Material(
+          type: MaterialType.transparency,
+          child: SafeArea(
+            bottom: false,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0, 0.02),
+                    end: Offset.zero,
+                  ).animate(animation),
+                  child: child,
                 ),
-
-                Expanded(
-                  child: TabBarView(
-                    controller: _tabController,
-                    children: const [
-                      SongsView(),
-                      PlaylistsView(),
-                      ArtistsView(),
-                      AlbumsView(),
-                      GenresView(),
-                    ],
+              ),
+              child: KeyedSubtree(
+                key: ValueKey(_selectedNavIndex),
+                child: switch (_selectedNavIndex) {
+                  0 => _buildLibraryTab(context),
+                  1 => _buildPlaylistsTab(context),
+                  2 => const SearchPage(embedded: true),
+                  _ => const SettingsPage(embedded: true),
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const PlayerBottomAppBar(),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: navBg,
+              border: Border(
+                top: BorderSide(
+                  color: colorScheme.outlineVariant.withValues(
+                    alpha: isDark ? 0.2 : 0.45,
                   ),
+                  width: 0.6,
                 ),
-              ],
-            )
-          : Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Center(child: Text('No permission to access library')),
-                const SizedBox(height: 16),
-                TextButton(
-                  onPressed: () async {
-                    // permission request
-                    await Permission.storage.request();
-                  },
-                  child: const Text('Retry'),
+              ),
+            ),
+            child: NavigationBar(
+              selectedIndex: _selectedNavIndex,
+              onDestinationSelected: (index) {
+                setState(() => _selectedNavIndex = index);
+              },
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              height: 64,
+              indicatorColor: colorScheme.primary.withValues(alpha: 0.16),
+              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+              destinations: [
+                NavigationDestination(
+                  icon: const Icon(Icons.library_music_outlined),
+                  selectedIcon: const Icon(Icons.library_music_rounded),
+                  label: AppLocalizations.of(context).tr('library'),
+                ),
+                NavigationDestination(
+                  icon: const Icon(Icons.queue_music_outlined),
+                  selectedIcon: const Icon(Icons.queue_music_rounded),
+                  label: AppLocalizations.of(context).tr('playlists'),
+                ),
+                NavigationDestination(
+                  icon: const Icon(Icons.search_outlined),
+                  selectedIcon: const Icon(Icons.search_rounded),
+                  label: AppLocalizations.of(context).tr('search'),
+                ),
+                NavigationDestination(
+                  icon: const Icon(Icons.settings_outlined),
+                  selectedIcon: const Icon(Icons.settings_rounded),
+                  label: AppLocalizations.of(context).tr('settings'),
                 ),
               ],
             ),
+          ),
+        ],
+      ),
+    ),
     );
   }
 
-  AppBar _buildAppBar() {
-    return AppBar(
-      backgroundColor: Themes.getTheme().primaryColor,
-      // title: const Text('Meloplay'),
-      leading: IconButton(
-        icon: SvgPicture.asset(
-          Assets.menuSvg,
-          width: 32,
-          height: 32,
-          colorFilter: ColorFilter.mode(
-            // if theme is dark, invert the color
-            Theme.of(context).textTheme.bodyMedium!.color!,
-            BlendMode.srcIn,
+  Widget _buildLibraryTab(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+          child: Text(
+            l10n.tr('library'),
+            style: TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.6,
+              color: colorScheme.onSurface,
+            ),
           ),
         ),
-        tooltip: 'Menu',
-        onPressed: () => scaffoldKey.currentState?.openDrawer(),
-      ),
-      // search button
-      actions: [
-        IconButton(
-          onPressed: () {
-            Navigator.of(context).pushNamed(AppRouter.searchRoute);
-          },
-          icon: const Icon(Icons.search_outlined),
-          tooltip: 'Search',
+        TabBar(
+          controller: _libraryTabController,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+          indicatorSize: TabBarIndicatorSize.label,
+          indicatorWeight: 3,
+          indicatorColor: colorScheme.primary,
+          dividerColor: colorScheme.outlineVariant.withValues(alpha: 0.2),
+          labelColor: colorScheme.onSurface,
+          unselectedLabelColor: colorScheme.onSurface.withValues(alpha: 0.52),
+          labelStyle: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.1,
+          ),
+          unselectedLabelStyle: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w500,
+          ),
+          tabs: [
+            l10n.tr('songs'),
+            l10n.tr('albums'),
+            l10n.tr('artists'),
+            l10n.tr('genres'),
+            l10n.tr('folders'),
+          ].map((label) => Tab(text: label)).toList(),
+        ),
+        Expanded(
+          child: BlocBuilder<PermissionCubit, PermissionState>(
+            builder: (context, permState) {
+              if (permState.isChecking) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (!permState.isGranted) {
+                return _buildPermissionPrompt(context);
+              }
+              return TabBarView(
+                controller: _libraryTabController,
+                physics: const BouncingScrollPhysics(),
+                children: const [
+                  SongsView(),
+                  AlbumsView(),
+                  ArtistsView(),
+                  GenresView(),
+                  FoldersView(),
+                ],
+              );
+            },
+          ),
         ),
       ],
     );
   }
 
-  Drawer _buildDrawer(BuildContext context) {
-    return Drawer(
-      child: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          BlocBuilder<ThemeBloc, ThemeState>(
-            builder: (context, state) {
-              return Container(
-                padding: const EdgeInsets.all(16),
-                margin: const EdgeInsets.only(top: 48, bottom: 16),
-                decoration: BoxDecoration(
-                  color: Themes.getTheme().primaryColor,
-                ),
-                child: Row(
-                  children: [
-                    Hero(
-                      tag: 'logo',
-                      child: Image.asset(Assets.logo, height: 64, width: 64),
-                    ),
-                    const SizedBox(width: 8),
-                    const Text(
-                      'Meloplay',
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              );
+  Widget _buildPlaylistsTab(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+          child: Text(
+            l10n.tr('playlists'),
+            style: TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.6,
+              color: colorScheme.onSurface,
+            ),
+          ),
+        ),
+        Expanded(
+          child: BlocBuilder<PermissionCubit, PermissionState>(
+            builder: (context, permState) {
+              if (permState.isChecking) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (!permState.isGranted) {
+                return _buildPermissionPrompt(context);
+              }
+              return const PlaylistsView();
             },
           ),
-          Divider(
-            color: Colors.grey.withValues(alpha: 0.1),
-            indent: 16,
-            endIndent: 16,
-          ),
-          // themes
-          ListTile(
-            leading: const Icon(Icons.color_lens_outlined),
-            title: const Text('Themes'),
-            onTap: () {
-              Navigator.of(context).pushNamed(AppRouter.themesRoute);
-            },
-          ),
-          // settings
-          ListTile(
-            leading: SvgPicture.asset(
-              Assets.settingsSvg,
-              colorFilter: ColorFilter.mode(
-                Theme.of(context).textTheme.bodyMedium!.color!,
-                BlendMode.srcIn,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPermissionPrompt(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 68,
+              height: 68,
+              decoration: BoxDecoration(
+                color: colorScheme.primary.withValues(alpha: 0.14),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.library_music_rounded,
+                size: 32,
+                color: colorScheme.primary,
               ),
             ),
-            title: const Text('Settings'),
-            onTap: () {
-              Navigator.of(context).pushNamed(AppRouter.settingsRoute);
-            },
-          ),
-        ],
+            const SizedBox(height: 16),
+            Text(
+              'Access Your Music',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Allow audio library permission to browse and play songs stored on your device.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14,
+                color: colorScheme.onSurface.withValues(alpha: 0.65),
+              ),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                FilledButton(
+                  onPressed: () => context
+                      .read<PermissionCubit>()
+                      .checkAndRequest(retry: true),
+                  child: Text(
+                    AppLocalizations.of(context).tr('grantPermission'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                TextButton(
+                  onPressed: openAppSettings,
+                  child: Text(AppLocalizations.of(context).tr('openSettings')),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

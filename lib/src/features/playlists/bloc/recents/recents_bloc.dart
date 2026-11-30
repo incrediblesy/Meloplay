@@ -12,6 +12,7 @@ class RecentsBloc extends Bloc<RecentsEvent, RecentsState> {
 
   RecentsBloc({required this._repository}) : super(RecentsInitial()) {
     on<FetchRecents>(_onFetchRecents);
+    on<ClearRecents>(_onClearRecents);
   }
 
   Future<void> _onFetchRecents(
@@ -22,6 +23,18 @@ class RecentsBloc extends Bloc<RecentsEvent, RecentsState> {
     try {
       final recentSongs = await _repository.getRecentlyPlayedSongs();
       emit(RecentsLoaded(recentSongs));
+    } catch (e) {
+      emit(RecentsError(e.toString()));
+    }
+  }
+
+  Future<void> _onClearRecents(
+    ClearRecents event,
+    Emitter<RecentsState> emit,
+  ) async {
+    try {
+      await _repository.clearRecentlyPlayed();
+      emit(RecentsLoaded(const []));
     } catch (e) {
       emit(RecentsError(e.toString()));
     }

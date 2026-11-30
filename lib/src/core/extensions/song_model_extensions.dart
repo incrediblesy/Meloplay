@@ -1,4 +1,4 @@
-import 'package:just_audio_background/just_audio_background.dart';
+import 'package:audio_service/audio_service.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 
 extension SongModelToMediaItem on SongModel {

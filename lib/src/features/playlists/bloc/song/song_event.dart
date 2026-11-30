@@ -16,3 +16,10 @@ class AddToRecentlyPlayed extends SongEvent {
 
   AddToRecentlyPlayed(this.songId);
 }
+
+// delete song from device & storage
+class DeleteSong extends SongEvent {
+  final SongModel song;
+
+  DeleteSong(this.song);
+}

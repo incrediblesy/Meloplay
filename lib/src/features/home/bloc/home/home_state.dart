@@ -8,6 +8,7 @@ class HomeState {
   final List<ArtistModel> artists;
   final List<AlbumModel> albums;
   final List<GenreModel> genres;
+  final int sortType;
 
   final String? error;
 
@@ -18,6 +19,7 @@ class HomeState {
     this.artists = const [],
     this.albums = const [],
     this.genres = const [],
+    this.sortType = 0,
     this.error,
   });
 
@@ -27,6 +29,7 @@ class HomeState {
     List<ArtistModel>? artists,
     List<AlbumModel>? albums,
     List<GenreModel>? genres,
+    int? sortType,
     String? error,
   }) {
     return HomeState(
@@ -35,6 +38,7 @@ class HomeState {
       artists: artists ?? this.artists,
       albums: albums ?? this.albums,
       genres: genres ?? this.genres,
+      sortType: sortType ?? this.sortType,
       error: error,
     );
   }

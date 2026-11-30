@@ -1,48 +1,43 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
-import 'package:meloplay/src/core/constants/assets.dart';
-import 'package:meloplay/src/core/di/service_locator.dart';
-import 'package:meloplay/src/core/services/music_player.dart';
 
 class PlayPauseButton extends StatelessWidget {
   const PlayPauseButton({
     super.key,
-    this.width = 40,
-    this.color = Colors.white,
+    this.width = 28,
+    this.color,
   });
 
   final double width;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
-    final player = sl<MusicPlayer>();
-    return StreamBuilder<bool>(
-      stream: player.playing,
-      builder: (context, snapshot) {
-        final playing = snapshot.data ?? false;
+    final iconColor = color ?? Theme.of(context).colorScheme.onSurface;
+    return BlocSelector<PlayerBloc, PlayerState, bool>(
+      selector: (state) => state.isPlaying,
+      builder: (context, isPlaying) {
         return IconButton(
           onPressed: () {
-            if (playing) {
-              context.read<PlayerBloc>().add(PlayerPause());
-            } else {
-              context.read<PlayerBloc>().add(PlayerPlay());
-            }
+            HapticFeedback.lightImpact();
+            context.read<PlayerBloc>().add(
+              isPlaying ? PlayerPause() : PlayerPlay(),
+            );
           },
-          icon: playing
-              ? SvgPicture.asset(
-                  Assets.pauseSvg,
-                  colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-                  width: width,
-                )
-              : SvgPicture.asset(
-                  Assets.playSvg,
-                  colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-                  width: width,
-                ),
-          tooltip: 'Play/Pause',
+          icon: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            transitionBuilder: (child, anim) =>
+                ScaleTransition(scale: anim, child: child),
+            child: Icon(
+              isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+              key: ValueKey(isPlaying),
+              size: width + 6,
+              color: iconColor,
+            ),
+          ),
+          tooltip: isPlaying ? 'Pause' : 'Play',
         );
       },
     );

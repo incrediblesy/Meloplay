@@ -1,13 +1,14 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:audio_service/audio_service.dart';
+import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
-import 'package:hive/hive.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:just_audio_background/just_audio_background.dart';
-import 'package:meloplay/src/core/helpers/helpers.dart';
-import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
+import 'package:meloplay/src/core/services/app_storage.dart';
+import 'package:meloplay/src/core/services/audio_handler.dart';
 import 'package:meloplay/src/core/services/hive_box.dart';
+import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 
 abstract class MusicPlayer {
@@ -32,6 +33,8 @@ abstract class MusicPlayer {
   Stream<LoopMode> get loopMode;
   Stream<bool> get playing;
   Stream<int?> get currentIndex;
+  Stream<double> get speedStream;
+  int? get currentSongIndex;
   Stream<SequenceState?> get sequenceState;
   List<SongModel> get playlist;
   Stream<ProcessingState> get processingStateStream;
@@ -40,52 +43,83 @@ abstract class MusicPlayer {
   Future<void> setSpeed(double speed);
   Future<void> setShuffleModeEnabled(bool enabled);
   Future<void> setLoopMode(LoopMode loopMode);
+  Future<void> setSkipSilenceEnabled(bool enabled);
+  bool isSkipSilenceEnabled();
 
   // Queue/Playlist management
-  Future<void> addToQueue(SongModel song); // Add to end of playlist
-  Future<void> addToQueueNext(SongModel song); // Add after current song
-  Future<void> removeFromQueue(int index); // Remove from playlist
-  Future<void> moveInQueue(int oldIndex, int newIndex); // Reorder playlist
-  Future<void> clearQueue(); // Clear entire playlist
-  List<SongModel> get queue; // Returns current playlist
+  Future<void> addToQueue(SongModel song);
+  Future<void> addToQueueNext(SongModel song);
+  Future<void> removeFromQueue(int index);
+  Future<void> removeSongById(int songId);
+  Future<void> moveInQueue(int oldIndex, int newIndex);
+  Future<void> clearQueue();
+  List<SongModel> get queue;
   Stream<List<SongModel>> get queueStream;
   int get queueSize;
+
+  // Equalizer
+  Future<bool> isEqualizerEnabled();
+  Future<void> setEqualizerEnabled(bool enabled);
+  Future<AndroidEqualizerParameters?> getEqualizerParameters();
+  Future<void> setEqualizerBandLevel(int bandIndex, double gain);
+  Future<void> resetEqualizer();
 }
 
 class JustAudioPlayer implements MusicPlayer {
+  JustAudioPlayer({
+    required AppStorage storage,
+    required SongRepository songRepository,
+    AudioPlayer? player,
+    AndroidEqualizer? equalizer,
+  }) : _storage = storage,
+       _songRepository = songRepository,
+       _providedPlayer = player,
+       _equalizer = equalizer ?? AndroidEqualizer();
+
+  final AppStorage _storage;
+  final SongRepository _songRepository;
+  final AudioPlayer? _providedPlayer;
+  final AndroidEqualizer _equalizer;
+
   late final AudioPlayer _player;
+  bool _initialized = false;
+  MeloplayAudioHandler? _audioHandler;
   List<SongModel> _currentPlaylist = [];
   final StreamController<List<SongModel>> _queueController =
       StreamController<List<SongModel>>.broadcast();
-
-  var box = Hive.box(HiveBox.boxName);
+  StreamSubscription<int?>? _recentTrackSub;
+  StreamSubscription<Duration>? _positionPersistSub;
+  StreamSubscription<void>? _becomingNoisySub;
+  StreamSubscription<AudioInterruptionEvent>? _interruptionSub;
+  StreamSubscription<Set<String>>? _favoritesSub;
+  DateTime _lastPositionSaveTime = DateTime.fromMillisecondsSinceEpoch(0);
+  double _targetVolume = 1.0;
 
   // ==================== CONVERTER METHODS ====================
 
-  Future<List<AudioSource>> _convertToAudioSources(
-    List<SongModel> songs,
-  ) async {
-    return await Future.wait(
-      songs.map((song) => _convertSingleToAudioSource(song)),
-    );
+  List<AudioSource> _convertToAudioSources(List<SongModel> songs) {
+    final sources = <AudioSource>[];
+    for (final song in songs) {
+      final source = _convertSingleToAudioSource(song);
+      if (source != null) {
+        sources.add(source);
+      }
+    }
+    return sources;
   }
 
-  Future<AudioSource> _convertSingleToAudioSource(SongModel song) async {
-    return AudioSource.uri(
-      Uri.parse(song.uri!),
-      tag: MediaItem(
-        id: song.id.toString(),
-        title: song.title,
-        album: song.album,
-        artUri: Platform.isAndroid
-            ? Uri.parse(
-                'content://media/external/audio/albumart/${song.albumId}',
-              )
-            : null,
-        artist: song.artist,
-        duration: Duration(milliseconds: song.duration ?? 0),
-      ),
-    );
+  AudioSource? _convertSingleToAudioSource(SongModel song) {
+    final rawUri = song.uri;
+    if (rawUri == null || rawUri.isEmpty) return null;
+    final parsedUri = Uri.tryParse(rawUri);
+    if (parsedUri == null) return null;
+
+    return AudioSource.uri(parsedUri, tag: getMediaItemFromSong(song));
+  }
+
+  void _syncHandlerQueue({int? currentIndex}) {
+    final items = _currentPlaylist.map(getMediaItemFromSong).toList();
+    _audioHandler?.updateQueueItems(items, currentIndex: currentIndex);
   }
 
   // ==================== QUEUE (PLAYLIST) METHODS ====================
@@ -99,86 +133,79 @@ class JustAudioPlayer implements MusicPlayer {
   @override
   int get queueSize => _currentPlaylist.length;
 
-  /// Add song to the END of the playlist
-  /// If song already exists, move it to the end instead of duplicating
   @override
   Future<void> addToQueue(SongModel song) async {
     final existingIndex = _currentPlaylist.indexWhere((s) => s.id == song.id);
 
     if (existingIndex != -1) {
-      // Song exists - move it to the end
       await moveInQueue(existingIndex, _currentPlaylist.length - 1);
-      showToast('Moved to end: ${song.title}');
-    } else {
-      // Song doesn't exist - add it
-      _currentPlaylist.add(song);
-      _queueController.add(_currentPlaylist);
-
-      final newSource = await _convertSingleToAudioSource(song);
-      await _player.addAudioSource(newSource);
-      await savePlaylist();
-
-      showToast('Added to queue: ${song.title}');
+      return;
     }
+
+    final newSource = _convertSingleToAudioSource(song);
+    if (newSource == null) return;
+
+    _currentPlaylist.add(song);
+    _queueController.add(List.unmodifiable(_currentPlaylist));
+    await _player.addAudioSource(newSource);
+    _syncHandlerQueue();
+    await savePlaylist();
   }
 
-  /// Add song AFTER the currently playing song
-  /// If song already exists, move it to after current instead of duplicating
   @override
   Future<void> addToQueueNext(SongModel song) async {
-    final currentIndex = _player.currentIndex;
-    if (currentIndex == null) {
-      // Nothing playing, just add to end
+    final currentIdx = _player.currentIndex;
+    if (currentIdx == null) {
       await addToQueue(song);
       return;
     }
 
-    final insertIndex = currentIndex + 1;
+    final insertIndex = currentIdx + 1;
     final existingIndex = _currentPlaylist.indexWhere((s) => s.id == song.id);
 
     if (existingIndex != -1) {
-      // Song exists - move it to after current
-      if (existingIndex == currentIndex) {
-        // It's the current song - do nothing or move to next?
-        showToast('Already playing: ${song.title}');
-        return;
-      }
+      if (existingIndex == currentIdx) return;
 
-      // Calculate new index considering removal
-      int targetIndex = insertIndex;
-      if (existingIndex < insertIndex) {
-        targetIndex = insertIndex - 1;
-      }
+      final targetIndex = existingIndex < insertIndex
+          ? insertIndex - 1
+          : insertIndex;
       await moveInQueue(existingIndex, targetIndex);
-      showToast('Moved to play next: ${song.title}');
-    } else {
-      // Song doesn't exist - insert it
-      _currentPlaylist.insert(insertIndex, song);
-      _queueController.add(_currentPlaylist);
-
-      final newSource = await _convertSingleToAudioSource(song);
-      await _player.insertAudioSource(insertIndex, newSource);
-      await savePlaylist();
-
-      showToast('Added to play next: ${song.title}');
+      return;
     }
+
+    final newSource = _convertSingleToAudioSource(song);
+    if (newSource == null) return;
+
+    _currentPlaylist.insert(insertIndex, song);
+    _queueController.add(List.unmodifiable(_currentPlaylist));
+    await _player.insertAudioSource(insertIndex, newSource);
+    _syncHandlerQueue();
+    await savePlaylist();
   }
 
-  /// Remove song from playlist at specific index
   @override
   Future<void> removeFromQueue(int index) async {
-    if (index >= 0 && index < _currentPlaylist.length) {
-      final song = _currentPlaylist.removeAt(index);
-      _queueController.add(_currentPlaylist);
+    if (index < 0 || index >= _currentPlaylist.length) return;
 
-      await _player.removeAudioSourceAt(index);
-      await savePlaylist();
-
-      showToast('Removed from queue: ${song.title}');
-    }
+    _currentPlaylist.removeAt(index);
+    _queueController.add(List.unmodifiable(_currentPlaylist));
+    await _player.removeAudioSourceAt(index);
+    _syncHandlerQueue();
+    await savePlaylist();
   }
 
-  /// Move song from oldIndex to newIndex (reorder)
+  @override
+  Future<void> removeSongById(int songId) async {
+    final index = _currentPlaylist.indexWhere((s) => s.id == songId);
+    if (index == -1) return;
+
+    if (_player.currentIndex == index && _currentPlaylist.length == 1) {
+      await clearQueue();
+      return;
+    }
+    await removeFromQueue(index);
+  }
+
   @override
   Future<void> moveInQueue(int oldIndex, int newIndex) async {
     if (oldIndex == newIndex) return;
@@ -187,67 +214,184 @@ class JustAudioPlayer implements MusicPlayer {
 
     final song = _currentPlaylist.removeAt(oldIndex);
     _currentPlaylist.insert(newIndex, song);
-    _queueController.add(_currentPlaylist);
+    _queueController.add(List.unmodifiable(_currentPlaylist));
 
     await _player.moveAudioSource(oldIndex, newIndex);
+    _syncHandlerQueue();
     await savePlaylist();
   }
 
-  /// Clear entire playlist AND stop playback
   @override
   Future<void> clearQueue() async {
-    // Stop playback first
     await _player.stop();
-
-    // Clear the playlist
     _currentPlaylist.clear();
-    _queueController.add(_currentPlaylist);
-
-    // Clear audio sources
+    _queueController.add(const []);
     await _player.setAudioSources([]);
+    _syncHandlerQueue();
     await savePlaylist();
-
-    showToast('Queue cleared');
   }
 
   // ==================== INIT & LOAD METHODS ====================
 
   @override
   Future<void> init() async {
-    _player = AudioPlayer();
+    if (_initialized) return;
+    _initialized = true;
 
-    await JustAudioBackground.init(
-      androidNotificationChannelId: 'com.sy.meloplay.channel.audio',
-      androidNotificationChannelName: 'Meloplay',
-      androidNotificationOngoing: true,
-      androidStopForegroundOnPause: true,
+    _player =
+        _providedPlayer ??
+        AudioPlayer(
+          audioPipeline: AudioPipeline(androidAudioEffects: [_equalizer]),
+        );
+
+    final handler = MeloplayAudioHandler(
+      _player,
+      onToggleFavorite: (songId) => _songRepository.toggleFavorite(songId),
+      isFavorite: _songRepository.isFavorite,
     );
+    try {
+      _audioHandler = await AudioService.init(
+        builder: () => handler,
+        config: const AudioServiceConfig(
+          androidNotificationChannelId: 'com.sy.meloplay.channel.audio',
+          androidNotificationChannelName: 'Meloplay',
+          androidNotificationOngoing: true,
+          androidStopForegroundOnPause: true,
+        ),
+      );
+    } catch (e) {
+      // Allows headless/unit test environments without platform channels
+      _audioHandler = handler;
+      if (kDebugMode) {
+        debugPrint('AudioService.init fallback: $e');
+      }
+    }
 
-    // Track recently played songs
-    _player.currentIndexStream.listen((index) {
+    _recentTrackSub = _player.currentIndexStream.listen((index) {
       if (index != null &&
           _currentPlaylist.isNotEmpty &&
+          index >= 0 &&
           index < _currentPlaylist.length) {
         final songId = _currentPlaylist[index].id.toString();
-        SongRepository().addToRecentlyPlayed(songId);
+        _songRepository.addToRecentlyPlayed(songId);
+        _songRepository.incrementPlayCount(songId);
       }
     });
 
-    // Load saved settings
-    if (box.get(HiveBox.loopModeKey) != null) {
-      _player.setLoopMode(LoopMode.values[box.get(HiveBox.loopModeKey)]);
-    }
-    if (box.get(HiveBox.shuffleModeKey) != null) {
-      _player.setShuffleModeEnabled(box.get(HiveBox.shuffleModeKey));
+    final savedLoopIndex = _storage.getNullable<int>(HiveBox.loopModeKey);
+    if (savedLoopIndex != null &&
+        savedLoopIndex >= 0 &&
+        savedLoopIndex < LoopMode.values.length) {
+      await _player.setLoopMode(LoopMode.values[savedLoopIndex]);
     }
 
-    // Load saved playlist
+    final savedShuffle = _storage.getNullable<bool>(HiveBox.shuffleModeKey);
+    if (savedShuffle != null) {
+      await _player.setShuffleModeEnabled(savedShuffle);
+    }
+
+    if (_storage.getValue<bool>(HiveBox.skipSilenceKey, defaultValue: false)) {
+      await _storage.setValue(HiveBox.skipSilenceKey, false);
+      try {
+        await _player.setSkipSilenceEnabled(false);
+      } catch (_) {}
+    }
+
+    _positionPersistSub = _player.positionStream.listen((pos) {
+      if (!_player.playing) return;
+      final now = DateTime.now();
+      if (now.difference(_lastPositionSaveTime).inSeconds >= 5) {
+        _lastPositionSaveTime = now;
+        _storage.setValue(HiveBox.lastPlayedPositionMsKey, pos.inMilliseconds);
+      }
+    });
+
+    _favoritesSub = _songRepository.favoritesStream.listen(
+      (_) => _audioHandler?.refreshPlaybackState(),
+    );
+    await _configureAudioSession();
+    await _restoreEqualizerSettings();
+
     final savedPlaylist = await loadPlaylist();
     if (savedPlaylist.isNotEmpty) {
       _currentPlaylist = savedPlaylist;
-      _queueController.add(_currentPlaylist);
-      final sources = await _convertToAudioSources(_currentPlaylist);
-      await _player.setAudioSources(sources);
+      _queueController.add(List.unmodifiable(_currentPlaylist));
+      final sources = _convertToAudioSources(_currentPlaylist);
+      if (sources.isNotEmpty) {
+        int initialIndex = 0;
+        final lastPlayedSong = await _songRepository.getLastPlayedSong();
+        if (lastPlayedSong != null) {
+          final idx = _currentPlaylist.indexWhere(
+            (song) => song.id == lastPlayedSong.id,
+          );
+          if (idx >= 0) {
+            initialIndex = idx;
+          }
+        }
+        final savedPosMs = _storage.getValue<int>(
+          HiveBox.lastPlayedPositionMsKey,
+          defaultValue: 0,
+        );
+        await _player.setAudioSources(
+          sources,
+          initialIndex: initialIndex,
+          initialPosition: Duration(milliseconds: savedPosMs.clamp(0, 86400000)),
+        );
+        _syncHandlerQueue(currentIndex: initialIndex);
+      }
+    }
+  }
+
+  Future<void> _configureAudioSession() async {
+    try {
+      final session = await AudioSession.instance;
+      await session.configure(const AudioSessionConfiguration.music());
+      _becomingNoisySub = session.becomingNoisyEventStream.listen((_) {
+        _player.pause();
+      });
+      _interruptionSub = session.interruptionEventStream.listen((event) {
+        if (event.begin) {
+          if (event.type == AudioInterruptionType.duck) {
+            _player.setVolume(0.3);
+          } else {
+            _player.pause();
+          }
+        } else {
+          if (event.type == AudioInterruptionType.duck) {
+            _player.setVolume(1.0);
+          }
+        }
+      });
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('AudioSession configure skipped: $e');
+      }
+    }
+  }
+
+  Future<void> _restoreEqualizerSettings() async {
+    if (!Platform.isAndroid) return;
+    try {
+      final enabled = _storage.getValue<bool>(
+        HiveBox.equalizerEnabledKey,
+        defaultValue: false,
+      );
+      await _equalizer.setEnabled(enabled);
+
+      final savedBands = _storage.getNullable<List<dynamic>>(
+        HiveBox.equalizerBandsKey,
+      );
+      if (savedBands != null) {
+        final params = await _equalizer.parameters;
+        for (var i = 0; i < params.bands.length && i < savedBands.length; i++) {
+          final gain = (savedBands[i] as num).toDouble();
+          await params.bands[i].setGain(gain);
+        }
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('Equalizer restore skipped: $e');
+      }
     }
   }
 
@@ -258,28 +402,37 @@ class JustAudioPlayer implements MusicPlayer {
     bool play = true,
   }) async {
     try {
-      _currentPlaylist = List.from(playlist);
-      _queueController.add(_currentPlaylist);
+      final playableSongs = playlist
+          .where((s) => s.uri != null && s.uri!.isNotEmpty)
+          .toList();
+      _currentPlaylist = playableSongs;
+      _queueController.add(List.unmodifiable(_currentPlaylist));
 
-      final sources = await _convertToAudioSources(_currentPlaylist);
-      await _player.setAudioSources(sources);
-
+      final sources = _convertToAudioSources(_currentPlaylist);
       final initialIndex = _currentPlaylist.indexWhere(
         (song) => song.id.toString() == mediaItem.id,
       );
+      final safeIndex = initialIndex >= 0 ? initialIndex : 0;
 
-      if (initialIndex >= 0) {
-        await _player.seek(Duration.zero, index: initialIndex);
+      if (sources.isNotEmpty) {
+        await _player.setAudioSources(
+          sources,
+          initialIndex: safeIndex.clamp(0, sources.length - 1),
+          initialPosition: Duration.zero,
+        );
+      } else {
+        await _player.setAudioSources(const []);
       }
 
+      _syncHandlerQueue(currentIndex: initialIndex >= 0 ? initialIndex : null);
       await savePlaylist();
 
-      if (play) {
+      if (play && sources.isNotEmpty) {
         await _player.play();
       }
     } catch (e) {
       if (kDebugMode) {
-        print('Error loading playlist: $e');
+        debugPrint('Error loading playlist: $e');
       }
       rethrow;
     }
@@ -287,7 +440,7 @@ class JustAudioPlayer implements MusicPlayer {
 
   @override
   Future<void> savePlaylist() async {
-    await box.put(
+    await _storage.setValue(
       HiveBox.lastPlayedPlaylistKey,
       _currentPlaylist.map((song) => song.getMap).toList(),
     );
@@ -295,23 +448,67 @@ class JustAudioPlayer implements MusicPlayer {
 
   @override
   Future<List<SongModel>> loadPlaylist() async {
-    List<dynamic> playlist = box.get(
+    final playlist = _storage.getValue<List<dynamic>>(
       HiveBox.lastPlayedPlaylistKey,
-      defaultValue: List.empty(),
+      defaultValue: const <dynamic>[],
     );
-    return playlist.map((song) => SongModel(song)).toList();
+    final songs = playlist
+        .whereType<Map<dynamic, dynamic>>()
+        .map(SongModel.new)
+        .toList();
+    if (!Platform.isAndroid) return songs;
+    return songs
+        .where((s) => s.data.isNotEmpty && File(s.data).existsSync())
+        .toList();
   }
 
   // ==================== PLAYBACK CONTROL ====================
 
-  @override
-  Future<void> play() => _player.play();
+  Future<void> _rampVolume(double from, double to) async {
+    const steps = 5;
+    const stepDelay = Duration(milliseconds: 24);
+    for (var i = 1; i <= steps; i++) {
+      final v = from + (to - from) * (i / steps);
+      await _player.setVolume(v.clamp(0.0, 1.0));
+      if (i < steps) await Future<void>.delayed(stepDelay);
+    }
+  }
 
   @override
-  Future<void> pause() => _player.pause();
+  Future<void> play() async {
+    if (_currentPlaylist.isEmpty) return;
+    try {
+      await _player.setVolume(0.0);
+      unawaited(_rampVolume(0.0, _targetVolume));
+    } catch (_) {}
+    await _player.play();
+  }
 
   @override
-  Future<void> stop() => _player.stop();
+  Future<void> pause() async {
+    await _storage.setValue(
+      HiveBox.lastPlayedPositionMsKey,
+      _player.position.inMilliseconds,
+    );
+    try {
+      await _rampVolume(_targetVolume, 0.0);
+    } catch (_) {}
+    await _player.pause();
+    try {
+      await _player.setVolume(_targetVolume);
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> stop() async {
+    await _storage.setValue(
+      HiveBox.lastPlayedPositionMsKey,
+      _player.position.inMilliseconds,
+    );
+    // Pause rather than resetting ExoPlayer to idle so the current track
+    // index and resume position are preserved.
+    await _player.pause();
+  }
 
   @override
   Future<void> seek(Duration position, {int? index}) async {
@@ -323,10 +520,16 @@ class JustAudioPlayer implements MusicPlayer {
   }
 
   @override
-  Future<void> seekToNext() => _player.seekToNext();
+  Future<void> seekToNext() async {
+    if (_currentPlaylist.isEmpty) return;
+    await _player.seekToNext();
+  }
 
   @override
-  Future<void> seekToPrevious() => _player.seekToPrevious();
+  Future<void> seekToPrevious() async {
+    if (_currentPlaylist.isEmpty) return;
+    await _player.seekToPrevious();
+  }
 
   // ==================== STREAMS ====================
 
@@ -349,6 +552,12 @@ class JustAudioPlayer implements MusicPlayer {
   Stream<int?> get currentIndex => _player.currentIndexStream;
 
   @override
+  Stream<double> get speedStream => _player.speedStream;
+
+  @override
+  int? get currentSongIndex => _player.currentIndex;
+
+  @override
   Stream<SequenceState?> get sequenceState => _player.sequenceStateStream;
 
   @override
@@ -358,25 +567,85 @@ class JustAudioPlayer implements MusicPlayer {
   // ==================== SETTINGS ====================
 
   @override
-  Future<void> setVolume(double volume) async {
-    await _player.setVolume(volume);
+  Future<void> setVolume(double volume) {
+    _targetVolume = volume.clamp(0.0, 1.0);
+    return _player.setVolume(_targetVolume);
   }
 
   @override
-  Future<void> setSpeed(double speed) async {
-    await _player.setSpeed(speed);
-  }
+  Future<void> setSpeed(double speed) => _player.setSpeed(speed);
 
   @override
   Future<void> setLoopMode(LoopMode loopMode) async {
-    await box.put(HiveBox.loopModeKey, loopMode.index);
+    await _storage.setValue(HiveBox.loopModeKey, loopMode.index);
     await _player.setLoopMode(loopMode);
   }
 
   @override
   Future<void> setShuffleModeEnabled(bool enabled) async {
-    await box.put(HiveBox.shuffleModeKey, enabled);
+    await _storage.setValue(HiveBox.shuffleModeKey, enabled);
     await _player.setShuffleModeEnabled(enabled);
+  }
+
+  @override
+  Future<void> setSkipSilenceEnabled(bool enabled) async {
+    await _storage.setValue(HiveBox.skipSilenceKey, enabled);
+    await _player.setSkipSilenceEnabled(enabled);
+  }
+
+  @override
+  bool isSkipSilenceEnabled() {
+    return _storage.getValue<bool>(HiveBox.skipSilenceKey, defaultValue: false);
+  }
+
+  // ==================== EQUALIZER ====================
+
+  @override
+  Future<bool> isEqualizerEnabled() async {
+    if (!Platform.isAndroid) return false;
+    return _equalizer.enabled;
+  }
+
+  @override
+  Future<void> setEqualizerEnabled(bool enabled) async {
+    await _storage.setValue(HiveBox.equalizerEnabledKey, enabled);
+    if (Platform.isAndroid) {
+      await _equalizer.setEnabled(enabled);
+    }
+  }
+
+  @override
+  Future<AndroidEqualizerParameters?> getEqualizerParameters() async {
+    if (!Platform.isAndroid) return null;
+    try {
+      return await _equalizer.parameters.timeout(const Duration(seconds: 2));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> setEqualizerBandLevel(int bandIndex, double gain) async {
+    if (!Platform.isAndroid) return;
+    final params = await _equalizer.parameters;
+    if (bandIndex < 0 || bandIndex >= params.bands.length) return;
+    await params.bands[bandIndex].setGain(gain);
+
+    final levels = params.bands.map((b) => b.gain).toList();
+    await _storage.setValue(HiveBox.equalizerBandsKey, levels);
+  }
+
+  @override
+  Future<void> resetEqualizer() async {
+    if (!Platform.isAndroid) return;
+    final params = await _equalizer.parameters;
+    for (final band in params.bands) {
+      await band.setGain(0.0);
+    }
+    await _storage.setValue(
+      HiveBox.equalizerBandsKey,
+      List<double>.filled(params.bands.length, 0.0),
+    );
   }
 
   // ==================== UTILITIES ====================
@@ -388,12 +657,15 @@ class JustAudioPlayer implements MusicPlayer {
       album: song.album,
       title: song.title,
       artist: song.artist,
+      artUri: (Platform.isAndroid && song.albumId != null && song.albumId! > 0)
+          ? Uri.parse('content://media/external/audio/albumart/${song.albumId}')
+          : null,
       duration: Duration(milliseconds: song.duration ?? 0),
     );
   }
 
   @override
-  List<SongModel> get playlist => _currentPlaylist;
+  List<SongModel> get playlist => List.unmodifiable(_currentPlaylist);
 
   @override
   Future<void> setSequenceFromPlaylist(
@@ -405,6 +677,13 @@ class JustAudioPlayer implements MusicPlayer {
 
   @override
   Future<void> dispose() async {
+    _initialized = false;
+    await _recentTrackSub?.cancel();
+    await _positionPersistSub?.cancel();
+    await _becomingNoisySub?.cancel();
+    await _interruptionSub?.cancel();
+    await _favoritesSub?.cancel();
+    await _audioHandler?.disposeHandler();
     await _queueController.close();
     await _player.dispose();
   }

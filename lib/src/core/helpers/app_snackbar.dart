@@ -1,0 +1,39 @@
+import 'package:material_ui/material_ui.dart';
+
+/// Consistent, theme-aware SnackBar helper for UI feedback.
+class AppSnackBar {
+  const AppSnackBar._();
+
+  static void show(
+    BuildContext context,
+    String message, {
+    bool isError = false,
+    Duration duration = const Duration(seconds: 2),
+  }) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+
+    final colorScheme = Theme.of(context).colorScheme;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            message,
+            style: TextStyle(
+              color: isError ? colorScheme.onError : colorScheme.onInverseSurface,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          backgroundColor:
+              isError ? colorScheme.error : colorScheme.inverseSurface,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          duration: duration,
+        ),
+      );
+  }
+}

@@ -1,57 +1,98 @@
-import 'package:hive/hive.dart';
-import 'package:meloplay/src/core/di/service_locator.dart';
+import 'package:meloplay/src/core/services/app_storage.dart';
 import 'package:meloplay/src/core/services/hive_box.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 
 class HomeRepository {
-  final OnAudioQuery _audioQuery = sl<OnAudioQuery>();
-  final Box<dynamic> _box = Hive.box(HiveBox.boxName);
+  HomeRepository({
+    required this._audioQuery,
+    required this._storage,
+  });
+
+  final OnAudioQuery _audioQuery;
+  final AppStorage _storage;
 
   Future<List<SongModel>> getSongs() async {
-    // get all songs
-    var songs = await _audioQuery.querySongs(
-      sortType:
-          SongSortType.values[_box.get(
-            HiveBox.songSortTypeKey,
-            defaultValue: SongSortType.TITLE.index,
-          )],
-      orderType:
-          OrderType.values[_box.get(
-            HiveBox.songOrderTypeKey,
-            defaultValue: OrderType.ASC_OR_SMALLER.index,
-          )],
+    final sortTypeIndex = _storage.getValue<int>(
+      HiveBox.songSortTypeKey,
+      defaultValue: SongSortType.TITLE.index,
+    );
+    final orderTypeIndex = _storage.getValue<int>(
+      HiveBox.songOrderTypeKey,
+      defaultValue: OrderType.ASC_OR_SMALLER.index,
     );
 
-    // remove songs less than n seconds long (n * 1000 milliseconds)
-    // and less than 10 MB in size
+    final safeSortType = sortTypeIndex >= 0 && sortTypeIndex < SongSortType.values.length
+        ? SongSortType.values[sortTypeIndex]
+        : SongSortType.TITLE;
+    final safeOrderType = orderTypeIndex >= 0 && orderTypeIndex < OrderType.values.length
+        ? OrderType.values[orderTypeIndex]
+        : OrderType.ASC_OR_SMALLER;
+
+    final songs = await _audioQuery.querySongs(
+      sortType: safeSortType,
+      orderType: safeOrderType,
+    );
+
+    return _applyFilters(songs);
+  }
+
+  List<SongModel> _applyFilters(List<SongModel> songs) {
+    final minDurationSec = _storage.getValue<int>(
+      HiveBox.minSongDurationKey,
+      defaultValue: 0,
+    );
+    final minSizeKb = _storage.getValue<int>(
+      HiveBox.minSongSizeKey,
+      defaultValue: 0,
+    );
+
     songs.removeWhere((song) {
-      return (song.duration ?? 0) <
-              _box.get(HiveBox.minSongDurationKey, defaultValue: 0) * 1000 ||
-          (song.size) <
-              _box.get(HiveBox.minSongSizeKey, defaultValue: 0) * 1024;
+      return (song.duration ?? 0) < minDurationSec * 1000 ||
+          song.size < minSizeKb * 1024;
     });
 
     return songs;
   }
 
-  Future<List<ArtistModel>> getArtists() async {
-    return await _audioQuery.queryArtists();
+  Future<List<SongModel>> getSongsByAlbum(int albumId) async {
+    final songs = await _audioQuery.queryAudiosFrom(
+      AudiosFromType.ALBUM_ID,
+      albumId,
+    );
+    return _applyFilters(songs);
   }
 
-  Future<List<AlbumModel>> getAlbums() async {
-    return await _audioQuery.queryAlbums();
+  Future<List<SongModel>> getSongsByArtist(int artistId) async {
+    final songs = await _audioQuery.queryAudiosFrom(
+      AudiosFromType.ARTIST_ID,
+      artistId,
+    );
+    return _applyFilters(songs);
   }
 
-  Future<List<GenreModel>> getGenres() async {
-    return await _audioQuery.queryGenres();
+  Future<List<SongModel>> getSongsByGenre(int genreId) async {
+    final songs = await _audioQuery.queryAudiosFrom(
+      AudiosFromType.GENRE_ID,
+      genreId,
+    );
+    return _applyFilters(songs);
   }
 
-  Future<List<PlaylistModel>> getPlaylists() async {
-    return await _audioQuery.queryPlaylists();
-  }
+  Future<List<ArtistModel>> getArtists() => _audioQuery.queryArtists();
+
+  Future<List<AlbumModel>> getAlbums() => _audioQuery.queryAlbums();
+
+  Future<List<GenreModel>> getGenres() => _audioQuery.queryGenres();
+
+  Future<List<PlaylistModel>> getPlaylists() => _audioQuery.queryPlaylists();
+
+  int get currentSortType => _storage.getValue<int>(
+    HiveBox.songSortTypeKey,
+    defaultValue: SongSortType.TITLE.index,
+  );
 
   Future<void> sortSongs(int songSortType, int orderType) async {
-    await _box.put(HiveBox.songSortTypeKey, songSortType);
-    await _box.put(HiveBox.songOrderTypeKey, orderType);
+    await _storage.setValue(HiveBox.songSortTypeKey, songSortType);
+    await _storage.setValue(HiveBox.songOrderTypeKey, orderType);
   }
 }

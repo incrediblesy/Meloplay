@@ -275,6 +275,18 @@ class PlaylistDB {
     }
   }
 
+  // Utility method to remove a deleted song from every playlist
+  Future<void> removeSongFromAllPlaylists(int songId) async {
+    try {
+      final playlists = await getPlaylists();
+      for (final playlist in playlists) {
+        await removeFromPlaylist(playlist.id, songId);
+      }
+    } catch (e) {
+      rethrow;
+    }
+  }
+
   // Utility method to reset all data (for debugging)
   Future<void> resetAllData() async {
     try {

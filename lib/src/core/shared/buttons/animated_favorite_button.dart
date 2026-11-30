@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:audio_service/audio_service.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:just_audio_background/just_audio_background.dart';
 import 'package:meloplay/src/features/playlists/bloc/song/song_bloc.dart';
 
 class AnimatedFavoriteButton extends StatefulWidget {

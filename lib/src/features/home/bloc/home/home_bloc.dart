@@ -23,7 +23,13 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       try {
         final songs = await repository.getSongs();
 
-        emit(state.copyWith(isLoading: false, songs: songs));
+        emit(
+          state.copyWith(
+            isLoading: false,
+            songs: songs,
+            sortType: repository.currentSortType,
+          ),
+        );
       } catch (e, s) {
         debugPrintStack(label: e.toString(), stackTrace: s);
 
@@ -41,7 +47,13 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
         await repository.sortSongs(event.songSortType, event.orderType);
         final songs = await repository.getSongs();
 
-        emit(state.copyWith(isLoading: false, songs: songs));
+        emit(
+          state.copyWith(
+            isLoading: false,
+            songs: songs,
+            sortType: event.songSortType,
+          ),
+        );
       } catch (e, s) {
         debugPrintStack(label: e.toString(), stackTrace: s);
 
@@ -53,7 +65,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     /// GET ARTISTS
     /// =========================
     on<GetArtistsEvent>((event, emit) async {
-      if (state.artists.isNotEmpty) return;
+      if (!event.forceRefresh && state.artists.isNotEmpty) return;
 
       emit(state.copyWith(isLoading: true));
 
@@ -72,7 +84,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     /// GET ALBUMS
     /// =========================
     on<GetAlbumsEvent>((event, emit) async {
-      if (state.albums.isNotEmpty) return;
+      if (!event.forceRefresh && state.albums.isNotEmpty) return;
 
       emit(state.copyWith(isLoading: true));
 
@@ -91,7 +103,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     /// GET GENRES
     /// =========================
     on<GetGenresEvent>((event, emit) async {
-      if (state.genres.isNotEmpty) return;
+      if (!event.forceRefresh && state.genres.isNotEmpty) return;
 
       emit(state.copyWith(isLoading: true));
 

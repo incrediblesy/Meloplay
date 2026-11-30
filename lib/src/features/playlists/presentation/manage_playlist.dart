@@ -1,13 +1,13 @@
-// Simplified AddSongsToPlaylist without complex state management
-import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:fluttertoast/fluttertoast.dart';
-import 'package:meloplay/src/core/theme/theme_colors.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/helpers/app_snackbar.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/shared/empty_state_view.dart';
+import 'package:meloplay/src/core/shared/song_list_tile.dart';
+import 'package:meloplay/src/core/shared/themed_scaffold.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
-import 'package:meloplay/src/core/theme/themes.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
-import 'package:meloplay/src/core/shared/song_list_tile.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 
 class ManagePlaylist extends StatefulWidget {
@@ -25,6 +25,7 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   bool _isLoading = true;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -39,248 +40,209 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
   }
 
   Future<void> _loadExistingSongs() async {
-    setState(() => _isLoading = true);
-
-    // Load existing songs from cubit
     final cubit = context.read<PlaylistsCubit>();
     await cubit.queryPlaylistSongs(widget.playlist.id);
+    if (!mounted) return;
 
     final state = cubit.state;
     if (state is PlaylistsSongsLoaded) {
-      _existingSongIds.clear();
-      _selectedSongIds.clear();
-
-      for (var song in state.songs) {
-        _existingSongIds.add(song.id);
-        _selectedSongIds.add(song.id);
-      }
+      _existingSongIds
+        ..clear()
+        ..addAll(state.songs.map((s) => s.id));
+      _selectedSongIds
+        ..clear()
+        ..addAll(_existingSongIds);
     }
-
     setState(() => _isLoading = false);
   }
 
   List<SongModel> _filterSongs(List<SongModel> songs) {
     if (_searchQuery.isEmpty) return songs;
-
+    final query = _searchQuery.toLowerCase();
     return songs.where((song) {
-      final title = song.title.toLowerCase();
-      final artist = (song.artist ?? 'Unknown').toLowerCase();
-      final query = _searchQuery.toLowerCase();
-
-      return title.contains(query) || artist.contains(query);
+      return song.title.toLowerCase().contains(query) ||
+          (song.artist ?? 'Unknown').toLowerCase().contains(query);
     }).toList();
+  }
+
+  Future<void> _saveChanges(List<SongModel> allSongs) async {
+    setState(() => _isSaving = true);
+    final cubit = context.read<PlaylistsCubit>();
+
+    final toAdd = _selectedSongIds.difference(_existingSongIds);
+    final toRemove = _existingSongIds.difference(_selectedSongIds);
+
+    final byId = {for (final s in allSongs) s.id: s};
+    for (final id in toAdd) {
+      final song = byId[id];
+      if (song != null) {
+        await cubit.addToPlaylist(widget.playlist.id, song);
+      }
+    }
+    for (final id in toRemove) {
+      await cubit.removeFromPlaylist(widget.playlist.id, id);
+    }
+
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+    AppSnackBar.show(context, 'Updated "${widget.playlist.playlist}"');
+    Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('Manage: ${widget.playlist.playlist}'),
-        backgroundColor: Themes.getTheme().primaryColor,
-        actions: [
-          TextButton.icon(
-            onPressed: _isAllSelected ? _deselectAll : _selectAll,
-            icon: Icon(_isAllSelected ? Icons.deselect : Icons.select_all),
-            label: Text(_isAllSelected ? 'Deselect All' : 'Select All'),
-          ),
-        ],
-      ),
-      body: Container(
-        decoration: BoxDecoration(gradient: Themes.getTheme().gradient),
-        child: Column(
-          children: [
-            _buildSearchBar(),
-            if (_selectedSongIds.isNotEmpty) _buildSelectedCountBar(),
-            Expanded(
-              child: _isLoading
-                  ? const Center(child: CircularProgressIndicator())
-                  : BlocBuilder<HomeBloc, HomeState>(
-                      builder: (context, state) {
-                        if (state.isLoading && state.songs.isEmpty) {
-                          return const Center(
-                            child: CircularProgressIndicator(),
-                          );
-                        }
+    final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-                        if (state.songs.isEmpty) {
-                          return _buildEmptyState();
-                        }
+    return BlocBuilder<HomeBloc, HomeState>(
+      builder: (context, homeState) {
+        final allSongs = homeState.songs;
+        final filteredSongs = _filterSongs(allSongs);
 
-                        final filteredSongs = _filterSongs(state.songs);
-
-                        if (filteredSongs.isEmpty) {
-                          return _buildNoResultsState();
-                        }
-
-                        return ListView.builder(
-                          itemCount: filteredSongs.length,
-                          padding: const EdgeInsets.only(bottom: 100),
-                          itemBuilder: (context, index) {
-                            final song = filteredSongs[index];
-                            return SongListTile(
-                              song: song,
-                              isSelected: _selectedSongIds.contains(song.id),
-                              key: ValueKey(song.id),
-                              isSelectionMode: true,
-                              onSelectionChanged: (selected) {
-                                setState(() {
-                                  if (selected == true) {
-                                    _selectedSongIds.add(song.id);
-                                  } else {
-                                    _selectedSongIds.remove(song.id);
-                                  }
-                                });
-                              },
-                              songs: filteredSongs,
-                              showAlbumArt: true,
-                            );
-                          },
-                        );
-                      },
-                    ),
+        return ThemedScaffold(
+          title: widget.playlist.playlist,
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: FilledButton(
+                onPressed: _isLoading || _isSaving
+                    ? null
+                    : () => _saveChanges(allSongs),
+                style: FilledButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                child: _isSaving
+                    ? SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: colorScheme.onPrimary,
+                        ),
+                      )
+                    : Text(AppLocalizations.of(context).tr('save')),
+              ),
             ),
           ],
-        ),
-      ),
-      bottomNavigationBar: _buildBottomBar(),
+          body: _isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                      child: TextField(
+                        controller: _searchController,
+                        onChanged: (value) =>
+                            setState(() => _searchQuery = value.trim()),
+                        decoration: InputDecoration(
+                          hintText:
+                              AppLocalizations.of(context).tr('filterSongs'),
+                          prefixIcon: const Icon(Icons.search_rounded),
+                          suffixIcon: _searchQuery.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(
+                                    Icons.close_rounded,
+                                    size: 18,
+                                  ),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _searchQuery = '');
+                                  },
+                                )
+                              : null,
+                          filled: true,
+                          fillColor: isDark
+                              ? Colors.white.withValues(alpha: 0.08)
+                              : Colors.black.withValues(alpha: 0.05),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide.none,
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 10,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            '${_selectedSongIds.length} ${AppLocalizations.of(context).tr('selected')}',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: colorScheme.onSurface.withValues(
+                                alpha: 0.65,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () {
+                              setState(() {
+                                final allVisibleSelected = filteredSongs.every(
+                                  (s) => _selectedSongIds.contains(s.id),
+                                );
+                                if (allVisibleSelected) {
+                                  for (final s in filteredSongs) {
+                                    _selectedSongIds.remove(s.id);
+                                  }
+                                } else {
+                                  for (final s in filteredSongs) {
+                                    _selectedSongIds.add(s.id);
+                                  }
+                                }
+                              });
+                            },
+                            child: Text(
+                              AppLocalizations.of(context).tr('toggleAll'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: filteredSongs.isEmpty
+                          ? EmptyStateView(
+                              icon: Icons.music_off_rounded,
+                              title: AppLocalizations.of(
+                                context,
+                              ).tr('noMatchingSongs'),
+                            )
+                          : ListView.builder(
+                              physics: const BouncingScrollPhysics(),
+                              padding: const EdgeInsets.only(bottom: 24),
+                              itemCount: filteredSongs.length,
+                              itemBuilder: (context, index) {
+                                final song = filteredSongs[index];
+                                final selected = _selectedSongIds.contains(
+                                  song.id,
+                                );
+                                return SongListTile(
+                                  song: song,
+                                  songs: filteredSongs,
+                                  isSelectionMode: true,
+                                  isSelected: selected,
+                                  onSelectionChanged: (_) {
+                                    setState(() {
+                                      if (!_selectedSongIds.add(song.id)) {
+                                        _selectedSongIds.remove(song.id);
+                                      }
+                                    });
+                                  },
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+        );
+      },
     );
-  }
-
-  bool get _isAllSelected {
-    final songs = context.read<HomeBloc>().state.songs;
-    final filteredSongs = _filterSongs(songs);
-    if (filteredSongs.isEmpty) return false;
-    return filteredSongs.every((song) => _selectedSongIds.contains(song.id));
-  }
-
-  Widget _buildSearchBar() {
-    return Container(
-      margin: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: ThemeColors.surfaceColor(context),
-        borderRadius: BorderRadius.circular(30),
-      ),
-      child: TextField(
-        controller: _searchController,
-        onChanged: (value) => setState(() => _searchQuery = value),
-        decoration: InputDecoration(
-          hintText: 'Search songs...',
-          prefixIcon: const Icon(Icons.search),
-          suffixIcon: _searchQuery.isNotEmpty
-              ? IconButton(
-                  icon: const Icon(Icons.clear),
-                  onPressed: () {
-                    _searchController.clear();
-                    setState(() => _searchQuery = '');
-                  },
-                )
-              : null,
-          border: InputBorder.none,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSelectedCountBar() {
-    final toAdd = _selectedSongIds
-        .where((id) => !_existingSongIds.contains(id))
-        .length;
-    final toRemove = _existingSongIds
-        .where((id) => !_selectedSongIds.contains(id))
-        .length;
-
-    return Container(
-      margin: const EdgeInsets.all(16),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.2),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.info_outline),
-          const SizedBox(width: 12),
-          Text('Will add: $toAdd • Will remove: $toRemove'),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildEmptyState() => const Center(child: Text('No songs found'));
-
-  Widget _buildNoResultsState() =>
-      Center(child: Text('No results for "$_searchQuery"'));
-
-  Widget _buildBottomBar() {
-    final toAdd = _selectedSongIds
-        .where((id) => !_existingSongIds.contains(id))
-        .length;
-    final toRemove = _existingSongIds
-        .where((id) => !_selectedSongIds.contains(id))
-        .length;
-    final hasChanges = toAdd > 0 || toRemove > 0;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Themes.getTheme().primaryColor,
-        boxShadow: [BoxShadow(blurRadius: 10, offset: const Offset(0, -2))],
-      ),
-      child: SafeArea(
-        child: ElevatedButton.icon(
-          onPressed: hasChanges ? () => _applyChanges(toAdd, toRemove) : null,
-          icon: const Icon(Icons.check),
-          label: Text(
-            hasChanges ? 'Apply Changes (+$toAdd / -$toRemove)' : 'No Changes',
-          ),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: hasChanges ? Colors.green : Colors.grey,
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(30),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _selectAll() {
-    final songs = _filterSongs(context.read<HomeBloc>().state.songs);
-    setState(() {
-      for (var song in songs) {
-        _selectedSongIds.add(song.id);
-      }
-    });
-  }
-
-  void _deselectAll() {
-    setState(() => _selectedSongIds.clear());
-  }
-
-  Future<void> _applyChanges(int toAdd, int toRemove) async {
-    final songs = context.read<HomeBloc>().state.songs;
-    final cubit = context.read<PlaylistsCubit>();
-
-    // Add songs
-    for (var song in songs) {
-      if (_selectedSongIds.contains(song.id) &&
-          !_existingSongIds.contains(song.id)) {
-        await cubit.addToPlaylist(widget.playlist.id, song);
-      }
-    }
-
-    // Remove songs
-    for (var song in songs) {
-      if (!_selectedSongIds.contains(song.id) &&
-          _existingSongIds.contains(song.id)) {
-        await cubit.removeFromPlaylist(widget.playlist.id, song.id);
-      }
-    }
-
-    if (mounted) {
-      Navigator.of(context).pop(true);
-      Fluttertoast.showToast(msg: 'Playlist updated!');
-    }
   }
 }

@@ -1,6 +1,7 @@
-# flutter pub run flutter_launcher_icons
+# dart run flutter_launcher_icons
 flutter_launcher_icons:
   image_path: "assets/icon/icon.png"
-
   android: "ic_launcher"
-  min_sdk_android: 21 # android min sdk min:16, default 21
+  min_sdk_android: 21
+  adaptive_icon_background: "#0B0B10"
+  adaptive_icon_foreground: "assets/icon/icon.png"

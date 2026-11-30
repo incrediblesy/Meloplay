@@ -1,191 +1,134 @@
 # Meloplay
 
-Meloplay is a local music player app that plays music from your device built with Flutter.
+A clean, fast, offline-first local music player for Android built with Flutter and Material 3 (`material_ui`).
 
-## Platforms
+## Highlights
 
-- Android only
+- **Smooth Audio Playback** — Powered by `just_audio` and `audio_service` with fade-in/fade-out transitions, gapless/queue playback, playback speed control, shuffle, repeat modes, and notification/lock-screen controls (with scoped-storage-safe album artwork caching).
+- **Rich Library Browsing** — Browse by **Songs** (with *Jump Back In* and A–Z fast scrubber), **Albums**, **Artists**, **Genres**, **Folders**, and **Playlists**, plus multi-field sorting and live search across tracks, artists, albums, and genres.
+- **Playlists & Collections** — Create, rename, and delete playlists; bulk-select songs; import and export `.m3u` playlists; and explore **Liked Songs**, **Recently Played**, and **Most Played** (with listening insights).
+- **In-Player Queue & Metadata** — Reorderable **Up Next** bottom sheet, full queue management, and a detailed **Track Details** sheet.
+- **Synced `.lrc` Lyrics** — Automatic sidecar `.lrc` loading with live line highlighting, plus manual `.lrc` paste/attach support.
+- **5-Band Equalizer & Sleep Timer** — Built-in Android audio equalizer with presets and custom bands, plus a configurable sleep timer.
+- **Material 3 Theming** — Light, Dark, System, and **Pure Black (AMOLED)** modes with selectable accent colors and dynamic artwork-tinted player accents.
+- **Multi-Language Localization** — Full UI localization in **English**, **Русский**, **O‘zbekcha**, and **Español**.
+- **Scan Filters & JSON Backup** — Filter out short audio clips or tiny voice notes, rescan media, and export/restore playlists, favorites, play counts, and settings as JSON.
 
-## Features
-
-- [x] Play music from your device
-- [x] Background audio
-- [x] Notification controls
-- [x] Lock screen controls
-- [x] Play, pause, skip, previous, seek
-- [x] Shuffle and repeat
-- [x] Search for music, artists, albums, genres
-- [x] Sort by (title, artist, album, duration, date, size, etc)
-- [x] Order by (ascending, descending)
-- [x] Playlists (Read, create, rename, delete, add songs, remove songs)
-- [x] Queue (List, add songs, remove songs, change order)
-- [x] Favorites (Add songs, remove songs)
-- [x] Recently played
-- [ ] Most played
-- [x] Artists
-- [x] Albums
-- [x] Genres
-- [ ] Lyrics
-- [ ] Equalizer
-- [x] Sleep timer
-- [x] Share music
-- [x] Settings
-- [x] Themes (multiple themes)
-- [ ] Localization
+---
 
 ## Screenshots
 
 <!-- Variables -->
-
 [songs]: screenshots/songs.jpg "Songs"
 [player]: screenshots/player.jpg "Player"
+[queue]: screenshots/queue.jpg "Play Queue"
+[lyrics]: screenshots/lyrics.jpg "Synced Lyrics"
 [playlists]: screenshots/playlists.jpg "Playlists"
-[artists]: screenshots/artists.jpg "Artists"
+[search]: screenshots/search.jpg "Search"
 [albums]: screenshots/albums.jpg "Albums"
+[artists]: screenshots/artists.jpg "Artists"
 [genres]: screenshots/genres.jpg "Genres"
+[equalizer]: screenshots/equalizer.jpg "Equalizer"
+[theme]: screenshots/theme.jpg "Themes"
 [settings]: screenshots/settings.jpg "Settings"
-[scan]: screenshots/scan.jpg "Scan"
-[themes]: screenshots/themes.jpg "Themes"
 
-<!-- Table -->
+| Songs | Player | Play Queue |
+| :---: | :---: | :---: |
+| ![Songs][songs] | ![Player][player] | ![Play Queue][queue] |
 
-| Songs           | Player            | Playlists               |
-| --------------- | ----------------- | ----------------------- |
-| ![Songs][songs] | ![Player][player] | ![Playlists][playlists] |
+| Synced Lyrics | Playlists | Search |
+| :---: | :---: | :---: |
+| ![Synced Lyrics][lyrics] | ![Playlists][playlists] | ![Search][search] |
 
-| Artists             | Albums            | Genres            |
-| ------------------- | ----------------- | ----------------- |
-| ![Artists][artists] | ![Albums][albums] | ![Genres][genres] |
+| Albums | Artists | Genres |
+| :---: | :---: | :---: |
+| ![Albums][albums] | ![Artists][artists] | ![Genres][genres] |
 
-| Settings              | Scan          | Themes            |
-| --------------------- | ------------- | ----------------- |
-| ![Settings][settings] | ![Scan][scan] | ![Themes][themes] |
+| Equalizer | Themes | Settings |
+| :---: | :---: | :---: |
+| ![Equalizer][equalizer] | ![Themes][theme] | ![Settings][settings] |
 
-## Dependencies
+---
 
-| Name                                                                                  | Description                                                                        |
-| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| [auto_size_text](https://pub.dev/packages/auto_size_text)                             | Flutter widget that automatically resizes text to fit perfectly within its bounds. |
-| [bloc](https://pub.dev/packages/bloc)                                                 | A predictable state management library.                                            |
-| [flutter_bloc](https://pub.dev/packages/flutter_bloc)                                 | Flutter widgets that make it easy to implement BLoC design patterns.               |
-| [flutter_cache_manager](https://pub.dev/packages/flutter_cache_manager)               | A Flutter plugin for caching images and other resources.                           |
-| [flutter_staggered_animations](https://pub.dev/packages/flutter_staggered_animations) | A plugin for adding staggered animations to your Flutter apps.                     |
-| [flutter_svg](https://pub.dev/packages/flutter_svg)                                   | Flutter plugin for displaying SVG images.                                          |
-| [fluttertoast](https://pub.dev/packages/fluttertoast)                                 | Flutter plugin for displaying toast messages.                                      |
-| [get_it](https://pub.dev/packages/get_it)                                             | Simple Service Locator for dependency injection.                                   |
-| [hive](https://pub.dev/packages/hive)                                                 | A lightweight and blazing fast key-value database.                                 |
-| [hive_flutter](https://pub.dev/packages/hive_flutter)                                 | Hive database implementation for Flutter.                                          |
-| [just_audio](https://pub.dev/packages/just_audio)                                     | A feature-rich audio player for Flutter.                                           |
-| [just_audio_background](https://pub.dev/packages/just_audio_background)               | Plugin for playing audio in the background on Android and iOS.                     |
-| [lottie](https://pub.dev/packages/lottie)                                             | Library for rendering JSON-based Lottie animations natively.                       |
-| [marquee](https://pub.dev/packages/marquee)                                           | A Flutter widget that scrolls text infinitely.                                     |
-| [on_audio_query](https://pub.dev/packages/on_audio_query)                             | A Flutter plugin to query songs on Android and iOS.                                |
-| [package_info_plus](https://pub.dev/packages/package_info_plus)                       | Plugin for querying information about the application package.                     |
-| [permission_handler](https://pub.dev/packages/permission_handler)                     | Cross-platform permission handling plugin.                                         |
-| [share_plus](https://pub.dev/packages/share_plus)                                     | Plugin for sharing content via the platform share UI.                              |
-| [url_launcher](https://pub.dev/packages/url_launcher)                                 | Plugin for launching URLs on mobile platforms.                                     |
-| [liquid_glass_renderer](https://pub.dev/packages/liquid_glass_renderer)               | A Flutter plugin for rendering liquid glass effects.                               |
-| [device_info_plus](https://pub.dev/packages/device_info_plus)                         | Plugin for getting device information.                                             |
+## Architecture
 
-## Installation
+Meloplay uses a feature-first architecture with BLoC/Cubit state management and `get_it` dependency injection:
+
+```text
+lib/src/
+├── core/
+│   ├── di/          # get_it service locator
+│   ├── extensions/  # SongModel & Duration/int helpers
+│   ├── helpers/     # LRC parser, M3U helper, artwork color extractor, snackbars
+│   ├── l10n/        # AppLocalizations (en, ru, uz, es)
+│   ├── router/      # Type-safe AppRouter
+│   ├── services/    # MusicPlayer, MeloplayAudioHandler, AppStorage, HiveBox, BackupService
+│   ├── shared/      # Reusable Material 3 widgets, sheets, dialogs, and buttons
+│   └── theme/       # Design tokens and ThemeColors
+└── features/
+    ├── config/      # Settings, Themes, Equalizer, Scan Filters, LocaleCubit, ThemeBloc
+    ├── home/        # Home, Search, Library tabs (Songs, Albums, Artists, Genres, Folders, Playlists)
+    ├── player/      # Full-screen Player, Queue, PlayerBloc
+    └── playlists/   # Favorites, Recents, Most Played, Playlist Details, Manage Playlist
+```
+
+---
+
+## Tech Stack
+
+| Package | Purpose |
+| :--- | :--- |
+| [audio_service](https://pub.dev/packages/audio_service) | Background audio service, media session, and notifications |
+| [audio_session](https://pub.dev/packages/audio_session) | Audio focus and becoming-noisy handling |
+| [just_audio](https://pub.dev/packages/just_audio) | Audio playback and Android equalizer pipeline |
+| [on_audio_query](https://github.com/rozpo/on_audio_query) | Local MediaStore queries for songs, albums, artists, and genres |
+| [bloc](https://pub.dev/packages/bloc) / [flutter_bloc](https://pub.dev/packages/flutter_bloc) | Predictable state management |
+| [get_it](https://pub.dev/packages/get_it) | Dependency injection |
+| [hive](https://pub.dev/packages/hive) / [hive_flutter](https://pub.dev/packages/hive_flutter) | Fast local persistence for playlists, history, and preferences |
+| [material_ui](https://pub.dev/packages/material_ui) | Material 3 UI components and theming |
+| [permission_handler](https://pub.dev/packages/permission_handler) | Runtime audio/storage permissions |
+| [share_plus](https://pub.dev/packages/share_plus) | Sharing tracks, `.m3u` playlists, and JSON backups |
+| [url_launcher](https://pub.dev/packages/url_launcher) | Opening external links |
+| [device_info_plus](https://pub.dev/packages/device_info_plus) & [package_info_plus](https://pub.dev/packages/package_info_plus) | Android SDK version & app metadata |
+
+---
+
+## Getting Started
 
 ### Prerequisites
 
-- Flutter
-- Android Studio / Xcode
+- **Flutter SDK** (Dart `>=3.14.0 <4.0.0`)
+- **Android SDK / Android Studio** (Android-only)
 
-### Setup
+### Setup & Commands
 
-1. Clone the repo
+```sh
+# 1. Clone the repository
+git clone https://github.com/incrediblesy/Meloplay.git
+cd Meloplay
 
-   ```sh
-   git clone
-   ```
+# 2. Install dependencies
+flutter pub get
 
-2. Install dependencies
+# 3. Run static analysis & unit/widget tests
+flutter analyze
+flutter test
 
-   ```sh
-   dart pub get
-   ```
+# 4. Run on a connected Android device or emulator
+flutter run
 
-3. Run the app
-
-   ```sh
-   flutter run
-   ```
-
-## Permissions
-
-Inside `AndroidManifest.xml` we have the following permissions:
-
-```xml
-<!-- ADD xmlns:tools="http://schemas.android.com/tools" to the "manifest" element -->
-<manifest xmlns:tools="http://schemas.android.com/tools" ...>
-    <!-- url_launcher -->
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="https" />
-        </intent>
-    </queries>
-
-    <!-- Android 12 and below -->
-    <uses-permission
-        android:name="android.permission.READ_EXTERNAL_STORAGE"
-        android:maxSdkVersion="32" />
-
-    <!-- Android 13+ -->
-    <uses-permission
-        android:name="android.permission.READ_MEDIA_AUDIO" />
-
-    <!-- ADD THESE TWO PERMISSIONS -->
-    <uses-permission android:name="android.permission.WAKE_LOCK"/>
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-    <!-- ALSO ADD THIS PERMISSION IF TARGETING SDK 34 -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
-
-    <application ...>
-
-    ...
-
-    <!-- EDIT THE android:name ATTRIBUTE IN YOUR EXISTING "ACTIVITY" ELEMENT -->
-    <activity android:name="com.ryanheise.audioservice.AudioServiceActivity" ...>
-      ...
-    </activity>
-
-    <!-- ADD THIS "SERVICE" element -->
-    <service android:name="com.ryanheise.audioservice.AudioService"
-        android:foregroundServiceType="mediaPlayback"
-        android:exported="true" tools:ignore="Instantiatable">
-      <intent-filter>
-        <action android:name="android.media.browse.MediaBrowserService" />
-      </intent-filter>
-    </service>
-
-    <!-- ADD THIS "RECEIVER" element -->
-    <receiver android:name="com.ryanheise.audioservice.MediaButtonReceiver"
-        android:exported="true" tools:ignore="Instantiatable">
-      <intent-filter>
-        <action android:name="android.intent.action.MEDIA_BUTTON" />
-      </intent-filter>
-    </receiver>
-  </application>
-</manifest>
+# 5. Build a release APK
+flutter build apk --release
 ```
 
-## Contributing
+### Android Permissions
 
-Pull requests are welcome. For major changes, please open an issue first to discuss what you would like to change.
+Meloplay requests only what is needed for local audio playback:
+- `READ_MEDIA_AUDIO` (Android 13+) / `READ_EXTERNAL_STORAGE` (Android 12 and below)
+- `WAKE_LOCK`, `FOREGROUND_SERVICE`, and `FOREGROUND_SERVICE_MEDIA_PLAYBACK` for background playback
 
-## License
+---
 
-Distributed under the Attribution-NonCommercial-ShareAlike 4.0 International License. See [LICENSE](LICENSE) for more information.
+## Author
 
-## Contact
-
-- [Email](mailto:shokh.xyz@gmail.com)
-- [GitHub](https://github.com/incrediblesy)
-
-## Show your support
-
-Give a star if you like this project!
+Built by **Shokh** — [github.com/incrediblesy/Meloplay](https://github.com/incrediblesy/Meloplay)

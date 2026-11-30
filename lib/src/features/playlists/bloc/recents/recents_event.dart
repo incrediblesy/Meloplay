@@ -4,3 +4,5 @@ part of 'recents_bloc.dart';
 sealed class RecentsEvent {}
 
 class FetchRecents extends RecentsEvent {}
+
+class ClearRecents extends RecentsEvent {}

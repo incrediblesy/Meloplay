@@ -1,42 +1,36 @@
 name: meloplay
 description: "Meloplay is a local music player app that plays music from your device."
 publish_to: "none" # Remove this line if you wish to publish to pub.dev
-version: 1.4.3
+version: 2.0.0+1
 
 environment:
-  sdk: ">=3.12.0 <4.0.0"
+  sdk: ">=3.14.0 <4.0.0"
 
 dependencies:
-  animations: ^2.2.0
-  audio_service: ^0.18.18
-  auto_size_text: ^3.0.0
-  bloc: ^9.2.0 # state management
-  device_info_plus: ^13.1.0
-  equatable: ^2.0.8
+  audio_service: ^0.18.19
+  audio_session: ^0.2.4
+  bloc: ^9.2.2 # state management
+  device_info_plus: ^13.3.0
+  equatable: ^3.0.0
   flutter:
     sdk: flutter # flutter sdk
-  flutter_bloc: ^9.1.1 # state management
-  flutter_cache_manager: ^3.4.1
-  flutter_staggered_animations: ^1.1.1 # animation
-  flutter_svg: ^2.3.0
-  fluttertoast: ^9.1.0
-  get_it: ^9.2.1 # dependency injection
+  flutter_localizations:
+    sdk: flutter
+  flutter_bloc: ^9.1.2 # state management
+  get_it: ^9.3.0 # dependency injection
   hive: ^2.2.3 # local database
   hive_flutter: ^1.1.0 # local database
-  just_audio: ^0.10.5 # audio player
-  just_audio_background: ^0.0.1-beta.17 # audio player background
-  liquid_glass_renderer: ^0.2.0-dev.4
-  lottie: ^3.3.3
-  marquee: ^2.3.0
+  just_audio: ^0.10.6 # audio player
+  material_ui: ^1.12.0
   on_audio_query:
     git:
       url: https://github.com/rozpo/on_audio_query
       path: packages/on_audio_query
       ref: main
-  package_info_plus: ^10.1.0 # get app info
-  permission_handler: ^12.0.1 # get permission
-  share_plus: ^13.1.0 # share song
-  url_launcher: ^6.3.2 # open url
+  package_info_plus: ^10.2.2 # get app info
+  permission_handler: ^13.0.2 # get permission
+  share_plus: ^13.3.1 # share song
+  url_launcher: ^6.3.3 # open url
 
 dev_dependencies:
   flutter_test:
@@ -48,6 +42,3 @@ flutter:
   uses-material-design: true
   assets:
     - assets/icon/
-    - assets/lottie/
-    - assets/images/
-    - assets/svg/

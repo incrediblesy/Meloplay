@@ -1,62 +1,51 @@
-import 'package:flutter/material.dart';
-import 'package:meloplay/src/core/theme/themes.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/theme/app_accent.dart';
+import 'package:meloplay/src/core/theme/design_tokens.dart';
 
 class ThemeColors {
-  static Color surfaceColor(BuildContext context) {
-    final theme = Themes.getTheme();
-    return theme.brightness == Brightness.dark
-        ? Colors.white.withValues(alpha: 0.03)
-        : Colors.black.withValues(alpha: 0.03);
+  static MeloplayThemeExtension _ext(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.extension<MeloplayThemeExtension>() ??
+        MeloplayThemeExtension.fromAccent(
+          accent: AppAccents.violet,
+          brightness: theme.brightness,
+          colorScheme: theme.colorScheme,
+        );
   }
 
-  static Color surfaceHoverColor(BuildContext context) {
-    final theme = Themes.getTheme();
-    return theme.brightness == Brightness.dark
-        ? Colors.white.withValues(alpha: 0.12)
-        : Colors.black.withValues(alpha: 0.06);
-  }
+  static Color surfaceColor(BuildContext context) => _ext(context).surfaceColor;
 
-  // Border colors
-  static Color borderColor(BuildContext context) {
-    final theme = Themes.getTheme();
-    return theme.brightness == Brightness.dark
-        ? Colors.white.withValues(alpha: 0.1)
-        : Colors.black.withValues(alpha: 0.05);
-  }
+  static Color surfaceHoverColor(BuildContext context) =>
+      _ext(context).surfaceHoverColor;
 
-  // Divider color
-  static Color dividerColor(BuildContext context) {
-    final theme = Themes.getTheme();
-    return theme.brightness == Brightness.dark
-        ? Colors.white.withValues(alpha: 0.1)
-        : Colors.black.withValues(alpha: 0.08);
-  }
+  static Color cardSurface(BuildContext context) => _ext(context).cardSurface;
 
-  // Icon colors
-  static Color iconColor(BuildContext context) {
-    final theme = Themes.getTheme();
-    return theme.brightness == Brightness.dark
-        ? Colors.white.withValues(alpha: 0.7)
-        : Colors.black87.withValues(alpha: 0.6);
-  }
+  static Color miniPlayerSurface(BuildContext context) =>
+      _ext(context).miniPlayerSurface;
 
-  // Shadow color
-  static Color shadowColor(BuildContext context) {
-    final theme = Themes.getTheme();
-    return theme.brightness == Brightness.dark
-        ? Colors.black.withValues(alpha: 0.3)
-        : Colors.black.withValues(alpha: 0.1);
-  }
+  static Color navBarSurface(BuildContext context) =>
+      _ext(context).navBarSurface;
 
-  // Overlay color (now playing highlight)
-  static Color overlayColor(BuildContext context) {
-    return Theme.of(context).colorScheme.primary.withValues(alpha: 0.15);
-  }
+  static Color borderColor(BuildContext context) => _ext(context).borderColor;
 
-  static Color textColor(BuildContext context) {
-    final theme = Themes.getTheme();
-    return theme.brightness == Brightness.dark
-        ? Colors.white.withValues(alpha: 0.87)
-        : Colors.black87;
-  }
+  static Color dividerColor(BuildContext context) => _ext(context).dividerColor;
+
+  static Color iconColor(BuildContext context) => _ext(context).iconColor;
+
+  static Color shadowColor(BuildContext context) => _ext(context).shadowColor;
+
+  static Color overlayColor(BuildContext context) => _ext(context).overlayColor;
+
+  static Color textColor(BuildContext context) => _ext(context).textColor;
+
+  static LinearGradient gradient(BuildContext context) =>
+      _ext(context).gradient;
+
+  static Color primaryColor(BuildContext context) =>
+      _ext(context).primaryColor;
+
+  static Color secondaryColor(BuildContext context) =>
+      _ext(context).secondaryColor;
+
+  static bool isAmoled(BuildContext context) => _ext(context).amoledBlack;
 }

@@ -1,0 +1,261 @@
+import 'dart:async';
+
+import 'package:audio_service/audio_service.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:meloplay/src/core/services/music_player.dart';
+import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
+import 'package:on_audio_query/on_audio_query.dart';
+
+class _FakeMusicPlayer implements MusicPlayer {
+  final positionController = StreamController<Duration>.broadcast();
+  final durationController = StreamController<Duration?>.broadcast();
+  final shuffleController = StreamController<bool>.broadcast();
+  final loopController = StreamController<LoopMode>.broadcast();
+  final playingController = StreamController<bool>.broadcast();
+  final indexController = StreamController<int?>.broadcast();
+  final queueController = StreamController<List<SongModel>>.broadcast();
+  final speedController = StreamController<double>.broadcast();
+
+  int initCount = 0;
+  List<SongModel> currentQueue = [];
+  int? songIndex;
+  double currentSpeed = 1.0;
+  bool skipSilence = false;
+  bool shouldFailLoad = false;
+
+  @override
+  Future<void> init() async {
+    initCount++;
+  }
+
+  @override
+  Future<void> setSpeed(double speed) async {
+    currentSpeed = speed;
+    speedController.add(speed);
+  }
+
+  @override
+  Future<void> setSkipSilenceEnabled(bool enabled) async {
+    skipSilence = enabled;
+  }
+
+  @override
+  bool isSkipSilenceEnabled() => skipSilence;
+
+  @override
+  Future<void> load(MediaItem mediaItem, List<SongModel> playlist) async {
+    if (shouldFailLoad) {
+      throw Exception('corrupt file');
+    }
+    currentQueue = List.of(playlist);
+    queueController.add(currentQueue);
+  }
+
+  @override
+  Future<void> stop() async {}
+
+  @override
+  MediaItem getMediaItemFromSong(SongModel song) {
+    return MediaItem(
+      id: song.id.toString(),
+      title: song.title,
+      artist: song.artist,
+      album: song.album,
+    );
+  }
+
+  @override
+  Stream<Duration> get position => positionController.stream;
+
+  @override
+  Stream<Duration?> get duration => durationController.stream;
+
+  @override
+  Stream<bool> get shuffleModeEnabled => shuffleController.stream;
+
+  @override
+  Stream<LoopMode> get loopMode => loopController.stream;
+
+  @override
+  Stream<bool> get playing => playingController.stream;
+
+  @override
+  Stream<int?> get currentIndex => indexController.stream;
+
+  @override
+  Stream<double> get speedStream => speedController.stream;
+
+  @override
+  int? get currentSongIndex => songIndex;
+
+  @override
+  Stream<List<SongModel>> get queueStream => queueController.stream;
+
+  @override
+  List<SongModel> get queue => List.unmodifiable(currentQueue);
+
+  @override
+  Future<void> clearQueue() async {
+    currentQueue = [];
+    queueController.add(const []);
+  }
+
+  Future<void> disposeControllers() async {
+    await positionController.close();
+    await durationController.close();
+    await shuffleController.close();
+    await loopController.close();
+    await playingController.close();
+    await indexController.close();
+    await queueController.close();
+    await speedController.close();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+SongModel _song(int id, String title) => SongModel({
+  '_id': id,
+  'title': title,
+  'artist': 'Artist $id',
+  'album': 'Album $id',
+  'duration': 180000,
+  '_uri': 'content://media/external/audio/media/$id',
+});
+
+void main() {
+  group('PlayerBloc', () {
+    late _FakeMusicPlayer player;
+    late PlayerBloc bloc;
+
+    setUp(() {
+      player = _FakeMusicPlayer();
+      bloc = PlayerBloc(player);
+    });
+
+    tearDown(() async {
+      await bloc.close();
+      await player.disposeControllers();
+    });
+
+    test('PlayerInit subscribes to streams and updates state via events', () async {
+      bloc.add(PlayerInit());
+      await Future<void>.delayed(Duration.zero);
+
+      expect(player.initCount, 1);
+
+      player.durationController.add(const Duration(minutes: 3));
+      player.shuffleController.add(true);
+      player.loopController.add(LoopMode.all);
+      player.playingController.add(true);
+      player.positionController.add(const Duration(seconds: 42));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(bloc.state.duration, const Duration(minutes: 3));
+      expect(bloc.state.isShuffleEnabled, true);
+      expect(bloc.state.loopMode, LoopMode.all);
+      expect(bloc.state.isPlaying, true);
+      expect(bloc.state.position, const Duration(seconds: 42));
+    });
+
+    test('PlayerLoadPlaylist and PlayerIndexChanged handle bounds safely', () async {
+      final songs = [_song(1, 'Track One'), _song(2, 'Track Two')];
+      final firstItem = player.getMediaItemFromSong(songs.first);
+
+      bloc.add(PlayerInit());
+      await Future<void>.delayed(Duration.zero);
+
+      bloc.add(PlayerLoadPlaylist(mediaItem: firstItem, playlist: songs));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(bloc.state.playlist, songs);
+      expect(bloc.state.currentIndex, 0);
+      expect(bloc.state.currentSong?.title, 'Track One');
+
+      // Valid index updates currentSong
+      player.indexController.add(1);
+      await Future<void>.delayed(Duration.zero);
+      expect(bloc.state.currentIndex, 1);
+      expect(bloc.state.currentSong?.title, 'Track Two');
+
+      // Out-of-bounds index is ignored safely
+      player.indexController.add(99);
+      await Future<void>.delayed(Duration.zero);
+      expect(bloc.state.currentIndex, 1);
+      expect(bloc.state.currentSong?.title, 'Track Two');
+    });
+
+    test('StartSleepTimer and CancelSleepTimer toggle sleep timer state', () async {
+      bloc.add(const StartSleepTimer(Duration(minutes: 5)));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(bloc.state.isSleepTimerActive, true);
+      expect(bloc.state.sleepTimerRemaining, const Duration(minutes: 5));
+
+      bloc.add(CancelSleepTimer());
+      await Future<void>.delayed(Duration.zero);
+
+      expect(bloc.state.isSleepTimerActive, false);
+    });
+
+    test('PlayerInit hydrates restored playlist and PlayerSetSpeed updates speed', () async {
+      final songs = [_song(10, 'Restored Track'), _song(11, 'Second Track')];
+      player.currentQueue = songs;
+      player.songIndex = 1;
+
+      bloc.add(PlayerInit());
+      await Future<void>.delayed(Duration.zero);
+
+      expect(bloc.state.playlist, songs);
+      expect(bloc.state.currentIndex, 1);
+      expect(bloc.state.currentSong?.title, 'Second Track');
+
+      bloc.add(const PlayerSetSpeed(1.5));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(player.currentSpeed, 1.5);
+      expect(bloc.state.speed, 1.5);
+    });
+
+    test('PlayerSetSkipSilence and load error recovery update state cleanly', () async {
+      bloc.add(const PlayerSetSkipSilence(true));
+      await Future<void>.delayed(Duration.zero);
+      expect(player.skipSilence, true);
+      expect(bloc.state.skipSilence, true);
+
+      player.shouldFailLoad = true;
+      final songs = [_song(99, 'Broken Track')];
+      bloc.add(
+        PlayerLoadPlaylist(
+          mediaItem: player.getMediaItemFromSong(songs.first),
+          playlist: songs,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(bloc.state.isLoading, false);
+      expect(bloc.state.errorMessage, contains('Broken Track'));
+    });
+
+    test('PlayerClearQueue clears playlist, currentSong, and playing state', () async {
+      final songs = [_song(1, 'Track A')];
+      bloc.add(
+        PlayerLoadPlaylist(
+          mediaItem: player.getMediaItemFromSong(songs.first),
+          playlist: songs,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(bloc.state.currentSong, isNotNull);
+      expect(bloc.state.playlist, hasLength(1));
+
+      bloc.add(const PlayerClearQueue());
+      await Future<void>.delayed(Duration.zero);
+      expect(bloc.state.currentSong, isNull);
+      expect(bloc.state.playlist, isEmpty);
+      expect(bloc.state.isPlaying, isFalse);
+    });
+  });
+}

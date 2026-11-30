@@ -1,9 +1,13 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/router/app_router.dart';
+import 'package:meloplay/src/core/shared/cached_artwork.dart';
+import 'package:meloplay/src/core/shared/collection_actions.dart';
+import 'package:meloplay/src/core/shared/empty_state_view.dart';
+import 'package:meloplay/src/core/shared/quick_play_button.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
-import 'package:meloplay/src/core/router/app_router.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 
 class AlbumsView extends StatefulWidget {
@@ -13,18 +17,11 @@ class AlbumsView extends StatefulWidget {
   State<AlbumsView> createState() => _AlbumsViewState();
 }
 
-class _AlbumsViewState extends State<AlbumsView>
-    with AutomaticKeepAliveClientMixin {
-  @override
-  bool get wantKeepAlive => true;
-
+class _AlbumsViewState extends State<AlbumsView> {
   @override
   void initState() {
     super.initState();
-
     final bloc = context.read<HomeBloc>();
-
-    // Only load once
     if (bloc.state.albums.isEmpty) {
       bloc.add(GetAlbumsEvent());
     }
@@ -32,201 +29,150 @@ class _AlbumsViewState extends State<AlbumsView>
 
   @override
   Widget build(BuildContext context) {
-    super.build(context);
-
     return BlocBuilder<HomeBloc, HomeState>(
+      buildWhen: (prev, curr) =>
+          prev.albums != curr.albums || prev.isLoading != curr.isLoading,
       builder: (context, state) {
-        /// FIRST TIME LOADING
         if (state.isLoading && state.albums.isEmpty) {
-          return const Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                CircularProgressIndicator(),
-                SizedBox(height: 16),
-                Text('Loading albums...'),
-              ],
-            ),
-          );
+          return const Center(child: CircularProgressIndicator());
         }
 
-        /// EMPTY STATE
         if (state.albums.isEmpty) {
-          return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.album_outlined,
-                  size: 80,
-                  color: ThemeColors.iconColor(context),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'No albums found',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w500,
-                    color: ThemeColors.textColor(
-                      context,
-                    ).withValues(alpha: 0.7),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Add music to your device to see albums',
-                  style: TextStyle(
-                    color: ThemeColors.textColor(
-                      context,
-                    ).withValues(alpha: 0.7),
-                  ),
-                ),
-              ],
-            ),
+          final l10n = AppLocalizations.of(context);
+          return EmptyStateView(
+            icon: Icons.album_rounded,
+            title: l10n.tr('noAlbums'),
+            subtitle: l10n.tr('pullToRefresh'),
           );
         }
 
-        /// GRID VIEW - Responsive
+        return RefreshIndicator(
+          onRefresh: () async {
+            context.read<HomeBloc>().add(GetAlbumsEvent(forceRefresh: true));
+          },
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final crossAxisCount = constraints.maxWidth >= 900
+                  ? 4
+                  : constraints.maxWidth >= 600
+                  ? 3
+                  : 2;
 
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            int crossAxisCount = 2;
-            double width = constraints.maxWidth;
-
-            if (width >= 1200) {
-              crossAxisCount = 5;
-            } else if (width >= 992) {
-              crossAxisCount = 4;
-            } else if (width >= 600) {
-              crossAxisCount = 3;
-            }
-
-            return AnimationLimiter(
-              child: GridView.builder(
+              return GridView.builder(
                 physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                addAutomaticKeepAlives: false,
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: crossAxisCount,
-                  crossAxisSpacing: 16,
-                  mainAxisSpacing: 16,
-                  childAspectRatio: 0.85,
+                  crossAxisSpacing: 14,
+                  mainAxisSpacing: 18,
+                  childAspectRatio: 0.78,
                 ),
                 itemCount: state.albums.length,
                 itemBuilder: (context, index) {
                   final album = state.albums[index];
-
-                  return AnimationConfiguration.staggeredGrid(
-                    position: index,
-                    duration: const Duration(milliseconds: 500),
-                    columnCount: crossAxisCount,
-                    child: ScaleAnimation(
-                      child: FadeInAnimation(child: _buildAlbumCard(album)),
-                    ),
-                  );
+                  return RepaintBoundary(child: _AlbumCard(album: album));
                 },
-              ),
-            );
-          },
+              );
+            },
+          ),
         );
       },
     );
   }
+}
 
-  Widget _buildAlbumCard(AlbumModel album) {
-    final artistName = album.artist ?? 'Unknown Artist';
+class _AlbumCard extends StatelessWidget {
+  const _AlbumCard({required this.album});
 
-    return GestureDetector(
-      onTap: () {
-        Navigator.of(context).pushNamed(AppRouter.albumRoute, arguments: album);
-      },
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              ThemeColors.surfaceColor(context).withValues(alpha: 0.08),
-              ThemeColors.surfaceColor(context).withValues(alpha: 0.03),
-            ],
-          ),
-          border: Border.all(color: ThemeColors.borderColor(context)),
+  final AlbumModel album;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    Future<List<SongModel>> fetchSongs() =>
+        context.read<HomeBloc>().repository.getSongsByAlbum(album.id);
+
+    return Material(
+      color: ThemeColors.cardSurface(context),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => Navigator.of(
+          context,
+        ).pushNamed(AppRouter.albumRoute, arguments: album),
+        onLongPress: () => showCollectionActionsSheet(
+          context: context,
+          title: album.album,
+          subtitle:
+              '${album.artist ?? 'Unknown'} • ${album.numOfSongs} ${AppLocalizations.of(context).tr(album.numOfSongs == 1 ? 'songSingular' : 'songPlural')}',
+          fetchSongs: fetchSongs,
         ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // Album Artwork
-            Hero(
-              tag: 'album_${album.id}',
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: QueryArtworkWidget(
-                  keepOldArtwork: true,
-                  id: album.id,
-                  type: ArtworkType.ALBUM,
-                  artworkHeight: 120,
-                  artworkWidth: 120,
-                  size: 500,
-                  artworkBorder: BorderRadius.circular(12),
-                  nullArtworkWidget: Container(
-                    width: 120,
-                    height: 120,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          Theme.of(
-                            context,
-                          ).colorScheme.primary.withValues(alpha: 0.3),
-                          Theme.of(
-                            context,
-                          ).colorScheme.primary.withValues(alpha: 0.1),
-                        ],
+        child: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: ThemeColors.borderColor(context)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Hero(
+                      tag: 'album_art_${album.id}',
+                      child: CachedArtwork(
+                        id: album.id,
+                        type: ArtworkType.ALBUM,
+                        size: null,
+                        decodeSize: 512,
+                        borderRadius: 12,
+                        placeholderIcon: Icons.album_rounded,
                       ),
                     ),
-                    child: Icon(
-                      Icons.album,
-                      size: 50,
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.primary.withValues(alpha: 0.5),
+                    Positioned(
+                      right: 8,
+                      bottom: 8,
+                      child: QuickPlayButton(
+                        onTap: () => playCollection(context, fetchSongs),
+                      ),
                     ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Text(
+                  album.album,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: colorScheme.onSurface,
+                    letterSpacing: -0.1,
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 12),
-            // Album Name
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text(
-                album.album,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
+              const SizedBox(height: 2),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Text(
+                  '${album.artist ?? 'Unknown'} • ${album.numOfSongs}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: colorScheme.onSurface.withValues(alpha: 0.6),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 4),
-            // Artist Name
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text(
-                artistName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: ThemeColors.textColor(context).withValues(alpha: 0.6),
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 import 'dart:typed_data';
 
@@ -10,12 +11,33 @@ import 'package:on_audio_query/on_audio_query.dart';
 class ArtworkMemoryCache {
   ArtworkMemoryCache._();
 
-  static const int _maxEntries = 200;
+  static const int _maxEntries = 300;
+  static const int _maxConcurrentLoads = 6;
+  static int _activeLoads = 0;
+  static final Queue<Completer<void>> _waitQueue = Queue<Completer<void>>();
   static final LinkedHashMap<String, Uint8List?> _byteCache =
       LinkedHashMap<String, Uint8List?>();
   static final LinkedHashMap<String, ImageProvider?> _providerCache =
       LinkedHashMap<String, ImageProvider?>();
   static final Map<String, Future<Uint8List?>> _inFlight = {};
+
+  static Future<void> _acquireSlot() {
+    if (_activeLoads < _maxConcurrentLoads) {
+      _activeLoads++;
+      return Future.value();
+    }
+    final completer = Completer<void>();
+    _waitQueue.add(completer);
+    return completer.future;
+  }
+
+  static void _releaseSlot() {
+    if (_waitQueue.isNotEmpty) {
+      _waitQueue.removeFirst().complete();
+    } else if (_activeLoads > 0) {
+      _activeLoads--;
+    }
+  }
 
   static String keyFor(int id, ArtworkType type, int size) =>
       '${type.name}_${id}_$size';
@@ -36,6 +58,19 @@ class ArtworkMemoryCache {
     return value;
   }
 
+  /// Returns any already-cached [ImageProvider] for ([id], [type]) regardless
+  /// of decode size so Hero transitions never flash a placeholder while loading.
+  static ImageProvider? getAnyProvider(int id, ArtworkType type) {
+    if (id <= 0) return null;
+    final prefix = '${type.name}_${id}_';
+    for (final entry in _providerCache.entries) {
+      if (entry.key.startsWith(prefix) && entry.value != null) {
+        return entry.value;
+      }
+    }
+    return null;
+  }
+
   static Future<Uint8List?> load({
     required int id,
     required ArtworkType type,
@@ -48,14 +83,15 @@ class ArtworkMemoryCache {
       return Future.value(get(key));
     }
     return _inFlight.putIfAbsent(key, () async {
+      await _acquireSlot();
       try {
         final query = audioQuery ?? sl<OnAudioQuery>();
-        final querySize = size < 300 ? 300 : size;
+        final querySize = size < 160 ? 160 : size;
         final bytes = await query.queryArtwork(
           id,
           type,
           size: querySize,
-          quality: 100,
+          quality: 90,
         );
         _put(key, bytes, size);
         return bytes;
@@ -63,6 +99,7 @@ class ArtworkMemoryCache {
         _put(key, null, size);
         return null;
       } finally {
+        _releaseSlot();
         _inFlight.remove(key);
       }
     });
@@ -74,7 +111,7 @@ class ArtworkMemoryCache {
       _byteCache.remove(oldest);
       _providerCache.remove(oldest);
     }
-    final targetDecodeWidth = decodeSize < 256 ? 256 : decodeSize;
+    final targetDecodeWidth = decodeSize < 128 ? 128 : decodeSize;
     _byteCache[key] = bytes;
     _providerCache[key] = (bytes != null && bytes.isNotEmpty)
         ? ResizeImage(MemoryImage(bytes), width: targetDecodeWidth)
@@ -143,6 +180,13 @@ class _CachedArtworkState extends State<CachedArtwork> {
         _provider = cached;
         return;
       }
+    }
+
+    // Reuse any already-cached resolution immediately so Hero transitions and
+    // detail pages never flash a placeholder icon while loading.
+    final anyCached = ArtworkMemoryCache.getAnyProvider(widget.id, widget.type);
+    if (anyCached != null) {
+      _provider = anyCached;
     }
 
     // Keep previous image visible (gapless) while fetching next artwork to prevent blinking

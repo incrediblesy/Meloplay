@@ -18,11 +18,13 @@ void showPlaybackSpeedSheet(
     title: l10n.tr('playbackSpeed'),
     subtitle: l10n.tr('playbackSpeedSub'),
     builder: (sheetContext) => Wrap(
-      spacing: 10,
-      runSpacing: 10,
+      spacing: 8,
+      runSpacing: 8,
       children: speedOptions.map((option) {
         final selected = (option - currentSpeed).abs() < 0.01;
         return ChoiceChip(
+          visualDensity: VisualDensity.compact,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
           label: Text('${option}x'),
           selected: selected,
           showCheckmark: false,
@@ -32,9 +34,10 @@ void showPlaybackSpeedSheet(
           ),
           side: BorderSide.none,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(11),
           ),
           labelStyle: TextStyle(
+            fontSize: 13,
             fontWeight: FontWeight.w600,
             color: selected ? colorScheme.onPrimary : colorScheme.onSurface,
           ),

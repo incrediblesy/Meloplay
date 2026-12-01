@@ -1,21 +1,20 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/di/service_locator.dart';
+import 'package:meloplay/src/core/extensions/song_model_extensions.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/shared/app_bottom_sheet.dart';
 import 'package:meloplay/src/core/shared/app_dialog.dart';
 import 'package:meloplay/src/core/shared/empty_state_view.dart';
-import 'package:meloplay/src/core/shared/play_shuffle_bar.dart';
 import 'package:meloplay/src/core/shared/song_list_tile.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/features/home/presentation/widgets/alphabet_scrubber.dart';
-import 'package:meloplay/src/features/home/presentation/widgets/jump_back_in_strip.dart';
 import 'package:meloplay/src/features/home/presentation/widgets/sort_bottom_sheet.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
-import 'package:meloplay/src/features/playlists/bloc/recents/recents_bloc.dart';
-import 'package:meloplay/src/features/playlists/bloc/song/song_bloc.dart';
+import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 
 class SongsView extends StatefulWidget {
@@ -30,10 +29,9 @@ class _SongsViewState extends State<SongsView>
   @override
   bool get wantKeepAlive => true;
 
-  static const double _itemExtent = 70;
-  static const double _headerApproxHeight = 136;
+  static const double _itemExtent = 68;
+  static const double _headerApproxHeight = 52;
 
-  final ScrollController _scrollController = ScrollController();
   final Set<int> _selectedIds = {};
   bool _isSelectionMode = false;
   String? _activeLetter;
@@ -48,16 +46,6 @@ class _SongsViewState extends State<SongsView>
     if (bloc.state.songs.isEmpty && !bloc.state.isLoading) {
       bloc.add(GetSongsEvent());
     }
-    final recentsBloc = context.read<RecentsBloc>();
-    if (recentsBloc.state is RecentsInitial) {
-      recentsBloc.add(FetchRecents());
-    }
-  }
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
   }
 
   void _toggleSelectionMode({int? initialSongId}) {
@@ -219,13 +207,22 @@ class _SongsViewState extends State<SongsView>
     if (!confirmed || !mounted) return;
 
     final playerBloc = context.read<PlayerBloc>();
-    final songBloc = context.read<SongBloc>();
+    final repo = sl<SongRepository>();
+    var deletedCount = 0;
     for (final song in selected) {
-      playerBloc.add(PlayerRemoveSongById(song.id));
-      songBloc.add(DeleteSong(song));
+      try {
+        final deleted = await repo.deleteSong(song);
+        if (deleted) {
+          deletedCount++;
+          playerBloc.add(PlayerRemoveSongById(song.id));
+        }
+      } catch (_) {}
     }
-    context.read<HomeBloc>().add(GetSongsEvent());
-    AppSnackBar.show(context, 'Deleted ${selected.length} songs');
+    if (!mounted) return;
+    if (deletedCount > 0) {
+      context.read<HomeBloc>().add(GetSongsEvent());
+      AppSnackBar.show(context, 'Deleted $deletedCount songs');
+    }
     setState(() {
       _isSelectionMode = false;
       _selectedIds.clear();
@@ -242,20 +239,14 @@ class _SongsViewState extends State<SongsView>
       }
       return first == letter;
     });
-    if (index == -1 || !_scrollController.hasClients) return;
+    final controller = PrimaryScrollController.maybeOf(context);
+    if (index == -1 || controller == null || !controller.hasClients) return;
 
-    final recentsState = context.read<RecentsBloc>().state;
-    final hasJumpBackIn =
-        !_isSelectionMode &&
-        recentsState is RecentsLoaded &&
-        recentsState.songs.isNotEmpty;
-    final headerHeight = _headerApproxHeight + (hasJumpBackIn ? 174.0 : 0.0);
-
-    final targetOffset = (headerHeight + index * _itemExtent).clamp(
+    final targetOffset = (_headerApproxHeight + index * _itemExtent).clamp(
       0.0,
-      _scrollController.position.maxScrollExtent,
+      controller.position.maxScrollExtent,
     );
-    _scrollController.jumpTo(targetOffset);
+    controller.jumpTo(targetOffset);
   }
 
   String _statsText(List<SongModel> songs, AppLocalizations l10n) {
@@ -315,43 +306,19 @@ class _SongsViewState extends State<SongsView>
                 context.read<HomeBloc>().add(GetSongsEvent());
               },
               child: CustomScrollView(
-                controller: _scrollController,
-                physics: const BouncingScrollPhysics(
-                  parent: AlwaysScrollableScrollPhysics(),
-                ),
+                scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+                physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
-                  const SliverToBoxAdapter(child: SizedBox(height: 10)),
+                  const SliverToBoxAdapter(child: SizedBox(height: 4)),
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
                       child: _isSelectionMode
                           ? _buildSelectionBar(songs, colorScheme)
                           : _buildHeaderRow(songs, colorScheme),
                     ),
                   ),
-                  if (!_isSelectionMode) ...[
-                    const SliverToBoxAdapter(child: SizedBox(height: 12)),
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: PlayShuffleBar(songs: songs),
-                      ),
-                    ),
-                    SliverToBoxAdapter(
-                      child: BlocBuilder<RecentsBloc, RecentsState>(
-                        builder: (context, recentsState) {
-                          if (recentsState is! RecentsLoaded ||
-                              recentsState.songs.isEmpty) {
-                            return const SizedBox.shrink();
-                          }
-                          return JumpBackInStrip(
-                            songs: recentsState.songs.take(8).toList(),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                  const SliverToBoxAdapter(child: SizedBox(height: 12)),
+                  const SliverToBoxAdapter(child: SizedBox(height: 4)),
                   SliverFixedExtentList(
                     itemExtent: _itemExtent,
                     delegate: SliverChildBuilderDelegate(
@@ -387,7 +354,7 @@ class _SongsViewState extends State<SongsView>
             if (showScrubber)
               Positioned(
                 right: 2,
-                top: 90,
+                top: 52,
                 bottom: 16,
                 child: AlphabetScrubber(
                   activeLetter: _activeLetter,
@@ -447,36 +414,57 @@ class _SongsViewState extends State<SongsView>
     return Row(
       children: [
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${songs.length} ${songs.length == 1 ? l10n.tr('songSingular') : l10n.tr('songPlural')}',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: colorScheme.onSurface,
-                ),
-              ),
-              Text(
-                _statsText(songs, l10n),
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: colorScheme.onSurface.withValues(alpha: 0.6),
-                ),
-              ),
-            ],
+          child: Text(
+            '${songs.length} ${songs.length == 1 ? l10n.tr('songSingular') : l10n.tr('songPlural')} • ${_statsText(songs, l10n)}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: colorScheme.onSurface.withValues(alpha: 0.72),
+            ),
           ),
         ),
         IconButton(
-          onPressed: _toggleSelectionMode,
-          icon: const Icon(Icons.checklist_rounded, size: 22),
-          tooltip: AppLocalizations.of(context).tr('select'),
+          onPressed: () {
+            HapticFeedback.selectionClick();
+            context.read<PlayerBloc>().add(const PlayerSetShuffle(false));
+            context.read<PlayerBloc>().add(
+              PlayerLoadPlaylist(
+                mediaItem: songs.first.toMediaItem(),
+                playlist: songs,
+              ),
+            );
+          },
+          icon: Icon(
+            Icons.play_arrow_rounded,
+            size: 22,
+            color: colorScheme.primary,
+          ),
+          tooltip: l10n.tr('playAll'),
+          visualDensity: VisualDensity.compact,
+        ),
+        IconButton(
+          onPressed: () {
+            HapticFeedback.selectionClick();
+            final idx = DateTime.now().millisecondsSinceEpoch % songs.length;
+            context.read<PlayerBloc>().add(const PlayerSetShuffle(true));
+            context.read<PlayerBloc>().add(
+              PlayerLoadPlaylist(
+                mediaItem: songs[idx].toMediaItem(),
+                playlist: songs,
+              ),
+            );
+          },
+          icon: const Icon(Icons.shuffle_rounded, size: 20),
+          tooltip: l10n.tr('shuffle'),
+          visualDensity: VisualDensity.compact,
         ),
         IconButton(
           onPressed: () => showSortSongsSheet(context),
-          icon: const Icon(Icons.sort_rounded, size: 22),
-          tooltip: AppLocalizations.of(context).tr('sortSongs'),
+          icon: const Icon(Icons.sort_rounded, size: 20),
+          tooltip: l10n.tr('sortSongs'),
+          visualDensity: VisualDensity.compact,
         ),
       ],
     );

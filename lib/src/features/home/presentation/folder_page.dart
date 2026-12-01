@@ -64,7 +64,7 @@ class FolderPage extends StatelessWidget {
                   ),
                 ),
                 SliverFixedExtentList(
-                  itemExtent: 70,
+                  itemExtent: 68,
                   delegate: SliverChildBuilderDelegate(
                     (context, index) => RepaintBoundary(
                       child: SongListTile(song: songs[index], songs: songs),

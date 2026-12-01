@@ -35,21 +35,22 @@ class PlayShuffleBar extends StatelessWidget {
                 ),
               );
             },
-            icon: const Icon(Icons.shuffle_rounded, size: 20),
+            icon: const Icon(Icons.shuffle_rounded, size: 18),
             label: Text(
               l10n.tr('shuffle'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
             style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(44),
+              minimumSize: const Size.fromHeight(36),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(10),
               ),
             ),
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 8),
         Expanded(
           child: FilledButton.icon(
             onPressed: () {
@@ -61,16 +62,17 @@ class PlayShuffleBar extends StatelessWidget {
                 ),
               );
             },
-            icon: const Icon(Icons.play_arrow_rounded, size: 22),
+            icon: const Icon(Icons.play_arrow_rounded, size: 19),
             label: Text(
               playLabel ?? l10n.tr('playAll'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
             style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(44),
+              minimumSize: const Size.fromHeight(36),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(10),
               ),
             ),
           ),

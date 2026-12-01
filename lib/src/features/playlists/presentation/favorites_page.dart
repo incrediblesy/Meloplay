@@ -169,7 +169,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
                     ),
                   ),
                   SliverFixedExtentList(
-                    itemExtent: 70,
+                    itemExtent: 68,
                     delegate: SliverChildBuilderDelegate(
                       (context, index) => RepaintBoundary(
                         child: SongListTile(song: songs[index], songs: songs),

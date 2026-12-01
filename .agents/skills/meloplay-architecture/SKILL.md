@@ -12,7 +12,8 @@ Follow these conventions whenever adding or refactoring code in `lib/src/`.
 
 ## 1. Layering & Dependency Injection
 - **Constructor injection where practical**: Repositories, services, and BLoCs receive dependencies via constructors, wired in `lib/src/core/di/service_locator.dart`.
-- **Single-purpose services**: Keep playback (`MusicPlayer`, `audio_handler.dart`), storage (`AppStorage`, `HiveBox`, `PlaylistDB`), and backup (`BackupService`) isolated from UI concerns.
+- **Single-purpose services**: Keep playback (`MusicPlayer`, `audio_handler.dart`), online lyrics (`OnlineLyricsService`), storage (`AppStorage`, `HiveBox`, `PlaylistDB`), and backup (`BackupService`) isolated from UI concerns.
+- **Non-blocking startup**: Never block `main()` on `MusicPlayer.init()`; overlap Hive/PlaylistDB initialization and initialize audio asynchronously in `PlayerBloc` (`PlayerInit`).
 - **No UI calls in services/repositories**: Never call `AppSnackBar`, `ScaffoldMessenger`, `Navigator`, or `BuildContext` APIs from services or repositories. Return typed results/failures or emit state so the UI layer handles feedback.
 
 ## 2. Feature Folder Structure

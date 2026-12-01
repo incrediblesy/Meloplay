@@ -27,7 +27,8 @@ class _SeekBarState extends State<SeekBar> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return BlocBuilder<PlayerBloc, PlayerState>(
+    return RepaintBoundary(
+      child: BlocBuilder<PlayerBloc, PlayerState>(
       buildWhen: (prev, curr) =>
           prev.position != curr.position || prev.duration != curr.duration,
       builder: (context, state) {
@@ -126,6 +127,7 @@ class _SeekBarState extends State<SeekBar> {
           ],
         );
       },
+      ),
     );
   }
 }

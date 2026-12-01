@@ -23,6 +23,37 @@ class AppRadius {
   static const double pill = 999;
 }
 
+/// Universal compact-modern sizing & typography scale across Meloplay.
+class AppSizing {
+  const AppSizing._();
+
+  // Chrome heights
+  static const double appBarHeight = 50;
+  static const double tabBarHeight = 40;
+  static const double navBarHeight = 56;
+  static const double navBarHeightCompact = 48;
+
+  // Artwork & icon badges
+  static const double miniPlayerArtwork = 40;
+  static const double listTileArtwork = 46;
+  static const double listTileExtent = 66;
+  static const double iconSm = 18;
+  static const double iconMd = 20;
+  static const double iconLg = 22;
+
+  // Typography scale
+  static const double screenTitle = 22;
+  static const double appBarTitle = 19;
+  static const double sectionTitle = 16;
+  static const double tileTitle = 14.5;
+  static const double tileSubtitle = 12;
+  static const double caption = 12;
+
+  // Responsive grid breakpoints
+  static int gridColumns(double maxWidth) =>
+      maxWidth >= 900 ? 4 : maxWidth >= 600 ? 3 : 2;
+}
+
 /// Reactive theme extension exposing Meloplay's custom surface, gradient,
 /// and semantic tokens across Light, Dark, and AMOLED True Black modes.
 @immutable
@@ -71,12 +102,12 @@ class MeloplayThemeExtension extends ThemeExtension<MeloplayThemeExtension> {
 
     if (!isDark) {
       final topTint = Color.alphaBlend(
-        accent.seedColor.withValues(alpha: 0.08),
+        colorScheme.primary.withValues(alpha: 0.08),
         const Color(0xFFF6F7FB),
       );
       return MeloplayThemeExtension(
         primaryColor: const Color(0xFFFAFAFC),
-        secondaryColor: accent.seedColor,
+        secondaryColor: colorScheme.primary,
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
@@ -87,8 +118,8 @@ class MeloplayThemeExtension extends ThemeExtension<MeloplayThemeExtension> {
         surfaceHoverColor: Colors.black.withValues(alpha: 0.06),
         cardSurface: Colors.black.withValues(alpha: 0.035),
         miniPlayerSurface: Color.alphaBlend(
-          colorScheme.primary.withValues(alpha: 0.08),
-          const Color(0xFFFFFFFF),
+          colorScheme.primary.withValues(alpha: 0.04),
+          const Color(0xFFFDFDFF),
         ),
         navBarSurface: const Color(0xFFFFFFFF),
         borderColor: Colors.black.withValues(alpha: 0.08),
@@ -108,16 +139,16 @@ class MeloplayThemeExtension extends ThemeExtension<MeloplayThemeExtension> {
         ? const Color(0xFF000000)
         : const Color(0xFF08080C);
     final topTint = Color.alphaBlend(
-      accent.seedColor.withValues(alpha: amoledBlack ? 0.12 : 0.18),
+      colorScheme.primary.withValues(alpha: amoledBlack ? 0.12 : 0.18),
       amoledBlack ? const Color(0xFF050508) : const Color(0xFF101018),
     );
     final elevatedBase = amoledBlack
-        ? const Color(0xFF0D0D12)
-        : const Color(0xFF171722);
+        ? const Color(0xFF0A0A0E)
+        : const Color(0xFF12121A);
 
     return MeloplayThemeExtension(
       primaryColor: baseSurface,
-      secondaryColor: accent.seedColor,
+      secondaryColor: colorScheme.primary,
       gradient: LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
@@ -128,7 +159,7 @@ class MeloplayThemeExtension extends ThemeExtension<MeloplayThemeExtension> {
       surfaceHoverColor: Colors.white.withValues(alpha: 0.10),
       cardSurface: Colors.white.withValues(alpha: amoledBlack ? 0.045 : 0.05),
       miniPlayerSurface: Color.alphaBlend(
-        colorScheme.primary.withValues(alpha: 0.15),
+        colorScheme.primary.withValues(alpha: amoledBlack ? 0.05 : 0.06),
         elevatedBase,
       ),
       navBarSurface: amoledBlack

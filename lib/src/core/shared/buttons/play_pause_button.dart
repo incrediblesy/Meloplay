@@ -8,10 +8,14 @@ class PlayPauseButton extends StatelessWidget {
     super.key,
     this.width = 28,
     this.color,
+    this.padding,
+    this.constraints,
   });
 
   final double width;
   final Color? color;
+  final EdgeInsetsGeometry? padding;
+  final BoxConstraints? constraints;
 
   @override
   Widget build(BuildContext context) {
@@ -20,6 +24,8 @@ class PlayPauseButton extends StatelessWidget {
       selector: (state) => state.isPlaying,
       builder: (context, isPlaying) {
         return IconButton(
+          padding: padding,
+          constraints: constraints,
           onPressed: () {
             HapticFeedback.lightImpact();
             context.read<PlayerBloc>().add(

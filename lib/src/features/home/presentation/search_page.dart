@@ -75,19 +75,19 @@ class _SearchPageState extends State<SearchPage> {
       children: [
         if (widget.embedded)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: Text(
               l10n.tr('search'),
               style: TextStyle(
-                fontSize: 28,
+                fontSize: 22,
                 fontWeight: FontWeight.w800,
-                letterSpacing: -0.6,
+                letterSpacing: -0.5,
                 color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
           ),
         Padding(
-          padding: EdgeInsets.fromLTRB(16, widget.embedded ? 0 : 8, 16, 12),
+          padding: EdgeInsets.fromLTRB(16, widget.embedded ? 0 : 6, 16, 8),
           child: _buildSearchField(context),
         ),
         Expanded(child: _buildResults()),
@@ -121,15 +121,17 @@ class _SearchPageState extends State<SearchPage> {
       onChanged: _onQueryChanged,
       onSubmitted: _saveSearchTerm,
       textInputAction: TextInputAction.search,
-      style: TextStyle(color: colorScheme.onSurface, fontSize: 15),
+      style: TextStyle(color: colorScheme.onSurface, fontSize: 14),
       decoration: InputDecoration(
+        isDense: true,
         hintText: AppLocalizations.of(context).tr('searchHint'),
         hintStyle: TextStyle(
           color: colorScheme.onSurface.withValues(alpha: 0.5),
-          fontSize: 15,
+          fontSize: 14,
         ),
         prefixIcon: Icon(
           Icons.search_rounded,
+          size: 20,
           color: colorScheme.onSurface.withValues(alpha: 0.65),
         ),
         suffixIcon: _controller.text.isNotEmpty
@@ -138,7 +140,7 @@ class _SearchPageState extends State<SearchPage> {
                   _controller.clear();
                   _onQueryChanged('');
                 },
-                icon: const Icon(Icons.close_rounded, size: 20),
+                icon: const Icon(Icons.close_rounded, size: 18),
               )
             : null,
         filled: true,
@@ -146,10 +148,10 @@ class _SearchPageState extends State<SearchPage> {
             ? Colors.white.withValues(alpha: 0.08)
             : Colors.black.withValues(alpha: 0.05),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide.none,
         ),
-        contentPadding: const EdgeInsets.symmetric(vertical: 12),
+        contentPadding: const EdgeInsets.symmetric(vertical: 10),
       ),
     );
   }
@@ -172,7 +174,7 @@ class _SearchPageState extends State<SearchPage> {
                       Text(
                         'Recent Searches',
                         style: TextStyle(
-                          fontSize: 15,
+                          fontSize: 14,
                           fontWeight: FontWeight.w700,
                           color: colorScheme.onSurface,
                         ),
@@ -183,14 +185,16 @@ class _SearchPageState extends State<SearchPage> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                    spacing: 6,
+                    runSpacing: 6,
                     children: _history.map((term) {
                       return ActionChip(
-                        avatar: const Icon(Icons.history_rounded, size: 16),
-                        label: Text(term),
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        avatar: const Icon(Icons.history_rounded, size: 15),
+                        label: Text(term, style: const TextStyle(fontSize: 13)),
                         onPressed: () {
                           _controller.text = term;
                           _onQueryChanged(term);
@@ -208,14 +212,14 @@ class _SearchPageState extends State<SearchPage> {
               children: [
                 Icon(
                   Icons.search_rounded,
-                  size: 56,
+                  size: 44,
                   color: colorScheme.onSurface.withValues(alpha: 0.25),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 Text(
                   'Search your library',
                   style: TextStyle(
-                    fontSize: 16,
+                    fontSize: 14.5,
                     fontWeight: FontWeight.w600,
                     color: colorScheme.onSurface.withValues(alpha: 0.65),
                   ),
@@ -267,7 +271,7 @@ class _SearchPageState extends State<SearchPage> {
             if (result.songs.isNotEmpty) ...[
               _sectionHeader(context, 'Songs'),
               SliverFixedExtentList(
-                itemExtent: 70,
+                itemExtent: 68,
                 delegate: SliverChildBuilderDelegate(
                   (context, index) => RepaintBoundary(
                     child: SongListTile(
@@ -287,10 +291,11 @@ class _SearchPageState extends State<SearchPage> {
                 itemBuilder: (context, index) {
                   final album = result.albums[index];
                   return ListTile(
+                    dense: true,
                     leading: CachedArtwork(
                       id: album.id,
                       type: ArtworkType.ALBUM,
-                      size: 44,
+                      size: 40,
                       decodeSize: 96,
                       borderRadius: 8,
                       placeholderIcon: Icons.album_rounded,
@@ -299,11 +304,13 @@ class _SearchPageState extends State<SearchPage> {
                       album.album,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 14),
                     ),
                     subtitle: Text(
                       album.artist ?? 'Unknown',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12),
                     ),
                     onTap: () => Navigator.of(
                       context,
@@ -319,12 +326,15 @@ class _SearchPageState extends State<SearchPage> {
                 itemBuilder: (context, index) {
                   final artist = result.artists[index];
                   return ListTile(
+                    dense: true,
                     leading: CircleAvatar(
+                      radius: 18,
                       backgroundColor: colorScheme.primary.withValues(
                         alpha: 0.15,
                       ),
                       child: Icon(
                         Icons.person_rounded,
+                        size: 18,
                         color: colorScheme.primary,
                       ),
                     ),
@@ -332,9 +342,11 @@ class _SearchPageState extends State<SearchPage> {
                       artist.artist,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 14),
                     ),
                     subtitle: Text(
                       '${artist.numberOfTracks ?? 0} ${AppLocalizations.of(context).tr((artist.numberOfTracks ?? 0) == 1 ? 'songSingular' : 'songPlural')}',
+                      style: const TextStyle(fontSize: 12),
                     ),
                     onTap: () => Navigator.of(
                       context,
@@ -353,12 +365,15 @@ class _SearchPageState extends State<SearchPage> {
                 itemBuilder: (context, index) {
                   final genre = result.genres[index];
                   return ListTile(
+                    dense: true,
                     leading: CircleAvatar(
+                      radius: 18,
                       backgroundColor: colorScheme.secondary.withValues(
                         alpha: 0.15,
                       ),
                       child: Icon(
                         Icons.category_rounded,
+                        size: 18,
                         color: colorScheme.secondary,
                       ),
                     ),
@@ -366,9 +381,11 @@ class _SearchPageState extends State<SearchPage> {
                       genre.genre,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 14),
                     ),
                     subtitle: Text(
                       '${genre.numOfSongs} ${AppLocalizations.of(context).tr(genre.numOfSongs == 1 ? 'songSingular' : 'songPlural')}',
+                      style: const TextStyle(fontSize: 12),
                     ),
                     onTap: () => Navigator.of(
                       context,
@@ -387,11 +404,11 @@ class _SearchPageState extends State<SearchPage> {
   SliverToBoxAdapter _sectionHeader(BuildContext context, String title) {
     return SliverToBoxAdapter(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
         child: Text(
           title,
           style: TextStyle(
-            fontSize: 16,
+            fontSize: 15,
             fontWeight: FontWeight.w700,
             color: Theme.of(context).colorScheme.onSurface,
           ),

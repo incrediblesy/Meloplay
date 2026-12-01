@@ -32,66 +32,92 @@ class _AlbumPageState extends State<AlbumPage> {
   Future<void> _loadSongs() async {
     final repo = widget.repository ?? sl<HomeRepository>();
     final songs = await repo.getSongsByAlbum(widget.album.id);
+    final sorted = List<SongModel>.from(songs)
+      ..sort((a, b) {
+        final ta = a.track ?? 0;
+        final tb = b.track ?? 0;
+        if (ta > 0 && tb > 0 && ta != tb) return ta.compareTo(tb);
+        if (ta > 0 && tb <= 0) return -1;
+        if (tb > 0 && ta <= 0) return 1;
+        return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+      });
     if (!mounted) return;
     setState(() {
-      _songs = songs;
+      _songs = sorted;
       _isLoading = false;
     });
   }
 
+  int _displayTrackNumber(SongModel song, int index) {
+    final raw = song.track ?? 0;
+    final parsed = raw > 0 ? raw % 1000 : 0;
+    return parsed > 0 ? parsed : index + 1;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final count = _isLoading ? widget.album.numOfSongs : _songs.length;
+
     return ThemedScaffold(
       title: '',
       extendBody: true,
       bottomNavigationBar: const PlayerBottomAppBar(),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              onRefresh: _loadSongs,
-              child: CustomScrollView(
-                physics: const BouncingScrollPhysics(
-                  parent: AlwaysScrollableScrollPhysics(),
-                ),
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: MediaCollectionHeader(
-                      id: widget.album.id,
-                      artworkType: ArtworkType.ALBUM,
-                      heroTag: 'album_art_${widget.album.id}',
-                      title: widget.album.album,
-                      subtitle:
-                          '${widget.album.artist ?? 'Unknown Artist'} • ${_songs.length} ${_songs.length == 1 ? 'song' : 'songs'}',
-                      songs: _songs,
-                      artworkSize: 210,
-                    ),
-                  ),
-                  if (_songs.isEmpty)
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: EmptyStateView(
-                        icon: Icons.album_rounded,
-                        title: AppLocalizations.of(context).tr('noSongs'),
-                      ),
-                    )
-                  else
-                    SliverFixedExtentList(
-                      itemExtent: 70,
-                      delegate: SliverChildBuilderDelegate(
-                        (context, index) => RepaintBoundary(
-                          child: SongListTile(
-                            song: _songs[index],
-                            songs: _songs,
-                          ),
-                        ),
-                        childCount: _songs.length,
-                        addAutomaticKeepAlives: false,
-                      ),
-                    ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 100)),
-                ],
+      body: RefreshIndicator(
+        onRefresh: _loadSongs,
+        child: CustomScrollView(
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
+          slivers: [
+            SliverToBoxAdapter(
+              child: MediaCollectionHeader(
+                id: widget.album.id,
+                artworkType: ArtworkType.ALBUM,
+                heroTag: 'album_art_${widget.album.id}',
+                title: widget.album.album,
+                subtitle:
+                    '${widget.album.artist ?? 'Unknown Artist'} • $count ${l10n.tr(count == 1 ? 'songSingular' : 'songPlural')}',
+                songs: _songs,
+                artworkSize: 210,
               ),
             ),
+            if (_isLoading)
+              const SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_songs.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: EmptyStateView(
+                  icon: Icons.album_rounded,
+                  title: l10n.tr('noSongs'),
+                ),
+              )
+            else
+              SliverFixedExtentList(
+                itemExtent: 68,
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) {
+                    final song = _songs[index];
+                    return RepaintBoundary(
+                      child: SongListTile(
+                        song: song,
+                        songs: _songs,
+                        showAlbumArt: false,
+                        trackNumber: _displayTrackNumber(song, index),
+                      ),
+                    );
+                  },
+                  childCount: _songs.length,
+                  addAutomaticKeepAlives: false,
+                ),
+              ),
+            const SliverToBoxAdapter(child: SizedBox(height: 100)),
+          ],
+        ),
+      ),
     );
   }
 }

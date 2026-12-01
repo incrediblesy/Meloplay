@@ -28,6 +28,11 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
       emit(state.copyWith(amoledBlack: event.enabled));
     });
 
+    on<ToggleDynamicColor>((event, emit) async {
+      await _storage.setValue(HiveBox.dynamicColorKey, event.enabled);
+      emit(state.copyWith(useDynamicColor: event.enabled));
+    });
+
     on<ChangeTheme>((event, emit) async {
       final accent = AppAccents.byName(event.theme);
       await _storage.setValue(HiveBox.themeKey, accent.name);
@@ -79,10 +84,16 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
       defaultValue: rawAccent == 'Black',
     );
 
+    final useDynamicColor = storage.getValue<bool>(
+      HiveBox.dynamicColorKey,
+      defaultValue: false,
+    );
+
     return ThemeState(
       accentName: accent.name,
       themeMode: mode,
       amoledBlack: amoled,
+      useDynamicColor: useDynamicColor,
     );
   }
 }

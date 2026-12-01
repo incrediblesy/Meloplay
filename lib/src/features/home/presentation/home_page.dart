@@ -72,31 +72,37 @@ class _HomePageState extends State<HomePage>
         decoration: BoxDecoration(gradient: ThemeColors.gradient(context)),
         child: Material(
           type: MaterialType.transparency,
-          child: SafeArea(
-            bottom: false,
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 220),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0, 0.02),
-                    end: Offset.zero,
-                  ).animate(animation),
-                  child: child,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.02),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            ),
+            child: KeyedSubtree(
+              key: ValueKey(_selectedNavIndex),
+              child: switch (_selectedNavIndex) {
+                0 => _buildLibraryTab(context),
+                1 => SafeArea(
+                  bottom: false,
+                  child: _buildPlaylistsTab(context),
                 ),
-              ),
-              child: KeyedSubtree(
-                key: ValueKey(_selectedNavIndex),
-                child: switch (_selectedNavIndex) {
-                  0 => _buildLibraryTab(context),
-                  1 => _buildPlaylistsTab(context),
-                  2 => const SearchPage(embedded: true),
-                  _ => const SettingsPage(embedded: true),
-                },
-              ),
+                2 => const SafeArea(
+                  bottom: false,
+                  child: SearchPage(embedded: true),
+                ),
+                _ => const SafeArea(
+                  bottom: false,
+                  child: SettingsPage(embedded: true),
+                ),
+              },
             ),
           ),
         ),
@@ -104,7 +110,11 @@ class _HomePageState extends State<HomePage>
       bottomNavigationBar: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const PlayerBottomAppBar(),
+          MediaQuery.removePadding(
+            context: context,
+            removeBottom: true,
+            child: const PlayerBottomAppBar(),
+          ),
           DecoratedBox(
             decoration: BoxDecoration(
               color: navBg,
@@ -124,7 +134,7 @@ class _HomePageState extends State<HomePage>
               },
               backgroundColor: Colors.transparent,
               elevation: 0,
-              height: 64,
+              height: MediaQuery.sizeOf(context).height < 500 ? 48 : 56,
               indicatorColor: colorScheme.primary.withValues(alpha: 0.16),
               labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
               destinations: [
@@ -161,74 +171,79 @@ class _HomePageState extends State<HomePage>
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-          child: Text(
-            l10n.tr('library'),
-            style: TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.6,
-              color: colorScheme.onSurface,
+    return SafeArea(
+      bottom: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
+            child: Text(
+              l10n.tr('library'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.5,
+                color: colorScheme.onSurface,
+              ),
             ),
           ),
-        ),
-        TabBar(
-          controller: _libraryTabController,
-          isScrollable: true,
-          tabAlignment: TabAlignment.start,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          labelPadding: const EdgeInsets.symmetric(horizontal: 14),
-          indicatorSize: TabBarIndicatorSize.label,
-          indicatorWeight: 3,
-          indicatorColor: colorScheme.primary,
-          dividerColor: colorScheme.outlineVariant.withValues(alpha: 0.2),
-          labelColor: colorScheme.onSurface,
-          unselectedLabelColor: colorScheme.onSurface.withValues(alpha: 0.52),
-          labelStyle: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.1,
+          TabBar(
+            controller: _libraryTabController,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+            indicatorSize: TabBarIndicatorSize.label,
+            indicatorWeight: 3,
+            indicatorColor: colorScheme.primary,
+            dividerHeight: 0.6,
+            dividerColor: colorScheme.outlineVariant.withValues(alpha: 0.2),
+            labelColor: colorScheme.onSurface,
+            unselectedLabelColor: colorScheme.onSurface.withValues(alpha: 0.52),
+            labelStyle: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.1,
+            ),
+            unselectedLabelStyle: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
+            tabs: [
+              l10n.tr('songs'),
+              l10n.tr('albums'),
+              l10n.tr('artists'),
+              l10n.tr('genres'),
+              l10n.tr('folders'),
+            ].map((label) => Tab(height: 40, text: label)).toList(),
           ),
-          unselectedLabelStyle: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w500,
+          Expanded(
+            child: BlocBuilder<PermissionCubit, PermissionState>(
+              builder: (context, permState) {
+                if (permState.isChecking) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (!permState.isGranted) {
+                  return _buildPermissionPrompt(context);
+                }
+                return TabBarView(
+                  controller: _libraryTabController,
+                  children: const [
+                    SongsView(),
+                    AlbumsView(),
+                    ArtistsView(),
+                    GenresView(),
+                    FoldersView(),
+                  ],
+                );
+              },
+            ),
           ),
-          tabs: [
-            l10n.tr('songs'),
-            l10n.tr('albums'),
-            l10n.tr('artists'),
-            l10n.tr('genres'),
-            l10n.tr('folders'),
-          ].map((label) => Tab(text: label)).toList(),
-        ),
-        Expanded(
-          child: BlocBuilder<PermissionCubit, PermissionState>(
-            builder: (context, permState) {
-              if (permState.isChecking) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              if (!permState.isGranted) {
-                return _buildPermissionPrompt(context);
-              }
-              return TabBarView(
-                controller: _libraryTabController,
-                physics: const BouncingScrollPhysics(),
-                children: const [
-                  SongsView(),
-                  AlbumsView(),
-                  ArtistsView(),
-                  GenresView(),
-                  FoldersView(),
-                ],
-              );
-            },
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -239,13 +254,13 @@ class _HomePageState extends State<HomePage>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
           child: Text(
             l10n.tr('playlists'),
             style: TextStyle(
-              fontSize: 28,
+              fontSize: 22,
               fontWeight: FontWeight.w800,
-              letterSpacing: -0.6,
+              letterSpacing: -0.5,
               color: colorScheme.onSurface,
             ),
           ),
@@ -270,9 +285,10 @@ class _HomePageState extends State<HomePage>
   Widget _buildPermissionPrompt(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(28),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(

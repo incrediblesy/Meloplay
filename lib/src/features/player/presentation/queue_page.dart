@@ -118,7 +118,7 @@ class _QueuePageState extends State<QueuePage> {
                         itemBuilder: (context, index) {
                           final song = playlist[index];
                           return SongListTile(
-                            key: ValueKey('queue_${song.id}_$index'),
+                            key: ValueKey('queue_${song.id}'),
                             song: song,
                             songs: playlist,
                             isQueueMode: true,

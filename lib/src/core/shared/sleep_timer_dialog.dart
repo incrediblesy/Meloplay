@@ -59,18 +59,21 @@ class _SleepTimerDialogState extends State<SleepTimerDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Wrap(
-          spacing: 10,
-          runSpacing: 10,
+          spacing: 8,
+          runSpacing: 8,
           children: _presets.map((preset) {
             final (label, duration) = preset;
             return ActionChip(
+              visualDensity: VisualDensity.compact,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               avatar: Icon(
                 Icons.timer_outlined,
-                size: 16,
+                size: 15,
                 color: colorScheme.primary,
               ),
               label: Text(label),
               labelStyle: TextStyle(
+                fontSize: 13,
                 fontWeight: FontWeight.w600,
                 color: colorScheme.onSurface,
               ),
@@ -79,22 +82,22 @@ class _SleepTimerDialogState extends State<SleepTimerDialog> {
               ),
               side: BorderSide.none,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(11),
               ),
               onPressed: () => _selectDuration(duration, label),
             );
           }).toList(),
         ),
         if (isActive) ...[
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
           FilledButton.tonalIcon(
             onPressed: _turnOff,
-            icon: const Icon(Icons.timer_off_outlined, size: 20),
+            icon: const Icon(Icons.timer_off_outlined, size: 18),
             label: Text(AppLocalizations.of(context).tr('turnOffTimer')),
             style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(46),
+              minimumSize: const Size.fromHeight(40),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(11),
               ),
             ),
           ),

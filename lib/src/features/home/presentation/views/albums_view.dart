@@ -6,7 +6,6 @@ import 'package:meloplay/src/core/shared/cached_artwork.dart';
 import 'package:meloplay/src/core/shared/collection_actions.dart';
 import 'package:meloplay/src/core/shared/empty_state_view.dart';
 import 'package:meloplay/src/core/shared/quick_play_button.dart';
-import 'package:meloplay/src/core/theme/theme_colors.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 
@@ -59,7 +58,8 @@ class _AlbumsViewState extends State<AlbumsView> {
                   : 2;
 
               return GridView.builder(
-                physics: const BouncingScrollPhysics(),
+                scrollCacheExtent: const ScrollCacheExtent.pixels(500),
+                physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                 addAutomaticKeepAlives: false,
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -90,90 +90,92 @@ class _AlbumCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     Future<List<SongModel>> fetchSongs() =>
         context.read<HomeBloc>().repository.getSongsByAlbum(album.id);
 
-    return Material(
-      color: ThemeColors.cardSurface(context),
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => Navigator.of(
-          context,
-        ).pushNamed(AppRouter.albumRoute, arguments: album),
-        onLongPress: () => showCollectionActionsSheet(
-          context: context,
-          title: album.album,
-          subtitle:
-              '${album.artist ?? 'Unknown'} • ${album.numOfSongs} ${AppLocalizations.of(context).tr(album.numOfSongs == 1 ? 'songSingular' : 'songPlural')}',
-          fetchSongs: fetchSongs,
-        ),
-        child: Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: ThemeColors.borderColor(context)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Hero(
-                      tag: 'album_art_${album.id}',
-                      child: CachedArtwork(
-                        id: album.id,
-                        type: ArtworkType.ALBUM,
-                        size: null,
-                        decodeSize: 512,
-                        borderRadius: 12,
-                        placeholderIcon: Icons.album_rounded,
-                      ),
-                    ),
-                    Positioned(
-                      right: 8,
-                      bottom: 8,
-                      child: QuickPlayButton(
-                        onTap: () => playCollection(context, fetchSongs),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: Text(
-                  album.album,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: colorScheme.onSurface,
-                    letterSpacing: -0.1,
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => Navigator.of(
+        context,
+      ).pushNamed(AppRouter.albumRoute, arguments: album),
+      onLongPress: () => showCollectionActionsSheet(
+        context: context,
+        title: album.album,
+        subtitle:
+            '${album.artist ?? 'Unknown'} • ${album.numOfSongs} ${AppLocalizations.of(context).tr(album.numOfSongs == 1 ? 'songSingular' : 'songPlural')}',
+        fetchSongs: fetchSongs,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.34 : 0.10),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
                   ),
-                ),
+                ],
               ),
-              const SizedBox(height: 2),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: Text(
-                  '${album.artist ?? 'Unknown'} • ${album.numOfSongs}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colorScheme.onSurface.withValues(alpha: 0.6),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Hero(
+                    tag: 'album_art_${album.id}',
+                    child: CachedArtwork(
+                      id: album.id,
+                      type: ArtworkType.ALBUM,
+                      size: null,
+                      decodeSize: 512,
+                      borderRadius: 14,
+                      placeholderIcon: Icons.album_rounded,
+                    ),
                   ),
-                ),
+                  Positioned(
+                    right: 8,
+                    bottom: 8,
+                    child: QuickPlayButton(
+                      onTap: () => playCollection(context, fetchSongs),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
-        ),
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Text(
+              album.album,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: colorScheme.onSurface,
+                letterSpacing: -0.15,
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Text(
+              '${album.artist ?? 'Unknown'} • ${album.numOfSongs}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: colorScheme.onSurface.withValues(alpha: 0.58),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

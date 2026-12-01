@@ -34,6 +34,10 @@ class AppLocalizations {
         const AppLocalizations(Locale('en'));
   }
 
+  static Set<String> keysForLocale(String languageCode) {
+    return _localizedValues[languageCode]?.keys.toSet() ?? const {};
+  }
+
   static const Map<String, Map<String, String>> _localizedValues = {
     'en': {
       'library': 'Library',
@@ -190,6 +194,14 @@ class AppLocalizations {
       'deleteSongTitle': 'Delete Song',
       'saveLyrics': 'Save Lyrics',
       'noSyncedLyrics': 'No synced lyrics found',
+      'fetchingLyrics': 'Searching online lyrics...',
+      'unsyncedLyrics': 'Unsynced lyrics',
+      'instrumentalTrack': 'Instrumental track',
+      'instrumentalTrackSub': 'This track has no vocals.',
+      'searchOnline': 'Search online',
+      'lyricsFetchFailed': 'Could not fetch online lyrics',
+      'lyricsNotFoundSub':
+          'No lyrics found online. You can retry or attach a local .lrc file.',
       'attachLrc': 'Attach / Paste .lrc',
       'turnOffTimer': 'Turn Off Timer',
       'custom': 'Custom',
@@ -202,6 +214,8 @@ class AppLocalizations {
       'hrShort': 'hr',
       'minShort': 'min',
       'playingIndex': 'Playing',
+      'materialYou': 'Material You (Dynamic Color)',
+      'materialYouSub': 'Match app colors to your Android wallpaper (Android 12+)',
     },
     'ru': {
       'library': 'Библиотека',
@@ -358,6 +372,14 @@ class AppLocalizations {
       'deleteSongTitle': 'Удалить трек',
       'saveLyrics': 'Сохранить текст',
       'noSyncedLyrics': 'Синхронизированный текст не найден',
+      'fetchingLyrics': 'Поиск текста онлайн...',
+      'unsyncedLyrics': 'Несинхронизированный текст',
+      'instrumentalTrack': 'Инструментальный трек',
+      'instrumentalTrackSub': 'В этом треке нет вокала.',
+      'searchOnline': 'Найти онлайн',
+      'lyricsFetchFailed': 'Не удалось загрузить текст',
+      'lyricsNotFoundSub':
+          'Текст не найден онлайн. Повторите попытку или прикрепите .lrc файл.',
       'attachLrc': 'Прикрепить / вставить .lrc',
       'turnOffTimer': 'Отключить таймер',
       'custom': 'Свой',
@@ -370,6 +392,8 @@ class AppLocalizations {
       'hrShort': 'ч',
       'minShort': 'мин',
       'playingIndex': 'Играет',
+      'materialYou': 'Material You (Динамический цвет)',
+      'materialYouSub': 'Подстраивать цвета под обои Android (Android 12+)',
     },
     'uz': {
       'library': 'Kutubxona',
@@ -526,6 +550,14 @@ class AppLocalizations {
       'deleteSongTitle': 'Qo‘shiqni o‘chirish',
       'saveLyrics': 'Matnni saqlash',
       'noSyncedLyrics': 'Sinxron matn topilmadi',
+      'fetchingLyrics': 'Onlayn matn qidirilmoqda...',
+      'unsyncedLyrics': 'Sinxronsiz matn',
+      'instrumentalTrack': 'Instrumental trek',
+      'instrumentalTrackSub': 'Bu trekda vokal mavjud emas.',
+      'searchOnline': 'Onlayn qidirish',
+      'lyricsFetchFailed': 'Onlayn matnni yuklab bo‘lmadi',
+      'lyricsNotFoundSub':
+          'Onlayn matn topilmadi. Qayta urinib ko‘ring yoki .lrc fayl biriktiring.',
       'attachLrc': '.lrc biriktirish / joylash',
       'turnOffTimer': 'Taymerni o‘chirish',
       'custom': 'Maxsus',
@@ -538,6 +570,8 @@ class AppLocalizations {
       'hrShort': 'soat',
       'minShort': 'daq',
       'playingIndex': 'Ijro etilmoqda',
+      'materialYou': 'Material You (Dinamik rang)',
+      'materialYouSub': 'Ilova ranglarini Android fon rasmingizga moslash (Android 12+)',
     },
     'es': {
       'library': 'Biblioteca',
@@ -694,6 +728,14 @@ class AppLocalizations {
       'deleteSongTitle': 'Eliminar canción',
       'saveLyrics': 'Guardar letra',
       'noSyncedLyrics': 'No se encontró letra sincronizada',
+      'fetchingLyrics': 'Buscando letra en línea...',
+      'unsyncedLyrics': 'Letra sin sincronizar',
+      'instrumentalTrack': 'Pista instrumental',
+      'instrumentalTrackSub': 'Esta pista no tiene voz.',
+      'searchOnline': 'Buscar en línea',
+      'lyricsFetchFailed': 'No se pudo obtener la letra',
+      'lyricsNotFoundSub':
+          'No se encontró letra en línea. Puedes reintentar o adjuntar un archivo .lrc.',
       'attachLrc': 'Adjuntar / Pegar .lrc',
       'turnOffTimer': 'Apagar temporizador',
       'custom': 'Personalizado',
@@ -706,6 +748,8 @@ class AppLocalizations {
       'hrShort': 'h',
       'minShort': 'min',
       'playingIndex': 'Reproduciendo',
+      'materialYou': 'Material You (Color dinámico)',
+      'materialYouSub': 'Adaptar los colores al fondo de pantalla (Android 12+)',
     },
   };
 

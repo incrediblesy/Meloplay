@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:meloplay/src/core/services/app_storage.dart';
 import 'package:meloplay/src/core/services/hive_box.dart';
 import 'package:meloplay/src/core/services/playlist_db.dart';
@@ -14,6 +15,9 @@ class SongRepository {
   });
 
   static const int maxRecentlyPlayed = 50;
+  static const MethodChannel _mediaStoreChannel = MethodChannel(
+    'com.sy.meloplay/media_store',
+  );
 
   final AppStorage _storage;
   final OnAudioQuery _audioQuery;
@@ -137,6 +141,14 @@ class SongRepository {
     return counts.values.fold<int>(0, (sum, c) => sum + c);
   }
 
+  int getTotalPlaysForSongs(List<SongModel> songs) {
+    final counts = _getPlayCountsMap();
+    return songs.fold<int>(
+      0,
+      (sum, song) => sum + (counts[song.id.toString()] ?? 0),
+    );
+  }
+
   Future<List<SongModel>> getMostPlayedSongs({int limit = 50}) async {
     final counts = _getPlayCountsMap();
     if (counts.isEmpty) return [];
@@ -157,12 +169,30 @@ class SongRepository {
 
   // ==================== DELETE SONG ====================
 
-  /// Deletes the audio file from device storage (if accessible) and cleans up
-  /// references in favorites, recently played, and custom playlists.
+  /// Deletes the audio file from device storage (using MediaStore on Android
+  /// 10+/11+ Scoped Storage) and cleans up references in favorites, recently
+  /// played, play counts, and custom playlists.
   Future<bool> deleteSong(SongModel song) async {
     final songIdStr = song.id.toString();
 
-    if (song.data.isNotEmpty) {
+    if (Platform.isAndroid) {
+      try {
+        final deleted = await _mediaStoreChannel.invokeMethod<bool>(
+          'deleteSong',
+          {'id': song.id, 'path': song.data},
+        );
+        if (deleted != true) {
+          return false;
+        }
+      } on MissingPluginException {
+        if (song.data.isNotEmpty) {
+          final file = File(song.data);
+          if (await file.exists()) {
+            await file.delete();
+          }
+        }
+      }
+    } else if (song.data.isNotEmpty) {
       final file = File(song.data);
       if (await file.exists()) {
         await file.delete();

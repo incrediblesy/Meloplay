@@ -21,12 +21,12 @@ class ThemesPage extends StatelessWidget {
           title: l10n.tr('appearance'),
           body: ListView(
             physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
             children: [
               const _LivePreviewCard(),
-              const SizedBox(height: 22),
+              const SizedBox(height: 16),
               _sectionLabel(l10n.tr('themeMode'), colorScheme),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               SegmentedButton<ThemeMode>(
                 showSelectedIcon: false,
                 style: appSegmentedButtonStyle(context),
@@ -54,15 +54,16 @@ class ThemesPage extends StatelessWidget {
                   );
                 },
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               Material(
                 color: ThemeColors.cardSurface(context),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(14),
                   side: BorderSide(color: ThemeColors.borderColor(context)),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: SwitchListTile(
+                      dense: true,
                       value: state.amoledBlack,
                       onChanged: state.themeMode == ThemeMode.light
                           ? null
@@ -71,47 +72,100 @@ class ThemesPage extends StatelessWidget {
                             ),
                       secondary: Icon(
                         Icons.contrast_rounded,
+                        size: 20,
                         color: colorScheme.primary,
                       ),
                       title: Text(
                         l10n.tr('amoledBlack'),
                         style: const TextStyle(
-                          fontSize: 15,
+                          fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       subtitle: Text(
                         l10n.tr('amoledBlackSub'),
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 12,
                           color: colorScheme.onSurface.withValues(alpha: 0.6),
                         ),
                       ),
                     ),
                   ),
-              const SizedBox(height: 24),
-              _sectionLabel(l10n.tr('accentColor'), colorScheme),
-              const SizedBox(height: 12),
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                  childAspectRatio: 2.35,
+              const SizedBox(height: 8),
+              Material(
+                color: ThemeColors.cardSurface(context),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: BorderSide(color: ThemeColors.borderColor(context)),
                 ),
-                itemCount: AppAccents.values.length,
-                itemBuilder: (context, index) {
-                  final accent = AppAccents.values[index];
-                  final isSelected = state.accentName == accent.name;
-                  return _AccentTile(
-                    accent: accent,
-                    isSelected: isSelected,
-                    onTap: () =>
-                        context.read<ThemeBloc>().add(ChangeAccent(accent.name)),
-                  );
-                },
+                clipBehavior: Clip.antiAlias,
+                child: SwitchListTile(
+                  dense: true,
+                  value: state.useDynamicColor,
+                  onChanged: (value) => context.read<ThemeBloc>().add(
+                    ToggleDynamicColor(value),
+                  ),
+                  secondary: Icon(
+                    Icons.auto_awesome_rounded,
+                    size: 20,
+                    color: colorScheme.primary,
+                  ),
+                  title: Text(
+                    l10n.tr('materialYou'),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    l10n.tr('materialYouSub'),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colorScheme.onSurface.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              _sectionLabel(l10n.tr('accentColor'), colorScheme),
+              const SizedBox(height: 8),
+              AnimatedOpacity(
+                opacity: state.useDynamicColor ? 0.45 : 1.0,
+                duration: const Duration(milliseconds: 200),
+                child: IgnorePointer(
+                  ignoring: state.useDynamicColor,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final crossAxisCount = constraints.maxWidth >= 900
+                          ? 4
+                          : constraints.maxWidth >= 560
+                          ? 3
+                          : 2;
+                      return GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: crossAxisCount,
+                          crossAxisSpacing: 10,
+                          mainAxisSpacing: 10,
+                          childAspectRatio: 2.65,
+                        ),
+                        itemCount: AppAccents.values.length,
+                        itemBuilder: (context, index) {
+                          final accent = AppAccents.values[index];
+                          final isSelected = state.accentName == accent.name;
+                          return _AccentTile(
+                            accent: accent,
+                            isSelected: isSelected,
+                            onTap: () => context.read<ThemeBloc>().add(
+                              ChangeAccent(accent.name),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
               ),
             ],
           ),
@@ -145,10 +199,10 @@ class _LivePreviewCard extends StatelessWidget {
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 280),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: ThemeColors.miniPlayerSurface(context),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(15),
         border: Border.all(color: ThemeColors.borderColor(context)),
       ),
       child: Column(
@@ -156,19 +210,19 @@ class _LivePreviewCard extends StatelessWidget {
           Row(
             children: [
               Container(
-                width: 48,
-                height: 48,
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
                   color: colorScheme.primary.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(
                   Icons.music_note_rounded,
                   color: colorScheme.primary,
-                  size: 24,
+                  size: 20,
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -176,7 +230,7 @@ class _LivePreviewCard extends StatelessWidget {
                     Text(
                       'Midnight Drive',
                       style: TextStyle(
-                        fontSize: 15,
+                        fontSize: 14,
                         fontWeight: FontWeight.w700,
                         color: colorScheme.onSurface,
                       ),
@@ -184,7 +238,7 @@ class _LivePreviewCard extends StatelessWidget {
                     Text(
                       'Meloplay Preview',
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 12,
                         color: colorScheme.onSurface.withValues(alpha: 0.6),
                       ),
                     ),
@@ -192,20 +246,21 @@ class _LivePreviewCard extends StatelessWidget {
                 ),
               ),
               Container(
-                width: 40,
-                height: 40,
+                width: 34,
+                height: 34,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: colorScheme.primary,
                 ),
                 child: Icon(
                   Icons.play_arrow_rounded,
+                  size: 20,
                   color: colorScheme.onPrimary,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
           ClipRRect(
             borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
@@ -240,27 +295,27 @@ class _AccentTile extends StatelessWidget {
       color: isSelected
           ? accent.seedColor.withValues(alpha: 0.16)
           : ThemeColors.cardSurface(context),
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(13),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 220),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(13),
             border: Border.all(
               color: isSelected
                   ? accent.seedColor
                   : ThemeColors.borderColor(context),
-              width: isSelected ? 1.8 : 1,
+              width: isSelected ? 1.6 : 1,
             ),
           ),
           child: Row(
             children: [
               Container(
-                width: 28,
-                height: 28,
+                width: 24,
+                height: 24,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: accent.seedColor,
@@ -268,19 +323,19 @@ class _AccentTile extends StatelessWidget {
                 child: isSelected
                     ? const Icon(
                         Icons.check_rounded,
-                        size: 17,
+                        size: 15,
                         color: Colors.white,
                       )
                     : null,
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   accent.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 14.5,
+                    fontSize: 13.5,
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
                     color: colorScheme.onSurface,
                   ),

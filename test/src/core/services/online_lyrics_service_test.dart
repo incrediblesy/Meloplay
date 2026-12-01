@@ -1,0 +1,148 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:meloplay/src/core/services/online_lyrics_service.dart';
+
+void main() {
+  group('OnlineLyricsService', () {
+    test('cleanTag strips video/audio/quality noise and file extensions', () {
+      expect(
+        OnlineLyricsService.cleanTag('Blinding Lights (Official Video).mp3'),
+        'Blinding Lights',
+      );
+      expect(
+        OnlineLyricsService.cleanTag('Starboy [320kbps] (Official Audio)'),
+        'Starboy',
+      );
+      expect(
+        OnlineLyricsService.cleanTag('Midnight City (Remastered)'),
+        'Midnight City',
+      );
+    });
+
+    test('fetches exact match synced lyrics from /api/get', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+
+      server.listen((req) {
+        if (req.uri.path == '/api/get') {
+          req.response
+            ..statusCode = HttpStatus.ok
+            ..headers.contentType = ContentType.json
+            ..write(
+              jsonEncode({
+                'syncedLyrics': '[00:01.00] Hello world',
+                'plainLyrics': 'Hello world',
+                'instrumental': false,
+              }),
+            )
+            ..close();
+        } else {
+          req.response
+            ..statusCode = HttpStatus.notFound
+            ..close();
+        }
+      });
+
+      final service = OnlineLyricsService(
+        baseUri: Uri.parse('http://127.0.0.1:${server.port}'),
+      );
+      final result = await service.fetchLyrics(
+        title: 'Hello (Official Video)',
+        artist: 'Artist',
+        durationMs: 200000,
+      );
+
+      expect(result, isNotNull);
+      expect(result!.hasSynced, isTrue);
+      expect(result.syncedLyrics, '[00:01.00] Hello world');
+    });
+
+    test(
+      'falls back to /api/search when /api/get returns 404 and prefers synced + closest duration',
+      () async {
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(server.close);
+
+        server.listen((req) {
+          if (req.uri.path == '/api/get') {
+            req.response
+              ..statusCode = HttpStatus.notFound
+              ..close();
+          } else if (req.uri.path == '/api/search') {
+            req.response
+              ..statusCode = HttpStatus.ok
+              ..headers.contentType = ContentType.json
+              ..write(
+                jsonEncode([
+                  {
+                    'duration': 200,
+                    'plainLyrics': 'Plain only',
+                    'syncedLyrics': null,
+                    'instrumental': false,
+                  },
+                  {
+                    'duration': 310,
+                    'syncedLyrics': '[00:05.00] Far duration synced',
+                    'plainLyrics': 'Far duration',
+                    'instrumental': false,
+                  },
+                  {
+                    'duration': 201,
+                    'syncedLyrics': '[00:02.00] Exact duration synced',
+                    'plainLyrics': 'Exact duration',
+                    'instrumental': false,
+                  },
+                ]),
+              )
+              ..close();
+          }
+        });
+
+        final service = OnlineLyricsService(
+          baseUri: Uri.parse('http://127.0.0.1:${server.port}'),
+        );
+        final result = await service.fetchLyrics(
+          title: 'Track',
+          artist: 'Artist',
+          durationMs: 200000,
+        );
+
+        expect(result, isNotNull);
+        expect(result!.syncedLyrics, '[00:02.00] Exact duration synced');
+      },
+    );
+
+    test('handles instrumental tracks cleanly', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+
+      server.listen((req) {
+        req.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..write(
+            jsonEncode({
+              'syncedLyrics': null,
+              'plainLyrics': null,
+              'instrumental': true,
+            }),
+          )
+          ..close();
+      });
+
+      final service = OnlineLyricsService(
+        baseUri: Uri.parse('http://127.0.0.1:${server.port}'),
+      );
+      final result = await service.fetchLyrics(
+        title: 'Intro',
+        artist: 'Composer',
+      );
+
+      expect(result, isNotNull);
+      expect(result!.instrumental, isTrue);
+      expect(result.isEmpty, isFalse);
+    });
+  });
+}

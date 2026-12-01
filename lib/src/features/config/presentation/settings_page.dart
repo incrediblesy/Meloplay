@@ -178,19 +178,19 @@ class _SettingsPageState extends State<SettingsPage> {
 
     final list = ListView(
       physics: const BouncingScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(16, widget.embedded ? 14 : 8, 16, 28),
+      padding: EdgeInsets.fromLTRB(16, widget.embedded ? 8 : 8, 16, 28),
       children: [
         if (widget.embedded) ...[
           Text(
             l10n.tr('settings'),
             style: TextStyle(
-              fontSize: 28,
+              fontSize: 22,
               fontWeight: FontWeight.w800,
-              letterSpacing: -0.6,
+              letterSpacing: -0.5,
               color: colorScheme.onSurface,
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
         ],
         DeveloperCard(
           name: 'Shokh',

@@ -88,11 +88,15 @@ class JustAudioPlayer implements MusicPlayer {
   final StreamController<List<SongModel>> _queueController =
       StreamController<List<SongModel>>.broadcast();
   StreamSubscription<int?>? _recentTrackSub;
+  StreamSubscription<bool>? _playingCountSub;
   StreamSubscription<Duration>? _positionPersistSub;
   StreamSubscription<void>? _becomingNoisySub;
   StreamSubscription<AudioInterruptionEvent>? _interruptionSub;
   StreamSubscription<Set<String>>? _favoritesSub;
   DateTime _lastPositionSaveTime = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime _lastCountedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  String? _lastCountedSongId;
+  bool _isLoadingSequence = false;
   double _targetVolume = 1.0;
 
   // ==================== CONVERTER METHODS ====================
@@ -254,6 +258,7 @@ class JustAudioPlayer implements MusicPlayer {
         config: const AudioServiceConfig(
           androidNotificationChannelId: 'com.sy.meloplay.channel.audio',
           androidNotificationChannelName: 'Meloplay',
+          androidNotificationIcon: 'mipmap/ic_launcher',
           androidNotificationOngoing: true,
           androidStopForegroundOnPause: true,
         ),
@@ -266,16 +271,12 @@ class JustAudioPlayer implements MusicPlayer {
       }
     }
 
-    _recentTrackSub = _player.currentIndexStream.listen((index) {
-      if (index != null &&
-          _currentPlaylist.isNotEmpty &&
-          index >= 0 &&
-          index < _currentPlaylist.length) {
-        final songId = _currentPlaylist[index].id.toString();
-        _songRepository.addToRecentlyPlayed(songId);
-        _songRepository.incrementPlayCount(songId);
-      }
-    });
+    _recentTrackSub = _player.currentIndexStream.listen(
+      (_) => _recordCurrentTrackIfPlaying(),
+    );
+    _playingCountSub = _player.playingStream.listen(
+      (_) => _recordCurrentTrackIfPlaying(),
+    );
 
     final savedLoopIndex = _storage.getNullable<int>(HiveBox.loopModeKey);
     if (savedLoopIndex != null &&
@@ -381,7 +382,9 @@ class JustAudioPlayer implements MusicPlayer {
         HiveBox.equalizerBandsKey,
       );
       if (savedBands != null) {
-        final params = await _equalizer.parameters;
+        final params = await _equalizer.parameters.timeout(
+          const Duration(milliseconds: 500),
+        );
         for (var i = 0; i < params.bands.length && i < savedBands.length; i++) {
           final gain = (savedBands[i] as num).toDouble();
           await params.bands[i].setGain(gain);
@@ -394,12 +397,34 @@ class JustAudioPlayer implements MusicPlayer {
     }
   }
 
+  void _recordCurrentTrackIfPlaying() {
+    if (_isLoadingSequence || !_player.playing) return;
+    final index = _player.currentIndex;
+    if (index != null &&
+        _currentPlaylist.isNotEmpty &&
+        index >= 0 &&
+        index < _currentPlaylist.length) {
+      final songId = _currentPlaylist[index].id.toString();
+      final now = DateTime.now();
+      if (songId == _lastCountedSongId &&
+          now.difference(_lastCountedAt).inSeconds < 3) {
+        return;
+      }
+      if (songId == _lastCountedSongId) return;
+      _lastCountedSongId = songId;
+      _lastCountedAt = now;
+      _songRepository.addToRecentlyPlayed(songId);
+      _songRepository.incrementPlayCount(songId);
+    }
+  }
+
   @override
   Future<void> load(
     MediaItem mediaItem,
     List<SongModel> playlist, {
     bool play = true,
   }) async {
+    _isLoadingSequence = true;
     try {
       final playableSongs = playlist
           .where((s) => s.uri != null && s.uri!.isNotEmpty)
@@ -413,12 +438,17 @@ class JustAudioPlayer implements MusicPlayer {
       );
       final safeIndex = initialIndex >= 0 ? initialIndex : 0;
 
+      if (play) {
+        _lastCountedSongId = null;
+      }
+
       if (sources.isNotEmpty) {
         await _player.setAudioSources(
           sources,
           initialIndex: safeIndex.clamp(0, sources.length - 1),
           initialPosition: Duration.zero,
         );
+        unawaited(_restoreEqualizerSettings());
       } else {
         await _player.setAudioSources(const []);
       }
@@ -426,14 +456,19 @@ class JustAudioPlayer implements MusicPlayer {
       _syncHandlerQueue(currentIndex: initialIndex >= 0 ? initialIndex : null);
       await savePlaylist();
 
+      _isLoadingSequence = false;
       if (play && sources.isNotEmpty) {
         await _player.play();
+        _recordCurrentTrackIfPlaying();
       }
     } catch (e) {
+      _isLoadingSequence = false;
       if (kDebugMode) {
         debugPrint('Error loading playlist: $e');
       }
       rethrow;
+    } finally {
+      _isLoadingSequence = false;
     }
   }
 
@@ -602,14 +637,19 @@ class JustAudioPlayer implements MusicPlayer {
   @override
   Future<bool> isEqualizerEnabled() async {
     if (!Platform.isAndroid) return false;
-    return _equalizer.enabled;
+    return _storage.getValue<bool>(
+      HiveBox.equalizerEnabledKey,
+      defaultValue: _equalizer.enabled,
+    );
   }
 
   @override
   Future<void> setEqualizerEnabled(bool enabled) async {
     await _storage.setValue(HiveBox.equalizerEnabledKey, enabled);
     if (Platform.isAndroid) {
-      await _equalizer.setEnabled(enabled);
+      try {
+        await _equalizer.setEnabled(enabled);
+      } catch (_) {}
     }
   }
 
@@ -617,7 +657,9 @@ class JustAudioPlayer implements MusicPlayer {
   Future<AndroidEqualizerParameters?> getEqualizerParameters() async {
     if (!Platform.isAndroid) return null;
     try {
-      return await _equalizer.parameters.timeout(const Duration(seconds: 2));
+      return await _equalizer.parameters.timeout(
+        const Duration(milliseconds: 800),
+      );
     } catch (_) {
       return null;
     }
@@ -626,25 +668,43 @@ class JustAudioPlayer implements MusicPlayer {
   @override
   Future<void> setEqualizerBandLevel(int bandIndex, double gain) async {
     if (!Platform.isAndroid) return;
-    final params = await _equalizer.parameters;
-    if (bandIndex < 0 || bandIndex >= params.bands.length) return;
-    await params.bands[bandIndex].setGain(gain);
-
-    final levels = params.bands.map((b) => b.gain).toList();
+    final stored = _storage.getNullable<List<dynamic>>(
+      HiveBox.equalizerBandsKey,
+    );
+    final levels = stored != null
+        ? stored.map((e) => (e as num).toDouble()).toList()
+        : List<double>.filled(5, 0.0);
+    while (levels.length <= bandIndex) {
+      levels.add(0.0);
+    }
+    levels[bandIndex] = gain;
     await _storage.setValue(HiveBox.equalizerBandsKey, levels);
+
+    try {
+      final params = await _equalizer.parameters.timeout(
+        const Duration(milliseconds: 500),
+      );
+      if (bandIndex >= 0 && bandIndex < params.bands.length) {
+        await params.bands[bandIndex].setGain(gain);
+      }
+    } catch (_) {}
   }
 
   @override
   Future<void> resetEqualizer() async {
     if (!Platform.isAndroid) return;
-    final params = await _equalizer.parameters;
-    for (final band in params.bands) {
-      await band.setGain(0.0);
-    }
     await _storage.setValue(
       HiveBox.equalizerBandsKey,
-      List<double>.filled(params.bands.length, 0.0),
+      List<double>.filled(5, 0.0),
     );
+    try {
+      final params = await _equalizer.parameters.timeout(
+        const Duration(milliseconds: 500),
+      );
+      for (final band in params.bands) {
+        await band.setGain(0.0);
+      }
+    } catch (_) {}
   }
 
   // ==================== UTILITIES ====================
@@ -678,6 +738,7 @@ class JustAudioPlayer implements MusicPlayer {
   Future<void> dispose() async {
     _initFuture = null;
     await _recentTrackSub?.cancel();
+    await _playingCountSub?.cancel();
     await _positionPersistSub?.cancel();
     await _becomingNoisySub?.cancel();
     await _interruptionSub?.cancel();

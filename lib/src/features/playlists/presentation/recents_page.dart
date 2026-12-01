@@ -177,7 +177,7 @@ class _RecentsPageState extends State<RecentsPage> {
                     ),
                   ),
                   SliverFixedExtentList(
-                    itemExtent: 70,
+                    itemExtent: 68,
                     delegate: SliverChildBuilderDelegate(
                       (context, index) => RepaintBoundary(
                         child: SongListTile(song: songs[index], songs: songs),

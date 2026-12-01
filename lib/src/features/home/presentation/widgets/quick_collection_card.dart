@@ -33,13 +33,13 @@ class QuickCollectionCard extends StatelessWidget {
           );
 
     final badge = Container(
-      width: 40,
-      height: 40,
+      width: 34,
+      height: 34,
       decoration: BoxDecoration(
         color: accent.withValues(alpha: 0.2),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
       ),
-      child: Icon(icon, color: accent, size: 22),
+      child: Icon(icon, color: accent, size: 18),
     );
 
     final texts = Column(
@@ -50,18 +50,18 @@ class QuickCollectionCard extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: 15.5,
+            fontSize: 14,
             fontWeight: FontWeight.w700,
             color: Theme.of(context).colorScheme.onSurface,
           ),
         ),
-        const SizedBox(height: 2),
+        const SizedBox(height: 1.5),
         Text(
           subtitle,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: 12,
+            fontSize: 11.5,
             color: Theme.of(
               context,
             ).colorScheme.onSurface.withValues(alpha: 0.62),
@@ -72,14 +72,14 @@ class QuickCollectionCard extends StatelessWidget {
 
     return Material(
       color: bg,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(14),
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: accent.withValues(alpha: isDark ? 0.35 : 0.22),
             ),
@@ -88,10 +88,11 @@ class QuickCollectionCard extends StatelessWidget {
               ? Row(
                   children: [
                     badge,
-                    const SizedBox(width: 14),
+                    const SizedBox(width: 12),
                     Expanded(child: texts),
                     Icon(
                       Icons.chevron_right_rounded,
+                      size: 20,
                       color: Theme.of(
                         context,
                       ).colorScheme.onSurface.withValues(alpha: 0.45),
@@ -100,7 +101,7 @@ class QuickCollectionCard extends StatelessWidget {
                 )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [badge, const SizedBox(height: 14), texts],
+                  children: [badge, const SizedBox(height: 10), texts],
                 ),
         ),
       ),

@@ -12,7 +12,6 @@ import 'package:meloplay/src/core/shared/buttons/previous_button.dart';
 import 'package:meloplay/src/core/shared/buttons/repeat_button.dart';
 import 'package:meloplay/src/core/shared/buttons/shuffle_button.dart';
 import 'package:meloplay/src/core/shared/cached_artwork.dart';
-import 'package:meloplay/src/core/shared/lyrics_sheet.dart';
 import 'package:meloplay/src/core/shared/marquee_text.dart';
 import 'package:meloplay/src/core/shared/seek_bar.dart';
 import 'package:meloplay/src/core/shared/sleep_timer_dialog.dart';
@@ -23,6 +22,7 @@ import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/features/player/presentation/widgets/playback_speed_sheet.dart';
 import 'package:meloplay/src/features/player/presentation/widgets/player_ambient_glow.dart';
 import 'package:meloplay/src/features/player/presentation/widgets/player_dock_action.dart';
+import 'package:meloplay/src/features/player/presentation/widgets/player_lyrics_view.dart';
 import 'package:meloplay/src/features/player/presentation/widgets/sleep_timer_indicator.dart';
 import 'package:meloplay/src/features/playlists/bloc/song/song_bloc.dart';
 import 'package:on_audio_query/on_audio_query.dart';
@@ -41,6 +41,7 @@ class PlayerPage extends StatefulWidget {
 class _PlayerPageState extends State<PlayerPage> {
   Color? _ambientColor;
   int? _lastColorSongId;
+  bool _showLyrics = false;
 
   void _resolveAmbientColor(int songId) {
     if (_lastColorSongId == songId) return;
@@ -157,7 +158,11 @@ class _PlayerPageState extends State<PlayerPage> {
                           ? const Center(child: CircularProgressIndicator())
                           : LayoutBuilder(
                               builder: (context, constraints) {
-                                if (constraints.maxWidth > 680) {
+                                final isLandscape =
+                                    constraints.maxWidth >
+                                        constraints.maxHeight ||
+                                    constraints.maxWidth > 680;
+                                if (isLandscape) {
                                   return _buildLandscapeLayout(
                                     context,
                                     mediaItem,
@@ -178,21 +183,28 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
-  Widget _buildTopHeader(BuildContext context, MediaItem mediaItem) {
+  Widget _buildTopHeader(
+    BuildContext context,
+    MediaItem mediaItem, {
+    bool compact = false,
+  }) {
     final colorScheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+      padding: compact
+          ? const EdgeInsets.fromLTRB(8, 2, 8, 0)
+          : const EdgeInsets.fromLTRB(8, 6, 8, 4),
       child: Column(
         children: [
-          Container(
-            width: 36,
-            height: 4,
-            margin: const EdgeInsets.only(bottom: 6),
-            decoration: BoxDecoration(
-              color: colorScheme.onSurface.withValues(alpha: 0.22),
-              borderRadius: BorderRadius.circular(4),
+          if (!compact)
+            Container(
+              width: 36,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 6),
+              decoration: BoxDecoration(
+                color: colorScheme.onSurface.withValues(alpha: 0.22),
+                borderRadius: BorderRadius.circular(4),
+              ),
             ),
-          ),
           Row(
             children: [
               SizedBox(
@@ -210,27 +222,57 @@ class _PlayerPageState extends State<PlayerPage> {
               Expanded(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      AppLocalizations.of(context).tr('nowPlaying'),
-                      style: TextStyle(
-                        color: colorScheme.onSurface.withValues(alpha: 0.52),
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.2,
-                      ),
-                    ),
-                    if (mediaItem.album != null && mediaItem.album!.isNotEmpty)
-                      MarqueeText(
-                        mediaItem.album!,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: colorScheme.onSurface.withValues(alpha: 0.85),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                  ],
+                  children: _showLyrics
+                      ? [
+                          MarqueeText(
+                            mediaItem.title,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: colorScheme.onSurface,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (mediaItem.artist != null &&
+                              mediaItem.artist!.isNotEmpty)
+                            MarqueeText(
+                              mediaItem.artist!,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: colorScheme.onSurface.withValues(
+                                  alpha: 0.62,
+                                ),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                        ]
+                      : [
+                          Text(
+                            AppLocalizations.of(context).tr('nowPlaying'),
+                            style: TextStyle(
+                              color: colorScheme.onSurface.withValues(
+                                alpha: 0.52,
+                              ),
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.2,
+                            ),
+                          ),
+                          if (mediaItem.album != null &&
+                              mediaItem.album!.isNotEmpty)
+                            MarqueeText(
+                              mediaItem.album!,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: colorScheme.onSurface.withValues(
+                                  alpha: 0.85,
+                                ),
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                        ],
                 ),
               ),
               SizedBox(
@@ -251,28 +293,63 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
+  Widget _buildMainStage(
+    BuildContext context,
+    MediaItem mediaItem, {
+    required bool isLandscape,
+  }) {
+    final songModel = _currentSongModel(context, mediaItem);
+    final showingLyrics = _showLyrics && songModel != null;
+
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 260),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      child: showingLyrics
+          ? PlayerLyricsView(
+              key: const ValueKey('player_lyrics_stage'),
+              song: songModel,
+            )
+          : Padding(
+              key: const ValueKey('player_artwork_stage'),
+              padding: isLandscape
+                  ? EdgeInsets.zero
+                  : const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
+              child: Center(child: _buildArtwork(context, mediaItem)),
+            ),
+    );
+  }
+
   Widget _buildPortraitLayout(BuildContext context, MediaItem mediaItem) {
     return Column(
       children: [
         _buildTopHeader(context, mediaItem),
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
-            child: Center(child: _buildArtwork(context, mediaItem)),
-          ),
+          child: _buildMainStage(context, mediaItem, isLandscape: false),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 14),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _buildTrackHeader(context, mediaItem),
-              const SizedBox(height: 12),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                child: _showLyrics
+                    ? const SizedBox.shrink()
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _buildTrackHeader(context, mediaItem),
+                          const SizedBox(height: 12),
+                        ],
+                      ),
+              ),
               const SeekBar(),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               _buildControlButtons(context),
               const SleepTimerIndicator(),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
               _buildUtilityDock(context, mediaItem),
             ],
           ),
@@ -284,30 +361,35 @@ class _PlayerPageState extends State<PlayerPage> {
   Widget _buildLandscapeLayout(BuildContext context, MediaItem mediaItem) {
     return Column(
       children: [
-        _buildTopHeader(context, mediaItem),
+        _buildTopHeader(context, mediaItem, compact: true),
         Expanded(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(28, 8, 28, 20),
+            padding: const EdgeInsets.fromLTRB(24, 4, 24, 12),
             child: Row(
               children: [
                 Expanded(
-                  child: Center(child: _buildArtwork(context, mediaItem)),
+                  flex: _showLyrics ? 3 : 2,
+                  child: _buildMainStage(context, mediaItem, isLandscape: true),
                 ),
-                const SizedBox(width: 32),
+                const SizedBox(width: 24),
                 Expanded(
-                  flex: 2,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      _buildTrackHeader(context, mediaItem),
-                      const SizedBox(height: 20),
-                      const SeekBar(),
-                      const SizedBox(height: 18),
-                      _buildControlButtons(context),
-                      const SleepTimerIndicator(),
-                      const SizedBox(height: 18),
-                      _buildUtilityDock(context, mediaItem),
-                    ],
+                  flex: 3,
+                  child: Center(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _buildTrackHeader(context, mediaItem),
+                          const SizedBox(height: 10),
+                          const SeekBar(),
+                          const SizedBox(height: 10),
+                          _buildControlButtons(context),
+                          const SleepTimerIndicator(),
+                          const SizedBox(height: 10),
+                          _buildUtilityDock(context, mediaItem),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -323,7 +405,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final artSize = constraints.biggest.shortestSide.clamp(160.0, 340.0);
+        final artSize = constraints.biggest.shortestSide.clamp(0.0, 340.0);
 
         return GestureDetector(
           onHorizontalDragEnd: (details) {
@@ -400,21 +482,21 @@ class _PlayerPageState extends State<PlayerPage> {
                 MarqueeText(
                   mediaItem.title,
                   style: TextStyle(
-                    fontSize: 21,
+                    fontSize: 19,
                     height: 1.2,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.4,
                     color: colorScheme.onSurface,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 3),
                 Row(
                   children: [
                     Flexible(
                       child: MarqueeText(
                         mediaItem.artist ?? 'Unknown Artist',
                         style: TextStyle(
-                          fontSize: 14.5,
+                          fontSize: 13.5,
                           fontWeight: FontWeight.w500,
                           color: colorScheme.onSurface.withValues(alpha: 0.64),
                         ),
@@ -471,49 +553,52 @@ class _PlayerPageState extends State<PlayerPage> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        const SizedBox(width: 48, height: 48, child: Center(child: ShuffleButton())),
-        const SizedBox(width: 48, height: 48, child: Center(child: PreviousButton())),
+        const SizedBox(width: 44, height: 44, child: Center(child: ShuffleButton())),
+        const SizedBox(width: 44, height: 44, child: Center(child: PreviousButton())),
         Container(
-          width: 72,
-          height: 72,
+          width: 64,
+          height: 64,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: colorScheme.primary,
             boxShadow: [
               BoxShadow(
-                color: colorScheme.primary.withValues(alpha: 0.36),
-                blurRadius: 18,
-                offset: const Offset(0, 6),
+                color: colorScheme.primary.withValues(alpha: 0.34),
+                blurRadius: 16,
+                offset: const Offset(0, 5),
               ),
             ],
           ),
           child: Center(
-            child: PlayPauseButton(width: 30, color: colorScheme.onPrimary),
+            child: PlayPauseButton(width: 26, color: colorScheme.onPrimary),
           ),
         ),
-        const SizedBox(width: 48, height: 48, child: Center(child: NextButton())),
-        const SizedBox(width: 48, height: 48, child: Center(child: RepeatButton())),
+        const SizedBox(width: 44, height: 44, child: Center(child: NextButton())),
+        const SizedBox(width: 44, height: 44, child: Center(child: RepeatButton())),
       ],
     );
   }
 
   Widget _buildUtilityDock(BuildContext context, MediaItem mediaItem) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       decoration: BoxDecoration(
         color: ThemeColors.cardSurface(context),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: ThemeColors.borderColor(context)),
       ),
       child: Row(
         children: [
           Expanded(
             child: PlayerDockAction(
-              icon: Icons.lyrics_outlined,
+              icon: _showLyrics
+                  ? Icons.lyrics_rounded
+                  : Icons.lyrics_outlined,
               label: AppLocalizations.of(context).tr('lyrics'),
+              isActive: _showLyrics,
               onTap: () {
-                final song = _currentSongModel(context, mediaItem);
-                if (song != null) showLyricsSheet(context, song);
+                HapticFeedback.selectionClick();
+                setState(() => _showLyrics = !_showLyrics);
               },
             ),
           ),

@@ -31,5 +31,29 @@ void main() {
       expect(const AppLocalizations(Locale('uz')).tr('songs'), 'Qo‘shiqlar');
       expect(const AppLocalizations(Locale('es')).tr('songs'), 'Canciones');
     });
+
+    test('all supported locales have exact key parity with English and non-empty values', () {
+      final enKeys = AppLocalizations.keysForLocale('en');
+      expect(enKeys, isNotEmpty);
+
+      for (final locale in AppLocalizations.supportedLocales) {
+        final code = locale.languageCode;
+        final localeKeys = AppLocalizations.keysForLocale(code);
+        expect(
+          localeKeys,
+          equals(enKeys),
+          reason: 'Locale "$code" key set mismatch with English',
+        );
+
+        final l10n = AppLocalizations(locale);
+        for (final key in enKeys) {
+          expect(
+            l10n.tr(key).trim(),
+            isNotEmpty,
+            reason: 'Locale "$code" has empty translation for "$key"',
+          );
+        }
+      }
+    });
   });
 }

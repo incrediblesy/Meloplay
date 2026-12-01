@@ -181,7 +181,7 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
                   ),
                 ),
                 SliverFixedExtentList(
-                  itemExtent: 70,
+                  itemExtent: 68,
                   delegate: SliverChildBuilderDelegate(
                     (context, index) => RepaintBoundary(
                       child: SongListTile(

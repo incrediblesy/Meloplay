@@ -88,7 +88,7 @@ class _GenrePageState extends State<GenrePage> {
                     )
                   else
                     SliverFixedExtentList(
-                      itemExtent: 70,
+                      itemExtent: 68,
                       delegate: SliverChildBuilderDelegate(
                         (context, index) => RepaintBoundary(
                           child: SongListTile(

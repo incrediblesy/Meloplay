@@ -22,11 +22,11 @@ class SettingsGroup extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 8),
+          padding: const EdgeInsets.only(left: 4, bottom: 6),
           child: Text(
             title,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 12,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.4,
               color: colorScheme.primary,
@@ -36,7 +36,7 @@ class SettingsGroup extends StatelessWidget {
         Material(
           color: cardColor,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(15),
             side: BorderSide(color: ThemeColors.borderColor(context)),
           ),
           clipBehavior: Clip.antiAlias,
@@ -47,8 +47,8 @@ class SettingsGroup extends StatelessWidget {
                 if (i < children.length - 1)
                   Divider(
                     height: 1,
-                    indent: 60,
-                    endIndent: 16,
+                    indent: 56,
+                    endIndent: 14,
                     color: colorScheme.outlineVariant.withValues(
                       alpha: isDark ? 0.14 : 0.3,
                     ),
@@ -83,21 +83,22 @@ class SettingsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return ListTile(
+      dense: true,
       onTap: onTap,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
       leading: Container(
-        width: 38,
-        height: 38,
+        width: 34,
+        height: 34,
         decoration: BoxDecoration(
           color: colorScheme.primary.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(9),
         ),
-        child: Icon(icon, size: 20, color: colorScheme.primary),
+        child: Icon(icon, size: 18, color: colorScheme.primary),
       ),
       title: Text(
         title,
         style: TextStyle(
-          fontSize: 15,
+          fontSize: 14,
           fontWeight: FontWeight.w600,
           color: colorScheme.onSurface,
         ),
@@ -105,13 +106,14 @@ class SettingsRow extends StatelessWidget {
       subtitle: Text(
         subtitle,
         style: TextStyle(
-          fontSize: 12.5,
+          fontSize: 12,
           color: colorScheme.onSurface.withValues(alpha: 0.6),
         ),
       ),
       trailing: showChevron
           ? Icon(
               Icons.chevron_right_rounded,
+              size: 20,
               color: colorScheme.onSurface.withValues(alpha: 0.4),
             )
           : null,

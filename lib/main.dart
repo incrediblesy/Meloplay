@@ -20,6 +20,11 @@ import 'package:meloplay/src/features/playlists/bloc/song/song_bloc.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Keep decoded album/artist artwork hot in memory during fast scrolling.
+  PaintingBinding.instance.imageCache
+    ..maximumSize = 400
+    ..maximumSizeBytes = 120 << 20;
+
   // Initialize Hive storage & playlist DB in parallel
   final playlistDb = PlaylistDB();
   final storageFuture = HiveAppStorage.initAndOpen();

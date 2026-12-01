@@ -26,8 +26,12 @@ class SongBloc extends Bloc<SongEvent, SongState> {
   ) async {
     emit(DeleteSongInProgress());
     try {
-      await _repository.deleteSong(event.song);
-      emit(DeleteSongSuccess());
+      final deleted = await _repository.deleteSong(event.song);
+      if (deleted) {
+        emit(DeleteSongSuccess());
+      } else {
+        emit(DeleteSongFailure('Deletion cancelled'));
+      }
     } catch (e) {
       emit(DeleteSongFailure(e.toString()));
     }

@@ -79,7 +79,7 @@ class _UpNextBody extends StatelessWidget {
               final isCurrent = index == state.currentIndex;
 
               return Material(
-                key: ValueKey('upnext_${song.id}_$index'),
+                key: ValueKey('upnext_${song.id}'),
                 color: isCurrent
                     ? colorScheme.primary.withValues(alpha: 0.14)
                     : Colors.transparent,

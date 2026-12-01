@@ -15,6 +15,9 @@ class MeloplayAudioHandler extends BaseAudioHandler
   final Future<void> Function(String songId)? onToggleFavorite;
   final bool Function(String songId)? isFavorite;
   StreamSubscription<PlaybackEvent>? _playbackEventSub;
+  StreamSubscription<bool>? _playingSub;
+  StreamSubscription<bool>? _shuffleSub;
+  StreamSubscription<LoopMode>? _loopSub;
   StreamSubscription<int?>? _currentIndexSub;
   StreamSubscription<Duration?>? _durationSub;
 
@@ -24,6 +27,15 @@ class MeloplayAudioHandler extends BaseAudioHandler
     this.isFavorite,
   }) {
     _playbackEventSub = _player.playbackEventStream.listen(_broadcastState);
+    _playingSub = _player.playingStream.listen(
+      (_) => _broadcastState(_player.playbackEvent),
+    );
+    _shuffleSub = _player.shuffleModeEnabledStream.listen(
+      (_) => _broadcastState(_player.playbackEvent),
+    );
+    _loopSub = _player.loopModeStream.listen(
+      (_) => _broadcastState(_player.playbackEvent),
+    );
     _currentIndexSub = _player.currentIndexStream.listen(_updateCurrentMediaItem);
     _durationSub = _player.durationStream.listen(_syncMediaItemDuration);
   }
@@ -48,9 +60,11 @@ class MeloplayAudioHandler extends BaseAudioHandler
     if (index != null && index >= 0 && index < currentQueue.length) {
       final item = currentQueue[index];
       mediaItem.add(item);
+      _broadcastState(_player.playbackEvent);
       unawaited(_resolveNotificationArtUri(item));
     } else if (currentQueue.isEmpty) {
       mediaItem.add(null);
+      _broadcastState(_player.playbackEvent);
     }
   }
 
@@ -111,6 +125,11 @@ class MeloplayAudioHandler extends BaseAudioHandler
           ),
         ],
         systemActions: const {
+          MediaAction.play,
+          MediaAction.pause,
+          MediaAction.playPause,
+          MediaAction.skipToNext,
+          MediaAction.skipToPrevious,
           MediaAction.seek,
           MediaAction.seekForward,
           MediaAction.seekBackward,
@@ -219,6 +238,9 @@ class MeloplayAudioHandler extends BaseAudioHandler
 
   Future<void> disposeHandler() async {
     await _playbackEventSub?.cancel();
+    await _playingSub?.cancel();
+    await _shuffleSub?.cancel();
+    await _loopSub?.cancel();
     await _currentIndexSub?.cancel();
     await _durationSub?.cancel();
   }

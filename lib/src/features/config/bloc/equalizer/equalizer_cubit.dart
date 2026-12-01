@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
 import 'package:meloplay/src/core/services/app_storage.dart';
@@ -28,22 +30,57 @@ class EqualizerCubit extends Cubit<EqualizerState> {
     emit(state.copyWith(status: EqualizerStatus.loading));
     try {
       final params = await _musicPlayer.getEqualizerParameters();
-      if (params == null || params.bands.isEmpty) {
-        emit(
-          state.copyWith(
-            status: EqualizerStatus.unsupported,
-            enabled: false,
-            bands: const [],
-          ),
-        );
-        return;
-      }
-
-      final enabled = await _musicPlayer.isEqualizerEnabled();
       final preset = _storage.getValue<String>(
         HiveBox.equalizerPresetKey,
         defaultValue: 'Flat',
       );
+      final enabled = await _musicPlayer.isEqualizerEnabled();
+
+      if (params == null || params.bands.isEmpty) {
+        if (!Platform.isAndroid) {
+          emit(
+            state.copyWith(
+              status: EqualizerStatus.unsupported,
+              enabled: false,
+              bands: const [],
+            ),
+          );
+          return;
+        }
+
+        // On Android, AndroidEqualizer.parameters does not resolve until an
+        // audio session is open. Show persisted/default 5-band controls so
+        // users can configure EQ before starting playback.
+        const defaultFreqs = [60.0, 230.0, 910.0, 3600.0, 14000.0];
+        final savedBands = _storage.getNullable<List<dynamic>>(
+          HiveBox.equalizerBandsKey,
+        );
+        final fallbackBands = List<EqualizerBand>.generate(
+          defaultFreqs.length,
+          (i) {
+            final saved = (savedBands != null && i < savedBands.length)
+                ? (savedBands[i] as num).toDouble().clamp(-15.0, 15.0)
+                : 0.0;
+            return EqualizerBand(
+              index: i,
+              centerFrequencyHz: defaultFreqs[i],
+              gain: saved,
+              minDecibels: -15.0,
+              maxDecibels: 15.0,
+            );
+          },
+        );
+
+        emit(
+          state.copyWith(
+            status: EqualizerStatus.loaded,
+            enabled: enabled,
+            bands: fallbackBands,
+            selectedPreset: preset,
+          ),
+        );
+        return;
+      }
 
       final bands = params.bands
           .map(

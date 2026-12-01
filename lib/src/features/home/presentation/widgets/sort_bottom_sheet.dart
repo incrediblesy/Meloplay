@@ -51,61 +51,61 @@ class _SortBottomSheetState extends State<SortBottomSheet> {
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
 
-    return SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            l10n.tr('sortBy'),
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.4,
-              color: colorScheme.primary,
-            ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l10n.tr('sortBy'),
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.4,
+            color: colorScheme.primary,
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: SongSortType.values.map((sortType) {
-              final selected = _currentSortType == sortType.index;
-              final label = sortType.name.capitalize().replaceAll('_', ' ');
-              return ChoiceChip(
-                label: Text(label),
-                selected: selected,
-                showCheckmark: false,
-                selectedColor: colorScheme.primary,
-                backgroundColor: colorScheme.surfaceContainerHighest.withValues(
-                  alpha: 0.45,
-                ),
-                side: BorderSide.none,
-                labelStyle: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: selected
-                      ? colorScheme.onPrimary
-                      : colorScheme.onSurface,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                onSelected: (_) =>
-                    setState(() => _currentSortType = sortType.index),
-              );
-            }).toList(),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: SongSortType.values.map((sortType) {
+            final selected = _currentSortType == sortType.index;
+            final label = sortType.name.capitalize().replaceAll('_', ' ');
+            return ChoiceChip(
+              visualDensity: VisualDensity.compact,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              label: Text(label),
+              selected: selected,
+              showCheckmark: false,
+              selectedColor: colorScheme.primary,
+              backgroundColor: colorScheme.surfaceContainerHighest.withValues(
+                alpha: 0.45,
+              ),
+              side: BorderSide.none,
+              labelStyle: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: selected ? colorScheme.onPrimary : colorScheme.onSurface,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(11),
+              ),
+              onSelected: (_) =>
+                  setState(() => _currentSortType = sortType.index),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          l10n.tr('order'),
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.4,
+            color: colorScheme.primary,
           ),
-          const SizedBox(height: 18),
-          Text(
-            l10n.tr('order'),
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.4,
-              color: colorScheme.primary,
-            ),
-          ),
-          const SizedBox(height: 10),
+        ),
+        const SizedBox(height: 8),
           SegmentedButton<int>(
             showSelectedIcon: false,
             style: appSegmentedButtonStyle(context),
@@ -146,9 +146,9 @@ class _SortBottomSheetState extends State<SortBottomSheet> {
                     Navigator.of(context).pop();
                   },
                   style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(46),
+                    minimumSize: const Size.fromHeight(42),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
                   child: Text(l10n.tr('apply')),
@@ -157,7 +157,6 @@ class _SortBottomSheetState extends State<SortBottomSheet> {
             ],
           ),
         ],
-      ),
     );
   }
 }

@@ -12,6 +12,7 @@ part 'player_state.dart';
 class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   final MusicPlayer _player;
   Timer? _sleepTimer;
+  bool _isReorderingQueue = false;
 
   StreamSubscription? _positionSub;
   StreamSubscription? _indexSub;
@@ -72,9 +73,32 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     on<PlayerAddToQueueNext>((e, emit) => _player.addToQueueNext(e.song));
     on<PlayerRemoveFromQueue>((e, emit) => _player.removeFromQueue(e.index));
     on<PlayerRemoveSongById>((e, emit) => _player.removeSongById(e.songId));
-    on<PlayerMoveInQueue>(
-      (e, emit) => _player.moveInQueue(e.oldIndex, e.newIndex),
-    );
+    on<PlayerMoveInQueue>((e, emit) async {
+      final list = List<SongModel>.from(state.playlist);
+      if (e.oldIndex >= 0 &&
+          e.oldIndex < list.length &&
+          e.newIndex >= 0 &&
+          e.newIndex < list.length &&
+          e.oldIndex != e.newIndex) {
+        final moved = list.removeAt(e.oldIndex);
+        list.insert(e.newIndex, moved);
+        var nextIndex = state.currentIndex;
+        if (nextIndex == e.oldIndex) {
+          nextIndex = e.newIndex;
+        } else if (e.oldIndex < nextIndex && e.newIndex >= nextIndex) {
+          nextIndex -= 1;
+        } else if (e.oldIndex > nextIndex && e.newIndex <= nextIndex) {
+          nextIndex += 1;
+        }
+        emit(state.copyWith(playlist: list, currentIndex: nextIndex));
+      }
+      _isReorderingQueue = true;
+      try {
+        await _player.moveInQueue(e.oldIndex, e.newIndex);
+      } finally {
+        _isReorderingQueue = false;
+      }
+    });
     on<PlayerClearQueue>((e, emit) async {
       await _player.clearQueue();
       emit(
@@ -222,10 +246,15 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   }
 
   void _onIndexChanged(PlayerIndexChanged event, Emitter<PlayerState> emit) {
+    if (_isReorderingQueue) return;
     final index = event.index;
     if (index == null || index < 0 || index >= state.playlist.length) return;
 
     final song = state.playlist[index];
+    if (state.currentIndex == index &&
+        state.currentSong?.id == song.id.toString()) {
+      return;
+    }
 
     emit(
       state.copyWith(

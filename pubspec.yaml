@@ -1,7 +1,7 @@
 name: meloplay
 description: "A clean, fast, offline-first local music player for Android built with Flutter and Material 3."
 publish_to: "none" # Remove this line if you wish to publish to pub.dev
-version: 2.0.0+1
+version: 2.0.1+2
 
 environment:
   sdk: ">=3.14.0 <4.0.0"
@@ -31,6 +31,8 @@ dependencies:
   permission_handler: ^13.0.2 # get permission
   share_plus: ^13.3.1 # share song
   url_launcher: ^6.3.3 # open url
+  dynamic_color: ^2.1.0
+  google_fonts: ^9.0.0
 
 dev_dependencies:
   flutter_test:

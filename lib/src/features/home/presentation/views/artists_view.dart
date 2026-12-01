@@ -6,7 +6,6 @@ import 'package:meloplay/src/core/shared/cached_artwork.dart';
 import 'package:meloplay/src/core/shared/collection_actions.dart';
 import 'package:meloplay/src/core/shared/empty_state_view.dart';
 import 'package:meloplay/src/core/shared/quick_play_button.dart';
-import 'package:meloplay/src/core/theme/theme_colors.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 
@@ -61,7 +60,8 @@ class _ArtistsViewState extends State<ArtistsView> {
                   : 2;
 
               return GridView.builder(
-                physics: const BouncingScrollPhysics(),
+                scrollCacheExtent: const ScrollCacheExtent.pixels(500),
+                physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                 addAutomaticKeepAlives: false,
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -92,37 +92,46 @@ class _ArtistCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final l10n = AppLocalizations.of(context);
     final trackCount = artist.numberOfTracks ?? 0;
+    final countLabel =
+        '$trackCount ${l10n.tr(trackCount == 1 ? 'songSingular' : 'songPlural')}';
 
     Future<List<SongModel>> fetchSongs() =>
         context.read<HomeBloc>().repository.getSongsByArtist(artist.id);
 
-    return Material(
-      color: ThemeColors.cardSurface(context),
+    return InkWell(
       borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => Navigator.of(
-          context,
-        ).pushNamed(AppRouter.artistRoute, arguments: artist),
-        onLongPress: () => showCollectionActionsSheet(
-          context: context,
-          title: artist.artist,
-          subtitle:
-              '$trackCount ${AppLocalizations.of(context).tr(trackCount == 1 ? 'songSingular' : 'songPlural')}',
-          fetchSongs: fetchSongs,
-        ),
-        child: Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: ThemeColors.borderColor(context)),
-          ),
-          child: Column(
-            children: [
-              Expanded(
-                child: AspectRatio(
-                  aspectRatio: 1,
+      onTap: () => Navigator.of(
+        context,
+      ).pushNamed(AppRouter.artistRoute, arguments: artist),
+      onLongPress: () => showCollectionActionsSheet(
+        context: context,
+        title: artist.artist,
+        subtitle: countLabel,
+        fetchSongs: fetchSongs,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+        child: Column(
+          children: [
+            Expanded(
+              child: AspectRatio(
+                aspectRatio: 1,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: isDark ? 0.36 : 0.10,
+                        ),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
@@ -151,30 +160,31 @@ class _ArtistCard extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 8),
-              Text(
-                artist.artist,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: colorScheme.onSurface,
-                ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              artist.artist,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: colorScheme.onSurface,
+                letterSpacing: -0.15,
               ),
-              const SizedBox(height: 2),
-              Text(
-                '$trackCount ${trackCount == 1 ? 'song' : 'songs'}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: colorScheme.onSurface.withValues(alpha: 0.6),
-                ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              countLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: colorScheme.onSurface.withValues(alpha: 0.58),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

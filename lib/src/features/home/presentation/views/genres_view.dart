@@ -59,22 +59,31 @@ class _GenresViewState extends State<GenresView> {
           onRefresh: () async {
             context.read<HomeBloc>().add(GetGenresEvent(forceRefresh: true));
           },
-          child: GridView.builder(
-            physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-            addAutomaticKeepAlives: false,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              childAspectRatio: 1.55,
-            ),
-            itemCount: state.genres.length,
-            itemBuilder: (context, index) {
-              final genre = state.genres[index];
-              final accent = _palette[index % _palette.length];
-              return RepaintBoundary(
-                child: _GenreCard(genre: genre, accent: accent),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final crossAxisCount = constraints.maxWidth >= 900
+                  ? 4
+                  : constraints.maxWidth >= 600
+                  ? 3
+                  : 2;
+              return GridView.builder(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                addAutomaticKeepAlives: false,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: crossAxisCount,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                  childAspectRatio: 1.55,
+                ),
+                itemCount: state.genres.length,
+                itemBuilder: (context, index) {
+                  final genre = state.genres[index];
+                  final accent = _palette[index % _palette.length];
+                  return RepaintBoundary(
+                    child: _GenreCard(genre: genre, accent: accent),
+                  );
+                },
               );
             },
           ),

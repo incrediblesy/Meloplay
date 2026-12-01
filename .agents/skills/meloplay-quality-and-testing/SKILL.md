@@ -14,10 +14,10 @@ description: >-
 
 ## 2. Testing Strategy
 Mirror `lib/src/` under `test/src/`:
-- **Helpers & Routing**: Unit test `LrcParser`, `M3uHelper`, and `AppRouter` argument guards.
-- **Repositories & Services**: Unit test sorting, filtering, search, queue logic, and `AppStorage` serialization using mocks/fakes.
-- **BLoCs & Cubits**: Test initial state, success transitions, and error/edge-case transitions (`PlayerBloc`, `HomeBloc`, `SearchBloc`, `ThemeBloc`, `LocaleCubit`, `PlaylistsCubit`, `RecentsBloc`, `FavoritesBloc`).
-- **Widgets**: Test shared widgets (`MarqueeText`, `ThemedScaffold`, etc.) under Material 3 themes.
+- **Helpers & Routing**: Unit test `LrcParser`, `M3uHelper`, `OnlineLyricsService` (loopback `HttpServer`), and `AppRouter` argument guards.
+- **Repositories, Services & Performance**: Unit test sorting, filtering, search, queue logic, `SongRepository` (favorites/recents/most-played), `BackupService`, `AppStorage` serialization, and large-library performance budgets (`performance_and_edge_cases_test.dart`).
+- **BLoCs & Cubits**: Test initial state, success transitions, and error/edge-case transitions (`PlayerBloc`, `HomeBloc`, `SearchBloc`, `ThemeBloc`, `LocaleCubit`, `PlaylistsCubit`, `RecentsBloc`, `FavoritesBloc`, `EqualizerCubit`).
+- **Widgets & Localization Parity**: Test shared widgets and pages (`MarqueeText`, `ThemedScaffold`, `MostPlayedPage`) under Material 3 themes, and maintain exact 4-locale key parity (`en`, `ru`, `uz`, `es`) in `locale_cubit_test.dart`.
 
 ## 3. Localization & Docs Hygiene
 - When adding UI strings, add keys to all supported locales (`en`, `ru`, `uz`, `es`) in `lib/src/core/l10n/app_localizations.dart` and verify no unintended hardcoded strings remain in `lib/src/`.

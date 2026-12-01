@@ -48,5 +48,26 @@ void main() {
       expect(storage.getValue<bool>(HiveBox.amoledBlackKey, defaultValue: false), true);
       await bloc.close();
     });
+
+    test('ToggleDynamicColor persists and hydrates Material You flag', () async {
+      final storage = FakeAppStorage();
+      final bloc = ThemeBloc(storage: storage);
+
+      expect(bloc.state.useDynamicColor, false);
+
+      bloc.add(ToggleDynamicColor(true));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(bloc.state.useDynamicColor, true);
+      expect(
+        storage.getValue<bool>(HiveBox.dynamicColorKey, defaultValue: false),
+        true,
+      );
+      await bloc.close();
+
+      final hydrated = ThemeBloc(storage: storage);
+      expect(hydrated.state.useDynamicColor, true);
+      await hydrated.close();
+    });
   });
 }

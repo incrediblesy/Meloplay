@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/theme/app_accent.dart';
 import 'package:meloplay/src/core/theme/design_tokens.dart';
@@ -11,12 +12,15 @@ class AppThemeData {
     required AppAccent accent,
     required Brightness brightness,
     bool amoledBlack = false,
+    ColorScheme? dynamicColorScheme,
   }) {
     final isDark = brightness == Brightness.dark;
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: accent.seedColor,
-      brightness: brightness,
-    );
+    final colorScheme =
+        dynamicColorScheme ??
+        ColorScheme.fromSeed(
+          seedColor: accent.seedColor,
+          brightness: brightness,
+        );
 
     final ext = MeloplayThemeExtension.fromAccent(
       accent: accent,
@@ -35,10 +39,18 @@ class AppThemeData {
         ? Colors.white.withValues(alpha: 0.18)
         : Colors.black.withValues(alpha: 0.14);
 
+    final baseTextTheme = isDark
+        ? ThemeData.dark(useMaterial3: true).textTheme
+        : ThemeData.light(useMaterial3: true).textTheme;
+    final textTheme = GoogleFonts.interTextTheme(baseTextTheme);
+    final fontFamily = GoogleFonts.inter().fontFamily;
+
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
       colorScheme: colorScheme,
+      fontFamily: fontFamily,
+      textTheme: textTheme,
       scaffoldBackgroundColor: scaffoldBg,
       extensions: [ext],
       appBarTheme: AppBarTheme(
@@ -46,12 +58,13 @@ class AppThemeData {
         elevation: 0,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
+        toolbarHeight: 50,
         centerTitle: false,
         systemOverlayStyle: isDark
             ? SystemUiOverlayStyle.light
             : SystemUiOverlayStyle.dark,
         titleTextStyle: TextStyle(
-          fontSize: 20,
+          fontSize: 19,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.3,
           color: colorScheme.onSurface,
@@ -64,7 +77,7 @@ class AppThemeData {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        height: 64,
+        height: 56,
         indicatorColor: colorScheme.primary.withValues(alpha: 0.16),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       ),

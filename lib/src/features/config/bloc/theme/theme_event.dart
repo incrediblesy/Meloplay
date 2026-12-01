@@ -18,6 +18,11 @@ final class ToggleAmoledBlack extends ThemeEvent {
   final bool enabled;
 }
 
+final class ToggleDynamicColor extends ThemeEvent {
+  ToggleDynamicColor(this.enabled);
+  final bool enabled;
+}
+
 /// Legacy event kept for backwards compatibility.
 final class ChangeTheme extends ThemeEvent {
   ChangeTheme(this.theme);

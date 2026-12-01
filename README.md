@@ -4,15 +4,16 @@ A clean, fast, offline-first local music player for Android built with Flutter a
 
 ## Highlights
 
-- **Smooth Audio Playback** — Powered by `just_audio` and `audio_service` with fade-in/fade-out transitions, gapless/queue playback, playback speed control, shuffle, repeat modes, and notification/lock-screen controls (with scoped-storage-safe album artwork caching).
-- **Rich Library Browsing** — Browse by **Songs** (with *Jump Back In* and A–Z fast scrubber), **Albums**, **Artists**, **Genres**, **Folders**, and **Playlists**, plus multi-field sorting and live search across tracks, artists, albums, and genres.
-- **Playlists & Collections** — Create, rename, and delete playlists; bulk-select songs; import and export `.m3u` playlists; and explore **Liked Songs**, **Recently Played**, and **Most Played** (with listening insights).
-- **In-Player Queue & Metadata** — Reorderable **Up Next** bottom sheet, full queue management, and a detailed **Track Details** sheet.
-- **Synced `.lrc` Lyrics** — Automatic sidecar `.lrc` loading with live line highlighting, plus manual `.lrc` paste/attach support.
-- **5-Band Equalizer & Sleep Timer** — Built-in Android audio equalizer with presets and custom bands, plus a configurable sleep timer.
-- **Material 3 Theming** — Light, Dark, System, and **Pure Black (AMOLED)** modes with selectable accent colors and dynamic artwork-tinted player accents.
+- **Smooth Audio Playback** — Powered by `just_audio` and `audio_service` with fade-in/fade-out transitions, gapless/queue playback, playback speed control, shuffle, repeat modes, and notification/lock-screen controls (with scoped-storage-safe album artwork caching and Android Scoped Storage track deletion).
+- **Rich Library Browsing** — Browse by **Songs** (with A–Z fast scrubber and inline Play All / Shuffle / Sort controls), **Albums** (track-numbered & ordered), **Artists**, **Genres**, **Folders**, and **Playlists**, plus multi-field sorting and live search across tracks, artists, albums, and genres.
+- **Playlists & Collections** — Create, rename, and delete playlists; bulk-select songs via long-press; import and export `.m3u` playlists; and explore **Liked Songs**, **Recently Played**, and **Most Played** (with play-count-weighted listening insights).
+- **In-Player Queue & Metadata** — Flicker-free reorderable **Up Next** bottom sheet, full queue management, and a detailed **Track Details** sheet.
+- **Immersive Synced & Online Lyrics** — In-player lyrics view over the ambient artwork gradient with live line highlighting, tap-to-seek, offline-first `.lrc` sidecar + Hive caching, and automatic **LRCLIB** online lyrics lookup (synced, plain, and instrumental).
+- **5-Band Equalizer & Sleep Timer** — Built-in Android audio equalizer with presets, custom bands (including idle-state persistence), and a configurable sleep timer.
+- **Material 3 & Material You Theming** — Light, Dark, System, **Pure Black (AMOLED)**, and **Material You** wallpaper dynamic colors (`dynamic_color`) with `Inter` typography, dynamic artwork-tinted mini player & player glow, and responsive portrait/landscape layouts.
+- **High-Refresh-Rate Performance** — Android 90/120Hz display mode support, concurrency-throttled LRU artwork caching, and `InheritedModel`-based `CurrentSongScope` for jank-free scrolling.
 - **Multi-Language Localization** — Full UI localization in **English**, **Русский**, **O‘zbekcha**, and **Español**.
-- **Scan Filters & JSON Backup** — Filter out short audio clips or tiny voice notes, rescan media, and export/restore playlists, favorites, play counts, and settings as JSON.
+- **Scan Filters & JSON Backup** — Filter out short audio clips or tiny voice notes, rescan media, and export/restore playlists, favorites, play counts, equalizer, locale, and theme settings as JSON.
 
 ---
 
@@ -62,9 +63,9 @@ lib/src/
 │   ├── helpers/     # LRC parser, M3U helper, artwork color extractor, snackbars
 │   ├── l10n/        # AppLocalizations (en, ru, uz, es)
 │   ├── router/      # Type-safe AppRouter
-│   ├── services/    # MusicPlayer, MeloplayAudioHandler, AppStorage, HiveBox, BackupService
-│   ├── shared/      # Reusable Material 3 widgets, sheets, dialogs, and buttons
-│   └── theme/       # Design tokens and ThemeColors
+│   ├── services/    # MusicPlayer, MeloplayAudioHandler, OnlineLyricsService, AppStorage, HiveBox, BackupService
+│   ├── shared/      # Reusable Material 3 widgets, CurrentSongScope, sheets, dialogs, and buttons
+│   └── theme/       # Design tokens (AppSpacing, AppRadius, AppSizing), AppThemeData, ThemeColors
 └── features/
     ├── config/      # Settings, Themes, Equalizer, Scan Filters, LocaleCubit, ThemeBloc
     ├── home/        # Home, Search, Library tabs (Songs, Albums, Artists, Genres, Folders, Playlists)
@@ -86,6 +87,8 @@ lib/src/
 | [get_it](https://pub.dev/packages/get_it) | Dependency injection |
 | [hive](https://pub.dev/packages/hive) / [hive_flutter](https://pub.dev/packages/hive_flutter) | Fast local persistence for playlists, history, and preferences |
 | [material_ui](https://pub.dev/packages/material_ui) | Material 3 UI components and theming |
+| [dynamic_color](https://pub.dev/packages/dynamic_color) | Android 12+ Material You wallpaper dynamic color schemes |
+| [google_fonts](https://pub.dev/packages/google_fonts) | Inter typography across Light, Dark, and AMOLED themes |
 | [permission_handler](https://pub.dev/packages/permission_handler) | Runtime audio/storage permissions |
 | [share_plus](https://pub.dev/packages/share_plus) | Sharing tracks, `.m3u` playlists, and JSON backups |
 | [url_launcher](https://pub.dev/packages/url_launcher) | Opening external links |

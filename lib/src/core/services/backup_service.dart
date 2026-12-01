@@ -45,7 +45,7 @@ class BackupPayload {
       exportedAt: json['exportedAt'] as String? ?? '',
       favoriteIds: rawFavorites.map((e) => e.toString()).toList(),
       playCounts: rawCounts.map(
-        (key, value) => MapEntry(key, (value as num).toInt()),
+        (key, value) => MapEntry(key, (value as num?)?.toInt() ?? 0),
       ),
       settings: Map<String, dynamic>.from(rawSettings),
       playlists: rawPlaylists
@@ -135,6 +135,10 @@ class BackupService {
       HiveBox.amoledBlackKey: _storage.getNullable<dynamic>(
         HiveBox.amoledBlackKey,
       ),
+      HiveBox.dynamicColorKey: _storage.getNullable<dynamic>(
+        HiveBox.dynamicColorKey,
+      ),
+      HiveBox.localeKey: _storage.getNullable<dynamic>(HiveBox.localeKey),
       HiveBox.minSongDurationKey: _storage.getNullable<dynamic>(
         HiveBox.minSongDurationKey,
       ),
@@ -143,6 +147,15 @@ class BackupService {
       ),
       HiveBox.skipSilenceKey: _storage.getNullable<dynamic>(
         HiveBox.skipSilenceKey,
+      ),
+      HiveBox.equalizerEnabledKey: _storage.getNullable<dynamic>(
+        HiveBox.equalizerEnabledKey,
+      ),
+      HiveBox.equalizerBandsKey: _storage.getNullable<dynamic>(
+        HiveBox.equalizerBandsKey,
+      ),
+      HiveBox.equalizerPresetKey: _storage.getNullable<dynamic>(
+        HiveBox.equalizerPresetKey,
       ),
     }..removeWhere((_, value) => value == null);
 
@@ -193,9 +206,14 @@ class BackupService {
       HiveBox.themeKey,
       HiveBox.themeModeKey,
       HiveBox.amoledBlackKey,
+      HiveBox.dynamicColorKey,
+      HiveBox.localeKey,
       HiveBox.minSongDurationKey,
       HiveBox.minSongSizeKey,
       HiveBox.skipSilenceKey,
+      HiveBox.equalizerEnabledKey,
+      HiveBox.equalizerBandsKey,
+      HiveBox.equalizerPresetKey,
     };
     for (final entry in payload.settings.entries) {
       if (allowedSettingsKeys.contains(entry.key)) {
@@ -214,6 +232,7 @@ class BackupService {
       }
       final id = await _playlistDb.createPlaylist(playlist.name);
       if (id > 0) {
+        existingNames.add(playlist.name.toLowerCase());
         for (final songMap in playlist.songs) {
           await _playlistDb.addToPlaylist(id, SongModel(songMap));
         }

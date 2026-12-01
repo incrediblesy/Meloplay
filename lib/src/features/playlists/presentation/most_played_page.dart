@@ -22,6 +22,7 @@ class MostPlayedPage extends StatefulWidget {
 
 class _MostPlayedPageState extends State<MostPlayedPage> {
   List<SongModel> _songs = [];
+  Map<String, int> _playCounts = const {};
   int _totalPlays = 0;
   bool _isLoading = true;
 
@@ -34,10 +35,14 @@ class _MostPlayedPageState extends State<MostPlayedPage> {
   Future<void> _loadMostPlayed() async {
     final repo = widget.repository ?? sl<SongRepository>();
     final songs = await repo.getMostPlayedSongs();
-    final total = repo.getTotalPlays();
+    final counts = <String, int>{
+      for (final song in songs) song.id.toString(): repo.getPlayCount(song.id.toString()),
+    };
+    final total = repo.getTotalPlaysForSongs(songs);
     if (!mounted) return;
     setState(() {
       _songs = songs;
+      _playCounts = counts;
       _totalPlays = total;
       _isLoading = false;
     });
@@ -86,6 +91,7 @@ class _MostPlayedPageState extends State<MostPlayedPage> {
                           const SizedBox(height: 12),
                           _ListeningInsightsCard(
                             songs: _songs,
+                            playCounts: _playCounts,
                             totalPlays: _totalPlays,
                           ),
                           const SizedBox(height: 12),
@@ -95,7 +101,7 @@ class _MostPlayedPageState extends State<MostPlayedPage> {
                     ),
                   ),
                   SliverFixedExtentList(
-                    itemExtent: 70,
+                    itemExtent: 68,
                     delegate: SliverChildBuilderDelegate(
                       (context, index) => RepaintBoundary(
                         child: SongListTile(song: _songs[index], songs: _songs),
@@ -113,24 +119,34 @@ class _MostPlayedPageState extends State<MostPlayedPage> {
 }
 
 class _ListeningInsightsCard extends StatelessWidget {
-  const _ListeningInsightsCard({required this.songs, required this.totalPlays});
+  const _ListeningInsightsCard({
+    required this.songs,
+    required this.playCounts,
+    required this.totalPlays,
+  });
 
   final List<SongModel> songs;
+  final Map<String, int> playCounts;
   final int totalPlays;
 
-  String _mostFrequent(Iterable<String?> values) {
+  int _weightFor(SongModel song) => playCounts[song.id.toString()] ?? 1;
+
+  String _mostPlayedValue(String? Function(SongModel song) selector) {
     final counts = <String, int>{};
-    for (final raw in values) {
-      final v = raw?.trim();
+    for (final song in songs) {
+      final v = selector(song)?.trim();
       if (v == null || v.isEmpty || v == '<unknown>') continue;
-      counts[v] = (counts[v] ?? 0) + 1;
+      counts[v] = (counts[v] ?? 0) + _weightFor(song);
     }
     if (counts.isEmpty) return 'Unknown';
     return counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
   }
 
   String _formatTotalDuration() {
-    final totalMs = songs.fold<int>(0, (sum, s) => sum + (s.duration ?? 0));
+    final totalMs = songs.fold<int>(
+      0,
+      (sum, s) => sum + ((s.duration ?? 0) * _weightFor(s)),
+    );
     final dur = Duration(milliseconds: totalMs);
     final h = dur.inHours;
     final m = dur.inMinutes.remainder(60);
@@ -141,8 +157,8 @@ class _ListeningInsightsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final topArtist = _mostFrequent(songs.map((s) => s.artist));
-    final topAlbum = _mostFrequent(songs.map((s) => s.album));
+    final topArtist = _mostPlayedValue((s) => s.artist);
+    final topAlbum = _mostPlayedValue((s) => s.album);
 
     return DecoratedBox(
       decoration: BoxDecoration(

@@ -92,13 +92,17 @@ class _EqualizerPageState extends State<EqualizerPage> {
           ),
           clipBehavior: Clip.antiAlias,
           child: SwitchListTile(
+            dense: true,
             title: Text(
               l10n.tr('enableEqualizer'),
-              style: const TextStyle(fontWeight: FontWeight.w600),
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
             ),
             subtitle: Text(
               state.enabled ? l10n.tr('active') : l10n.tr('bypassed'),
-              style: TextStyle(color: ThemeColors.iconColor(context)),
+              style: TextStyle(
+                fontSize: 12,
+                color: ThemeColors.iconColor(context),
+              ),
             ),
             value: state.enabled,
             onChanged: (value) {
@@ -107,24 +111,26 @@ class _EqualizerPageState extends State<EqualizerPage> {
           ),
         ),
 
-        const SizedBox(height: AppSpacing.lg),
+        const SizedBox(height: AppSpacing.md),
 
         // Presets
         Text(
           'Presets',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
             fontWeight: FontWeight.bold,
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
         Wrap(
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.sm,
+          spacing: 6,
+          runSpacing: 6,
           children: [
             ...EqualizerCubit.presets.keys.map((preset) {
               final isSelected = state.selectedPreset == preset;
               return ChoiceChip(
-                label: Text(preset),
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                label: Text(preset, style: const TextStyle(fontSize: 12.5)),
                 selected: isSelected,
                 onSelected: state.enabled
                     ? (_) => context.read<EqualizerCubit>().applyPreset(preset)
@@ -133,19 +139,24 @@ class _EqualizerPageState extends State<EqualizerPage> {
             }),
             if (state.selectedPreset == 'Custom')
               ChoiceChip(
-                label: Text(AppLocalizations.of(context).tr('custom')),
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                label: Text(
+                  AppLocalizations.of(context).tr('custom'),
+                  style: const TextStyle(fontSize: 12.5),
+                ),
                 selected: true,
                 onSelected: null,
               ),
           ],
         ),
 
-        const SizedBox(height: AppSpacing.lg),
+        const SizedBox(height: AppSpacing.md),
 
         // Frequency Bands
         Text(
           'Frequency Bands',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -153,7 +164,7 @@ class _EqualizerPageState extends State<EqualizerPage> {
         Container(
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.sm,
-            vertical: AppSpacing.md,
+            vertical: 12,
           ),
           decoration: BoxDecoration(
             color: ThemeColors.surfaceColor(context),
@@ -161,7 +172,7 @@ class _EqualizerPageState extends State<EqualizerPage> {
             border: Border.all(color: ThemeColors.borderColor(context)),
           ),
           child: SizedBox(
-            height: 240,
+            height: 200,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: state.bands.map((band) {

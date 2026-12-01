@@ -39,12 +39,10 @@ class _PlaylistsViewState extends State<PlaylistsView> {
     return RefreshIndicator(
       onRefresh: () async => _loadPlaylists(),
       child: CustomScrollView(
-        physics: const BouncingScrollPhysics(
-          parent: AlwaysScrollableScrollPhysics(),
-        ),
+        physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
             sliver: SliverToBoxAdapter(
               child: Column(
                 children: [
@@ -62,7 +60,7 @@ class _PlaylistsViewState extends State<PlaylistsView> {
                           ).pushNamed(AppRouter.favoritesRoute),
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: QuickCollectionCard(
                           title: AppLocalizations.of(context).tr('recents'),
@@ -77,7 +75,7 @@ class _PlaylistsViewState extends State<PlaylistsView> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   QuickCollectionCard(
                     title: AppLocalizations.of(context).tr('mostPlayed'),
                     subtitle: AppLocalizations.of(context).tr('mostPlayedSub'),
@@ -93,7 +91,7 @@ class _PlaylistsViewState extends State<PlaylistsView> {
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
             sliver: SliverToBoxAdapter(
               child: Row(
                 children: [
@@ -103,7 +101,7 @@ class _PlaylistsViewState extends State<PlaylistsView> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 18,
+                        fontSize: 16,
                         fontWeight: FontWeight.w700,
                         color: colorScheme.onSurface,
                         letterSpacing: -0.2,
@@ -182,7 +180,7 @@ class _PlaylistsViewState extends State<PlaylistsView> {
               }
 
               return SliverPadding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+                padding: const EdgeInsets.fromLTRB(8, 0, 4, 24),
                 sliver: SliverList.builder(
                   itemCount: list.length,
                   itemBuilder: (context, index) {

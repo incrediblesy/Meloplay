@@ -18,6 +18,11 @@ void main() {
         const RouteSettings(name: AppRouter.themesRoute),
       ) as PageRouteBuilder<dynamic>;
       expect(themesRoute.pageBuilder, isNotNull);
+
+      final recentlyAddedRoute = AppRouter.generateRoute(
+        const RouteSettings(name: AppRouter.recentlyAddedRoute),
+      ) as PageRouteBuilder<dynamic>;
+      expect(recentlyAddedRoute.pageBuilder, isNotNull);
     });
 
     testWidgets('returns Navigation Error page when required arguments are missing', (

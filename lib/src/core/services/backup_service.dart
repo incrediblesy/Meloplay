@@ -145,6 +145,9 @@ class BackupService {
       HiveBox.minSongSizeKey: _storage.getNullable<dynamic>(
         HiveBox.minSongSizeKey,
       ),
+      HiveBox.excludedFoldersKey: _storage.getNullable<dynamic>(
+        HiveBox.excludedFoldersKey,
+      ),
       HiveBox.skipSilenceKey: _storage.getNullable<dynamic>(
         HiveBox.skipSilenceKey,
       ),
@@ -210,6 +213,7 @@ class BackupService {
       HiveBox.localeKey,
       HiveBox.minSongDurationKey,
       HiveBox.minSongSizeKey,
+      HiveBox.excludedFoldersKey,
       HiveBox.skipSilenceKey,
       HiveBox.equalizerEnabledKey,
       HiveBox.equalizerBandsKey,

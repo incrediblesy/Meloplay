@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:meloplay/src/core/services/app_storage.dart';
 import 'package:meloplay/src/core/services/hive_box.dart';
 import 'package:on_audio_query/on_audio_query.dart';
@@ -36,6 +38,10 @@ class HomeRepository {
     return _applyFilters(songs);
   }
 
+  /// Queries all device songs without applying scan filters (used by Scan
+  /// Settings to discover all folders, including currently excluded ones).
+  Future<List<SongModel>> getAllSongsUnfiltered() => _audioQuery.querySongs();
+
   List<SongModel> _applyFilters(List<SongModel> songs) {
     final minDurationSec = _storage.getValue<int>(
       HiveBox.minSongDurationKey,
@@ -45,10 +51,28 @@ class HomeRepository {
       HiveBox.minSongSizeKey,
       defaultValue: 0,
     );
+    final excludedRaw = _storage.getValue<List<dynamic>>(
+      HiveBox.excludedFoldersKey,
+      defaultValue: const <dynamic>[],
+    );
+    final excludedSet = excludedRaw
+        .map((e) => e.toString().replaceAll('\\', '/').toLowerCase())
+        .toSet();
 
     songs.removeWhere((song) {
-      return (song.duration ?? 0) < minDurationSec * 1000 ||
-          song.size < minSizeKb * 1024;
+      if ((song.duration ?? 0) < minDurationSec * 1000 ||
+          song.size < minSizeKb * 1024) {
+        return true;
+      }
+      if (excludedSet.isNotEmpty && song.data.isNotEmpty) {
+        final parent = File(song.data).parent.path
+            .replaceAll('\\', '/')
+            .toLowerCase();
+        if (excludedSet.contains(parent)) {
+          return true;
+        }
+      }
+      return false;
     });
 
     return songs;

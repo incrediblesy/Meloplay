@@ -76,15 +76,38 @@ class _PlaylistsViewState extends State<PlaylistsView> {
                     ],
                   ),
                   const SizedBox(height: 10),
-                  QuickCollectionCard(
-                    title: AppLocalizations.of(context).tr('mostPlayed'),
-                    subtitle: AppLocalizations.of(context).tr('mostPlayedSub'),
-                    icon: Icons.trending_up_rounded,
-                    accent: const Color(0xFF10B981),
-                    isWide: true,
-                    onTap: () => Navigator.of(
-                      context,
-                    ).pushNamed(AppRouter.mostPlayedRoute),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: QuickCollectionCard(
+                          title: AppLocalizations.of(context).tr('mostPlayed'),
+                          subtitle: AppLocalizations.of(
+                            context,
+                          ).tr('mostPlayedSub'),
+                          icon: Icons.trending_up_rounded,
+                          accent: const Color(0xFF10B981),
+                          onTap: () => Navigator.of(
+                            context,
+                          ).pushNamed(AppRouter.mostPlayedRoute),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: QuickCollectionCard(
+                          title: AppLocalizations.of(
+                            context,
+                          ).tr('recentlyAdded'),
+                          subtitle: AppLocalizations.of(
+                            context,
+                          ).tr('recentlyAddedSub'),
+                          icon: Icons.new_releases_rounded,
+                          accent: const Color(0xFF3B82F6),
+                          onTap: () => Navigator.of(
+                            context,
+                          ).pushNamed(AppRouter.recentlyAddedRoute),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

@@ -20,6 +20,7 @@ import 'package:meloplay/src/features/playlists/presentation/favorites_page.dart
 import 'package:meloplay/src/features/playlists/presentation/manage_playlist.dart';
 import 'package:meloplay/src/features/playlists/presentation/most_played_page.dart';
 import 'package:meloplay/src/features/playlists/presentation/playlist_details_page.dart';
+import 'package:meloplay/src/features/playlists/presentation/recently_added_page.dart';
 import 'package:meloplay/src/features/playlists/presentation/recents_page.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 
@@ -33,6 +34,7 @@ class AppRouter {
   static const String favoritesRoute = '/favorites';
   static const String recentsRoute = '/recents';
   static const String mostPlayedRoute = '/mostPlayed';
+  static const String recentlyAddedRoute = '/recentlyAdded';
   static const String artistRoute = '/artist';
   static const String albumRoute = '/album';
   static const String genreRoute = '/genre';
@@ -90,6 +92,15 @@ class AppRouter {
           (_) => MostPlayedPage(
             repository: sl.isRegistered<SongRepository>()
                 ? sl<SongRepository>()
+                : null,
+          ),
+          settings,
+        );
+      case recentlyAddedRoute:
+        return _buildRoute(
+          (_) => RecentlyAddedPage(
+            repository: sl.isRegistered<HomeRepository>()
+                ? sl<HomeRepository>()
                 : null,
           ),
           settings,

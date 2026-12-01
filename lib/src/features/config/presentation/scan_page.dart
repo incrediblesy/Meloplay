@@ -50,7 +50,10 @@ class _ScanPageState extends State<ScanPage> {
     await Future<void>.delayed(const Duration(milliseconds: 500));
     if (!mounted) return;
     setState(() => _isScanning = false);
-    AppSnackBar.show(context, 'Library rescanned');
+    AppSnackBar.show(
+      context,
+      AppLocalizations.of(context).tr('libraryRescanned'),
+    );
   }
 
   void _resetDefaults() {
@@ -62,7 +65,10 @@ class _ScanPageState extends State<ScanPage> {
     cubit.setDuration(0);
     cubit.setSize(0);
     context.read<HomeBloc>().add(GetSongsEvent());
-    AppSnackBar.show(context, 'Filters reset to default');
+    AppSnackBar.show(
+      context,
+      AppLocalizations.of(context).tr('filtersReset'),
+    );
   }
 
   @override

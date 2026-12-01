@@ -108,7 +108,7 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
           IconButton(
             icon: const Icon(Icons.ios_share_rounded),
             onPressed: _exportPlaylist,
-            tooltip: 'Export .m3u',
+            tooltip: AppLocalizations.of(context).tr('exportM3u'),
           ),
         IconButton(
           icon: const Icon(Icons.playlist_add_rounded),

@@ -44,7 +44,7 @@ class _SleepTimerDialogState extends State<SleepTimerDialog> {
   void _turnOff() {
     context.read<PlayerBloc>().add(CancelSleepTimer());
     Navigator.of(context).pop();
-    AppSnackBar.show(context, 'Sleep timer turned off');
+    AppSnackBar.show(context, AppLocalizations.of(context).tr('sleepTimerOff'));
   }
 
   @override

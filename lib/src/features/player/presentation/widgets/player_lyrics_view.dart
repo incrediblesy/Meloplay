@@ -224,7 +224,11 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
       final file = File(content);
       if (!await file.exists()) {
         if (mounted) {
-          AppSnackBar.show(context, 'LRC file not found', isError: true);
+          AppSnackBar.show(
+            context,
+            AppLocalizations.of(context).tr('lrcFileNotFound'),
+            isError: true,
+          );
         }
         return;
       }

@@ -6,7 +6,9 @@ import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/router/app_router.dart';
 import 'package:meloplay/src/core/services/backup_service.dart';
+import 'package:meloplay/src/core/services/update_check_service.dart';
 import 'package:meloplay/src/core/shared/app_bottom_sheet.dart';
+import 'package:meloplay/src/core/shared/app_update_sheet.dart';
 import 'package:meloplay/src/core/shared/sleep_timer_dialog.dart';
 import 'package:meloplay/src/core/shared/themed_scaffold.dart';
 import 'package:meloplay/src/features/config/bloc/locale/locale_cubit.dart';
@@ -58,7 +60,30 @@ class _SettingsPageState extends State<SettingsPage> {
       }
     } catch (_) {
       if (mounted) {
-        AppSnackBar.show(context, 'Could not open link', isError: true);
+        AppSnackBar.show(
+          context,
+          AppLocalizations.of(context).tr('couldNotOpenLink'),
+          isError: true,
+        );
+      }
+    }
+  }
+
+  Future<void> _checkForUpdates() async {
+    final l10n = AppLocalizations.of(context);
+    try {
+      final info = await UpdateCheckService().checkForUpdate(
+        throwOnError: true,
+      );
+      if (!mounted) return;
+      if (info != null) {
+        await showAppUpdateSheet(context, info);
+      } else {
+        AppSnackBar.show(context, l10n.tr('upToDate'));
+      }
+    } catch (_) {
+      if (mounted) {
+        AppSnackBar.show(context, l10n.tr('updateCheckFailed'), isError: true);
       }
     }
   }
@@ -98,7 +123,11 @@ class _SettingsPageState extends State<SettingsPage> {
       );
     } catch (_) {
       if (mounted) {
-        AppSnackBar.show(context, 'Could not share app', isError: true);
+        AppSnackBar.show(
+          context,
+          AppLocalizations.of(context).tr('couldNotShareApp'),
+          isError: true,
+        );
       }
     }
   }
@@ -294,6 +323,12 @@ class _SettingsPageState extends State<SettingsPage> {
                 applicationName: 'Meloplay',
                 applicationVersion: _packageInfo.version,
               ),
+            ),
+            SettingsRow(
+              icon: Icons.system_update_rounded,
+              title: l10n.tr('checkForUpdates'),
+              subtitle: l10n.tr('checkForUpdatesSub'),
+              onTap: _checkForUpdates,
             ),
             SettingsRow(
               icon: Icons.info_outline_rounded,

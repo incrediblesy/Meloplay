@@ -100,7 +100,7 @@ class _SongsViewState extends State<SongsView>
     await showAppBottomSheet<void>(
       context: context,
       title: 'Add ${selected.length} ${selected.length == 1 ? 'Song' : 'Songs'}',
-      subtitle: 'Choose a playlist',
+      subtitle: AppLocalizations.of(context).tr('choosePlaylist'),
       builder: (sheetContext) {
         if (playlists.isEmpty) {
           return Padding(

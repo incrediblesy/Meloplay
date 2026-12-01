@@ -49,7 +49,10 @@ class _EqualizerPageState extends State<EqualizerPage> {
                 icon: const Icon(Icons.refresh),
                 onPressed: () {
                   context.read<EqualizerCubit>().reset();
-                  AppSnackBar.show(context, 'Equalizer reset to Flat');
+                  AppSnackBar.show(
+                    context,
+                    AppLocalizations.of(context).tr('equalizerReset'),
+                  );
                 },
               ),
           ],

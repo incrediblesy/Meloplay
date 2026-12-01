@@ -269,7 +269,7 @@ class JustAudioPlayer implements MusicPlayer {
         config: const AudioServiceConfig(
           androidNotificationChannelId: 'com.sy.meloplay.channel.audio',
           androidNotificationChannelName: 'Meloplay',
-          androidNotificationIcon: 'mipmap/ic_launcher',
+          androidNotificationIcon: 'drawable/ic_stat_meloplay',
           androidNotificationOngoing: true,
           androidStopForegroundOnPause: true,
         ),

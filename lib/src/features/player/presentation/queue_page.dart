@@ -126,7 +126,10 @@ class _QueuePageState extends State<QueuePage> {
                               context.read<PlayerBloc>().add(
                                 PlayerRemoveFromQueue(index),
                               );
-                              AppSnackBar.show(context, 'Removed from queue');
+                              AppSnackBar.show(
+                    context,
+                    AppLocalizations.of(context).tr('removedFromQueue'),
+                  );
                             },
                           );
                         },

@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/services/update_check_service.dart';
+import 'package:meloplay/src/core/shared/app_update_sheet.dart';
 import 'package:meloplay/src/core/shared/player_bottom_app_bar.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';
 import 'package:meloplay/src/features/config/presentation/settings_page.dart';
@@ -33,6 +37,13 @@ class _HomePageState extends State<HomePage>
   void initState() {
     super.initState();
     _libraryTabController = TabController(length: 5, vsync: this);
+    unawaited(_checkForUpdates());
+  }
+
+  Future<void> _checkForUpdates() async {
+    final info = await UpdateCheckService().checkForUpdate();
+    if (!mounted || info == null) return;
+    await showAppUpdateSheet(context, info);
   }
 
   @override

@@ -21,7 +21,11 @@ Future<void> playCollection(
   final songs = await fetchSongs();
   if (!context.mounted) return;
   if (songs.isEmpty) {
-    AppSnackBar.show(context, 'No songs found', isError: true);
+    AppSnackBar.show(
+      context,
+      AppLocalizations.of(context).tr('noSongsFound'),
+      isError: true,
+    );
     return;
   }
 
@@ -80,7 +84,11 @@ Future<void> showCollectionActionsSheet({
               final songs = await fetchSongs();
               if (!context.mounted) return;
               if (songs.isEmpty) {
-                AppSnackBar.show(context, 'No songs found', isError: true);
+                AppSnackBar.show(
+      context,
+      AppLocalizations.of(context).tr('noSongsFound'),
+      isError: true,
+    );
                 return;
               }
               for (final song in songs.reversed) {
@@ -101,7 +109,11 @@ Future<void> showCollectionActionsSheet({
               final songs = await fetchSongs();
               if (!context.mounted) return;
               if (songs.isEmpty) {
-                AppSnackBar.show(context, 'No songs found', isError: true);
+                AppSnackBar.show(
+      context,
+      AppLocalizations.of(context).tr('noSongsFound'),
+      isError: true,
+    );
                 return;
               }
               for (final song in songs) {

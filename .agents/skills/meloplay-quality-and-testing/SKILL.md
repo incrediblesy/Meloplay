@@ -9,8 +9,9 @@ description: >-
 # Meloplay Quality & Testing
 
 ## 1. Static Analysis
-- Follow `analysis_options.yaml` (`flutter_lints`) with zero warnings or info-level issues in `lib/` and `test/`.
+- Follow the tightened `analysis_options.yaml` (`flutter_lints` + `always_declare_return_types`, `avoid_dynamic_calls`, `cancel_subscriptions`, `close_sinks`, `prefer_const_constructors`, `prefer_const_declarations`, `prefer_final_locals`, `prefer_single_quotes`, `unawaited_futures`, `use_super_parameters`) with zero warnings or info-level issues in `lib/` and `test/`.
 - Avoid `dynamic` where concrete types are known; prefer `final` locals and `const` constructors.
+- For cutting releases, follow the `meloplay-release` skill (SemVer + Conventional Commits + annotated tag).
 
 ## 2. Testing Strategy
 Mirror `lib/src/` under `test/src/`:

@@ -12,7 +12,7 @@ class PreviousButton extends StatelessWidget {
     return IconButton(
       onPressed: () {
         HapticFeedback.selectionClick();
-        context.read<PlayerBloc>().add(PlayerPrevious());
+        context.read<PlayerBloc>().add(const PlayerPrevious());
       },
       icon: Icon(
         Icons.skip_previous_rounded,

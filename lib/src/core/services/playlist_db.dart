@@ -56,12 +56,12 @@ class PlaylistDB {
 
       for (int i = 1; i <= counter; i++) {
         final data = _playlistsBoxInstance.get(i);
-        if (data != null) {
+        if (data is Map) {
           playlists.add(
             Playlist(
               id: i,
-              playlist: data['name'],
-              numOfSongs: data['songCount'] ?? 0,
+              playlist: (data['name'] as String?) ?? 'Playlist',
+              numOfSongs: (data['songCount'] as int?) ?? 0,
             ),
           );
         }
@@ -92,7 +92,7 @@ class PlaylistDB {
   Future<void> renamePlaylist(int id, String newName) async {
     try {
       final data = _playlistsBoxInstance.get(id);
-      if (data != null) {
+      if (data is Map) {
         data['name'] = newName;
         await _playlistsBoxInstance.put(id, data);
       }
@@ -135,7 +135,7 @@ class PlaylistDB {
   Future<void> addToPlaylist(int playlistId, SongModel song) async {
     try {
       final key = playlistId.toString();
-      List<int> songIds = _playlistSongsBoxInstance.get(
+      final List<int> songIds = _playlistSongsBoxInstance.get(
         key,
         defaultValue: <int>[],
       );
@@ -156,13 +156,13 @@ class PlaylistDB {
   ) async {
     try {
       final key = playlistId.toString();
-      List<int> songIds = _playlistSongsBoxInstance.get(
+      final List<int> songIds = _playlistSongsBoxInstance.get(
         key,
         defaultValue: <int>[],
       );
       bool hasChanges = false;
 
-      for (var song in songs) {
+      for (final song in songs) {
         if (!songIds.contains(song.id)) {
           songIds.add(song.id);
           hasChanges = true;
@@ -181,7 +181,7 @@ class PlaylistDB {
   Future<void> removeFromPlaylist(int playlistId, int songId) async {
     try {
       final key = playlistId.toString();
-      List<int> songIds = _playlistSongsBoxInstance.get(
+      final List<int> songIds = _playlistSongsBoxInstance.get(
         key,
         defaultValue: <int>[],
       );
@@ -201,13 +201,13 @@ class PlaylistDB {
   ) async {
     try {
       final key = playlistId.toString();
-      List<int> currentSongIds = _playlistSongsBoxInstance.get(
+      final List<int> currentSongIds = _playlistSongsBoxInstance.get(
         key,
         defaultValue: <int>[],
       );
       bool hasChanges = false;
 
-      for (var songId in songIds) {
+      for (final songId in songIds) {
         if (currentSongIds.remove(songId)) {
           hasChanges = true;
         }
@@ -238,7 +238,7 @@ class PlaylistDB {
       final songIds = _playlistSongsBoxInstance.get(key, defaultValue: <int>[]);
       final data = _playlistsBoxInstance.get(playlistId);
 
-      if (data != null) {
+      if (data is Map) {
         data['songCount'] = (songIds as List).length;
         await _playlistsBoxInstance.put(playlistId, data);
       }

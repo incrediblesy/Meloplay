@@ -45,7 +45,9 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
       arguments: ManagePlaylistArgs(playlist: widget.playlist),
     );
     if (mounted) {
-      context.read<PlaylistsCubit>().queryPlaylistSongs(widget.playlist.id);
+      await context.read<PlaylistsCubit>().queryPlaylistSongs(
+        widget.playlist.id,
+      );
     }
   }
 
@@ -150,7 +152,7 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
 
           return RefreshIndicator(
             onRefresh: () async {
-              context.read<PlaylistsCubit>().queryPlaylistSongs(
+              await context.read<PlaylistsCubit>().queryPlaylistSongs(
                 widget.playlist.id,
               );
             },

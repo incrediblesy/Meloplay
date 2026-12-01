@@ -197,7 +197,7 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar> {
                               onPressed: () {
                                 HapticFeedback.selectionClick();
                                 context.read<PlayerBloc>().add(
-                                  PlayerPrevious(),
+                                  const PlayerPrevious(),
                                 );
                               },
                               icon: const Icon(Icons.skip_previous_rounded),

@@ -93,7 +93,9 @@ class _SongsViewState extends State<SongsView>
     if (!mounted) return;
 
     final state = cubit.state;
-    final playlists = state is PlaylistsLoaded ? state.playlists : [];
+    final playlists = state is PlaylistsLoaded
+        ? state.playlists
+        : const <Never>[];
 
     await showAppBottomSheet<void>(
       context: context,

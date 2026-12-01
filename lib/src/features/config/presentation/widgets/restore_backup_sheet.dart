@@ -50,9 +50,12 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
 
       final parent = widget.parentContext;
       if (parent.mounted) {
-        parent.read<PlaylistsCubit>().queryPlaylists();
-        parent.read<FavoritesBloc>().add(FetchFavorites());
+        await parent.read<PlaylistsCubit>().queryPlaylists();
+        if (parent.mounted) {
+          parent.read<FavoritesBloc>().add(FetchFavorites());
+        }
       }
+      if (!mounted) return;
       Navigator.of(context).pop();
       if (parent.mounted) {
         AppSnackBar.show(

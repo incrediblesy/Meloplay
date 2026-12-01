@@ -28,7 +28,7 @@ void main() {
       expect(bloc.state.accentName, AppAccents.emerald.name);
       expect(bloc.state.themeMode, ThemeMode.dark);
       expect(bloc.state.amoledBlack, true);
-      bloc.close();
+      await bloc.close();
     });
 
     test('ChangeThemeMode, ChangeAccent, and ToggleAmoledBlack persist state', () async {

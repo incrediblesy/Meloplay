@@ -100,7 +100,7 @@ class ArtworkMemoryCache {
         return null;
       } finally {
         _releaseSlot();
-        _inFlight.remove(key);
+        unawaited(_inFlight.remove(key));
       }
     });
   }

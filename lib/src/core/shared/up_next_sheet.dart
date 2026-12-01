@@ -43,15 +43,50 @@ Future<void> showUpNextSheet(BuildContext context) {
   );
 }
 
-class _UpNextBody extends StatelessWidget {
+class _UpNextBody extends StatefulWidget {
   const _UpNextBody();
+
+  @override
+  State<_UpNextBody> createState() => _UpNextBodyState();
+}
+
+class _UpNextBodyState extends State<_UpNextBody> {
+  static const double _estimatedItemHeight = 64.0;
+  final ScrollController _scrollController = ScrollController();
+  bool _didInitialScroll = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToCurrent());
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollToCurrent() {
+    if (_didInitialScroll || !mounted || !_scrollController.hasClients) return;
+    _didInitialScroll = true;
+    final currentIndex = context.read<PlayerBloc>().state.currentIndex;
+    if (currentIndex <= 0) return;
+    final viewport = _scrollController.position.viewportDimension;
+    final target =
+        (currentIndex * _estimatedItemHeight - (viewport * 0.25)).clamp(
+          0.0,
+          _scrollController.position.maxScrollExtent,
+        );
+    _scrollController.jumpTo(target);
+  }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
     return SizedBox(
-      height: MediaQuery.of(context).size.height * 0.56,
+      height: MediaQuery.sizeOf(context).height * 0.56,
       child: BlocBuilder<PlayerBloc, PlayerState>(
         buildWhen: (prev, curr) =>
             prev.playlist != curr.playlist ||
@@ -67,7 +102,7 @@ class _UpNextBody extends StatelessWidget {
           }
 
           return ReorderableListView.builder(
-            physics: const BouncingScrollPhysics(),
+            scrollController: _scrollController,
             itemCount: playlist.length,
             onReorderItem: (oldIndex, newIndex) {
               context.read<PlayerBloc>().add(

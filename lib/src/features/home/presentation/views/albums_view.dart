@@ -16,7 +16,11 @@ class AlbumsView extends StatefulWidget {
   State<AlbumsView> createState() => _AlbumsViewState();
 }
 
-class _AlbumsViewState extends State<AlbumsView> {
+class _AlbumsViewState extends State<AlbumsView>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
   @override
   void initState() {
     super.initState();
@@ -28,6 +32,7 @@ class _AlbumsViewState extends State<AlbumsView> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     return BlocBuilder<HomeBloc, HomeState>(
       buildWhen: (prev, curr) =>
           prev.albums != curr.albums || prev.isLoading != curr.isLoading,

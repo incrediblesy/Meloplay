@@ -15,7 +15,11 @@ class GenresView extends StatefulWidget {
   State<GenresView> createState() => _GenresViewState();
 }
 
-class _GenresViewState extends State<GenresView> {
+class _GenresViewState extends State<GenresView>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
   static const List<Color> _palette = [
     Color(0xFF6366F1),
     Color(0xFFEC4899),
@@ -38,6 +42,7 @@ class _GenresViewState extends State<GenresView> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     return BlocBuilder<HomeBloc, HomeState>(
       buildWhen: (prev, curr) =>
           prev.genres != curr.genres || prev.isLoading != curr.isLoading,

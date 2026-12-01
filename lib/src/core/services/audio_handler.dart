@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:meloplay/src/core/constants/playback_constants.dart';
 import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/shared/cached_artwork.dart';
 import 'package:on_audio_query/on_audio_query.dart';
@@ -203,7 +204,12 @@ class MeloplayAudioHandler extends BaseAudioHandler
   Future<void> skipToNext() => _player.seekToNext();
 
   @override
-  Future<void> skipToPrevious() => _player.seekToPrevious();
+  Future<void> skipToPrevious() {
+    if (_player.position > PlaybackConstants.previousRestartThreshold) {
+      return _player.seek(Duration.zero);
+    }
+    return _player.seekToPrevious();
+  }
 
   @override
   Future<void> skipToQueueItem(int index) async {

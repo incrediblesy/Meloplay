@@ -3,6 +3,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:audio_service/audio_service.dart';
+import 'package:meloplay/src/core/constants/playback_constants.dart';
 import 'package:meloplay/src/core/services/music_player.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 
@@ -31,7 +32,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     on<PlayerPause>((e, emit) => _player.pause());
     on<PlayerSeek>(_onSeek);
     on<PlayerNext>((e, emit) => _player.seekToNext());
-    on<PlayerPrevious>((e, emit) => _player.seekToPrevious());
+    on<PlayerPrevious>(_onPrevious);
     on<PlayerSetShuffle>(_onSetShuffle);
     on<PlayerSetLoopMode>(_onSetLoopMode);
     on<PlayerSetSpeed>(_onSetSpeed);
@@ -249,7 +250,10 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     try {
       await _player.load(event.mediaItem, event.playlist);
 
-      final idx = event.playlist.indexWhere(
+      final activePlaylist = _player.queue.isNotEmpty
+          ? _player.queue
+          : event.playlist;
+      final idx = activePlaylist.indexWhere(
         (s) => s.id.toString() == event.mediaItem.id,
       );
       final resolvedDuration = _player.currentDuration > Duration.zero
@@ -257,7 +261,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
           : (event.mediaItem.duration ?? Duration.zero);
       emit(
         state.copyWith(
-          playlist: event.playlist,
+          playlist: activePlaylist,
           currentSong: event.mediaItem,
           currentIndex: idx >= 0 ? idx : 0,
           isPlaying: _player.isPlaying,
@@ -274,6 +278,22 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
           errorMessage: 'Could not play "${event.mediaItem.title}"',
         ),
       );
+    }
+  }
+
+  Future<void> _onPrevious(
+    PlayerPrevious event,
+    Emitter<PlayerState> emit,
+  ) async {
+    final pos = _player.currentPosition > Duration.zero
+        ? _player.currentPosition
+        : state.position;
+    if (!event.forceSkip &&
+        pos > PlaybackConstants.previousRestartThreshold) {
+      await _player.seek(Duration.zero);
+      emit(state.copyWith(position: Duration.zero));
+    } else {
+      await _player.seekToPrevious();
     }
   }
 
@@ -324,16 +344,34 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     final index = event.index;
     if (index == null || index < 0 || index >= state.playlist.length) return;
 
-    final song = state.playlist[index];
-    if (state.currentIndex == index &&
-        state.currentSong?.id == song.id.toString()) {
+    // Cross-check against the player's authoritative MediaItem (when available)
+    // so transient/stale index emissions during pause or shuffle never jump to
+    // a random song in the bottom bar or player page.
+    final authoritativeItem = _player.currentMediaItem;
+    var resolvedIndex = index;
+    var resolvedSong = state.playlist[index];
+    if (authoritativeItem != null &&
+        authoritativeItem.id != resolvedSong.id.toString()) {
+      final matchingIdx = state.playlist.indexWhere(
+        (s) => s.id.toString() == authoritativeItem.id,
+      );
+      if (matchingIdx >= 0) {
+        resolvedIndex = matchingIdx;
+        resolvedSong = state.playlist[matchingIdx];
+      } else {
+        return;
+      }
+    }
+
+    if (state.currentIndex == resolvedIndex &&
+        state.currentSong?.id == resolvedSong.id.toString()) {
       return;
     }
 
     emit(
       state.copyWith(
-        currentIndex: index,
-        currentSong: _player.getMediaItemFromSong(song),
+        currentIndex: resolvedIndex,
+        currentSong: _player.getMediaItemFromSong(resolvedSong),
       ),
     );
   }

@@ -114,6 +114,9 @@ class _FakeMusicPlayer implements MusicPlayer {
   int? get currentSongIndex => songIndex;
 
   @override
+  MediaItem? get currentMediaItem => null;
+
+  @override
   Stream<List<SongModel>> get queueStream => queueController.stream;
 
   @override

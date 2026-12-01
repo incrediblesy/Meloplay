@@ -72,38 +72,17 @@ class _HomePageState extends State<HomePage>
         decoration: BoxDecoration(gradient: ThemeColors.gradient(context)),
         child: Material(
           type: MaterialType.transparency,
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 220),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            transitionBuilder: (child, animation) => FadeTransition(
-              opacity: animation,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(0, 0.02),
-                  end: Offset.zero,
-                ).animate(animation),
-                child: child,
+          child: IndexedStack(
+            index: _selectedNavIndex,
+            children: [
+              _buildLibraryTab(context),
+              SafeArea(bottom: false, child: _buildPlaylistsTab(context)),
+              const SafeArea(bottom: false, child: SearchPage(embedded: true)),
+              const SafeArea(
+                bottom: false,
+                child: SettingsPage(embedded: true),
               ),
-            ),
-            child: KeyedSubtree(
-              key: ValueKey(_selectedNavIndex),
-              child: switch (_selectedNavIndex) {
-                0 => _buildLibraryTab(context),
-                1 => SafeArea(
-                  bottom: false,
-                  child: _buildPlaylistsTab(context),
-                ),
-                2 => const SafeArea(
-                  bottom: false,
-                  child: SearchPage(embedded: true),
-                ),
-                _ => const SafeArea(
-                  bottom: false,
-                  child: SettingsPage(embedded: true),
-                ),
-              },
-            ),
+            ],
           ),
         ),
       ),

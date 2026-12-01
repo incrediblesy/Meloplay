@@ -16,7 +16,11 @@ class ArtistsView extends StatefulWidget {
   State<ArtistsView> createState() => _ArtistsViewState();
 }
 
-class _ArtistsViewState extends State<ArtistsView> {
+class _ArtistsViewState extends State<ArtistsView>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
   @override
   void initState() {
     super.initState();
@@ -28,6 +32,7 @@ class _ArtistsViewState extends State<ArtistsView> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     return BlocBuilder<HomeBloc, HomeState>(
       buildWhen: (prev, curr) =>
           prev.artists != curr.artists || prev.isLoading != curr.isLoading,

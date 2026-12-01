@@ -415,7 +415,9 @@ class _PlayerPageState extends State<PlayerPage> {
               context.read<PlayerBloc>().add(PlayerNext());
             } else if (v > 240) {
               HapticFeedback.selectionClick();
-              context.read<PlayerBloc>().add(PlayerPrevious());
+              context.read<PlayerBloc>().add(
+                const PlayerPrevious(forceSkip: true),
+              );
             }
           },
           child: BlocSelector<PlayerBloc, PlayerState, bool>(

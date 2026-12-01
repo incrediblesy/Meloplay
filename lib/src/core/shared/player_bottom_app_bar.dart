@@ -106,7 +106,9 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar> {
               context.read<PlayerBloc>().add(PlayerNext());
             } else if (v > 220) {
               HapticFeedback.selectionClick();
-              context.read<PlayerBloc>().add(PlayerPrevious());
+              context.read<PlayerBloc>().add(
+                const PlayerPrevious(forceSkip: true),
+              );
             }
           },
           child: AnimatedContainer(

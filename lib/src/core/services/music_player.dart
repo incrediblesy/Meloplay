@@ -35,6 +35,7 @@ abstract class MusicPlayer {
   Stream<int?> get currentIndex;
   Stream<double> get speedStream;
   int? get currentSongIndex;
+  MediaItem? get currentMediaItem;
   Duration get currentPosition;
   Duration get currentDuration;
   bool get isPlaying;
@@ -108,6 +109,9 @@ class JustAudioPlayer implements MusicPlayer {
   String? _lastCountedSongId;
   bool _isLoadingSequence = false;
   bool _hasUserLoaded = false;
+  int? _restoredIndex;
+  Duration? _restoredPosition;
+  int _volumeRampEpoch = 0;
   double _targetVolume = 1.0;
 
   // ==================== CONVERTER METHODS ====================
@@ -343,16 +347,17 @@ class JustAudioPlayer implements MusicPlayer {
       final savedPlaylist = await loadPlaylist();
       if (_hasUserLoaded || savedPlaylist.isEmpty) return;
 
-      _currentPlaylist = savedPlaylist;
-      _queueController.add(List.unmodifiable(_currentPlaylist));
-      final sources = _convertToAudioSources(_currentPlaylist);
+      final playableSongs = savedPlaylist
+          .where((s) => s.uri != null && s.uri!.isNotEmpty)
+          .toList();
+      final sources = _convertToAudioSources(playableSongs);
       if (sources.isEmpty) return;
 
       int initialIndex = 0;
       final lastPlayedSong = await _songRepository.getLastPlayedSong();
       if (_hasUserLoaded) return;
       if (lastPlayedSong != null) {
-        final idx = _currentPlaylist.indexWhere(
+        final idx = playableSongs.indexWhere(
           (song) => song.id == lastPlayedSong.id,
         );
         if (idx >= 0) {
@@ -363,10 +368,17 @@ class JustAudioPlayer implements MusicPlayer {
         HiveBox.lastPlayedPositionMsKey,
         defaultValue: 0,
       );
+      final savedPos = Duration(milliseconds: savedPosMs.clamp(0, 86400000));
+
+      _currentPlaylist = playableSongs;
+      _restoredIndex = initialIndex;
+      _restoredPosition = savedPos;
+      _queueController.add(List.unmodifiable(_currentPlaylist));
+
       await _player.setAudioSources(
         sources,
         initialIndex: initialIndex,
-        initialPosition: Duration(milliseconds: savedPosMs.clamp(0, 86400000)),
+        initialPosition: savedPos,
         preload: false,
       );
       _syncHandlerQueue(currentIndex: initialIndex);
@@ -460,6 +472,8 @@ class JustAudioPlayer implements MusicPlayer {
     bool play = true,
   }) async {
     _hasUserLoaded = true;
+    _restoredIndex = null;
+    _restoredPosition = null;
     await _ensureAudioService();
     _isLoadingSequence = true;
     try {
@@ -536,18 +550,33 @@ class JustAudioPlayer implements MusicPlayer {
   // ==================== PLAYBACK CONTROL ====================
 
   Future<void> _rampVolume(double from, double to) async {
+    final epoch = ++_volumeRampEpoch;
     const steps = 5;
     const stepDelay = Duration(milliseconds: 24);
     for (var i = 1; i <= steps; i++) {
+      if (epoch != _volumeRampEpoch) return;
       final v = from + (to - from) * (i / steps);
       await _player.setVolume(v.clamp(0.0, 1.0));
       if (i < steps) await Future<void>.delayed(stepDelay);
     }
   }
 
+  void _persistCurrentSongSnapshot() {
+    final idx = currentSongIndex;
+    if (idx != null && idx >= 0 && idx < _currentPlaylist.length) {
+      unawaited(
+        _songRepository.addToRecentlyPlayed(
+          _currentPlaylist[idx].id.toString(),
+        ),
+      );
+    }
+  }
+
   @override
   Future<void> play() async {
     if (_currentPlaylist.isEmpty) return;
+    _restoredIndex = null;
+    _restoredPosition = null;
     try {
       await _player.setVolume(0.0);
       unawaited(_rampVolume(0.0, _targetVolume));
@@ -557,14 +586,16 @@ class JustAudioPlayer implements MusicPlayer {
 
   @override
   Future<void> pause() async {
+    _persistCurrentSongSnapshot();
     await _storage.setValue(
       HiveBox.lastPlayedPositionMsKey,
-      _player.position.inMilliseconds,
+      currentPosition.inMilliseconds,
     );
     try {
       await _rampVolume(_targetVolume, 0.0);
     } catch (_) {}
     await _player.pause();
+    _volumeRampEpoch++;
     try {
       await _player.setVolume(_targetVolume);
     } catch (_) {}
@@ -572,9 +603,10 @@ class JustAudioPlayer implements MusicPlayer {
 
   @override
   Future<void> stop() async {
+    _persistCurrentSongSnapshot();
     await _storage.setValue(
       HiveBox.lastPlayedPositionMsKey,
-      _player.position.inMilliseconds,
+      currentPosition.inMilliseconds,
     );
     // Pause rather than resetting ExoPlayer to idle so the current track
     // index and resume position are preserved.
@@ -583,6 +615,8 @@ class JustAudioPlayer implements MusicPlayer {
 
   @override
   Future<void> seek(Duration position, {int? index}) async {
+    _restoredIndex = null;
+    _restoredPosition = null;
     if (index != null) {
       await _player.seek(position, index: index);
     } else {
@@ -593,12 +627,16 @@ class JustAudioPlayer implements MusicPlayer {
   @override
   Future<void> seekToNext() async {
     if (_currentPlaylist.isEmpty) return;
+    _restoredIndex = null;
+    _restoredPosition = null;
     await _player.seekToNext();
   }
 
   @override
   Future<void> seekToPrevious() async {
     if (_currentPlaylist.isEmpty) return;
+    _restoredIndex = null;
+    _restoredPosition = null;
     await _player.seekToPrevious();
   }
 
@@ -626,10 +664,40 @@ class JustAudioPlayer implements MusicPlayer {
   Stream<double> get speedStream => _player.speedStream;
 
   @override
-  int? get currentSongIndex => _player.currentIndex;
+  int? get currentSongIndex {
+    if (_restoredIndex != null &&
+        _player.processingState == ProcessingState.idle) {
+      return _restoredIndex;
+    }
+    return _player.currentIndex ?? _restoredIndex;
+  }
 
   @override
-  Duration get currentPosition => _player.position;
+  MediaItem? get currentMediaItem {
+    if (_restoredIndex != null &&
+        _player.processingState == ProcessingState.idle &&
+        _restoredIndex! >= 0 &&
+        _restoredIndex! < _currentPlaylist.length) {
+      return getMediaItemFromSong(_currentPlaylist[_restoredIndex!]);
+    }
+    final tag = _player.sequenceState.currentSource?.tag;
+    if (tag is MediaItem) return tag;
+    final idx = currentSongIndex;
+    if (idx != null && idx >= 0 && idx < _currentPlaylist.length) {
+      return getMediaItemFromSong(_currentPlaylist[idx]);
+    }
+    return null;
+  }
+
+  @override
+  Duration get currentPosition {
+    if (_restoredPosition != null &&
+        _player.processingState == ProcessingState.idle &&
+        _player.position == Duration.zero) {
+      return _restoredPosition!;
+    }
+    return _player.position;
+  }
 
   @override
   Duration get currentDuration => _player.duration ?? Duration.zero;

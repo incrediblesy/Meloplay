@@ -39,7 +39,16 @@ class PlayerSeek extends PlayerEvent {
 
 class PlayerNext extends PlayerEvent {}
 
-class PlayerPrevious extends PlayerEvent {}
+class PlayerPrevious extends PlayerEvent {
+  /// When true (e.g. swipe/slide gesture), always skips to the previous track
+  /// regardless of current playback position.
+  final bool forceSkip;
+
+  const PlayerPrevious({this.forceSkip = false});
+
+  @override
+  List<Object?> get props => [forceSkip];
+}
 
 class PlayerSetShuffle extends PlayerEvent {
   final bool enabled;

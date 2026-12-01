@@ -20,17 +20,32 @@ class _ControllableMusicPlayer implements MusicPlayer {
   Completer<void>? initCompleter;
   List<SongModel> currentQueue = [];
   int? songIndex;
+  MediaItem? authoritativeMediaItem;
   bool playingState = false;
   Duration posState = Duration.zero;
   Duration durState = Duration.zero;
   bool shuffleState = false;
   LoopMode loopState = LoopMode.off;
+  int seekToPreviousCalls = 0;
+  Duration? lastSeekPosition;
 
   @override
   Future<void> init() async {
     if (initCompleter != null) {
       await initCompleter!.future;
     }
+  }
+
+  @override
+  Future<void> seek(Duration position, {int? index}) async {
+    lastSeekPosition = position;
+    posState = position;
+    positionController.add(position);
+  }
+
+  @override
+  Future<void> seekToPrevious() async {
+    seekToPreviousCalls++;
   }
 
   @override
@@ -107,6 +122,9 @@ class _ControllableMusicPlayer implements MusicPlayer {
 
   @override
   int? get currentSongIndex => songIndex;
+
+  @override
+  MediaItem? get currentMediaItem => authoritativeMediaItem;
 
   @override
   Duration get currentPosition => posState;
@@ -273,6 +291,67 @@ void main() {
         expect(bloc.state.currentSong, isNull);
         expect(bloc.state.isPlaying, isFalse);
         expect(bloc.state.position, Duration.zero);
+      },
+    );
+
+    test(
+      'PlayerPrevious restarts track when past threshold, skips when under threshold, and forceSkip always skips',
+      () async {
+        final songs = [_song(1, 'Track A'), _song(2, 'Track B')];
+        bloc.add(PlayerInit());
+        await Future<void>.delayed(Duration.zero);
+        bloc.add(
+          PlayerLoadPlaylist(
+            mediaItem: player.getMediaItemFromSong(songs[1]),
+            playlist: songs,
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        // Past threshold (5s > 3s): default Back button restarts track.
+        player.posState = const Duration(seconds: 5);
+        bloc.add(const PlayerPrevious());
+        await Future<void>.delayed(Duration.zero);
+        expect(player.lastSeekPosition, Duration.zero);
+        expect(player.seekToPreviousCalls, 0);
+
+        // Under threshold (1s <= 3s): default Back button skips previous.
+        player.posState = const Duration(seconds: 1);
+        bloc.add(const PlayerPrevious());
+        await Future<void>.delayed(Duration.zero);
+        expect(player.seekToPreviousCalls, 1);
+
+        // Swipe gesture (forceSkip: true) past threshold: always skips previous.
+        player.posState = const Duration(seconds: 25);
+        bloc.add(const PlayerPrevious(forceSkip: true));
+        await Future<void>.delayed(Duration.zero);
+        expect(player.seekToPreviousCalls, 2);
+      },
+    );
+
+    test(
+      'PlayerIndexChanged ignores stale/random index when authoritative currentMediaItem disagrees (pause glitch guard)',
+      () async {
+        final songs = [_song(1, 'Track A'), _song(2, 'Track B'), _song(3, 'Track C')];
+        bloc.add(PlayerInit());
+        await Future<void>.delayed(Duration.zero);
+        bloc.add(
+          PlayerLoadPlaylist(
+            mediaItem: player.getMediaItemFromSong(songs[1]),
+            playlist: songs,
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(bloc.state.currentSong?.id, '2');
+
+        // Player holds Track B authoritatively, but emits transient index 0 on pause.
+        player.authoritativeMediaItem = player.getMediaItemFromSong(songs[1]);
+        player.indexController.add(0);
+        await Future<void>.delayed(Duration.zero);
+
+        // UI must stay locked on Track B, NOT jump to Track A!
+        expect(bloc.state.currentIndex, 1);
+        expect(bloc.state.currentSong?.id, '2');
       },
     );
   });

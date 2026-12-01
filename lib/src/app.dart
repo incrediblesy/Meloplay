@@ -43,6 +43,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_refreshDynamicPalette());
+      try {
+        context.read<PlayerBloc>().add(const PlayerSyncState());
+      } catch (_) {}
     }
   }
 

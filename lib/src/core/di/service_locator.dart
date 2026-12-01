@@ -23,6 +23,8 @@ import 'package:on_audio_query/on_audio_query.dart';
 final sl = GetIt.instance;
 
 void init({required AppStorage storage, required PlaylistDB playlistDb}) {
+  if (sl.isRegistered<AppStorage>()) return;
+
   /// -----------------------
   /// STORAGE & SERVICES
   /// -----------------------

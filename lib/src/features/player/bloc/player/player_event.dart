@@ -9,6 +9,10 @@ abstract class PlayerEvent extends Equatable {
 
 class PlayerInit extends PlayerEvent {}
 
+class PlayerSyncState extends PlayerEvent {
+  const PlayerSyncState();
+}
+
 class PlayerLoadPlaylist extends PlayerEvent {
   final MediaItem mediaItem;
   final List<SongModel> playlist;

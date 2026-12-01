@@ -23,10 +23,19 @@ class _FakeMusicPlayer implements MusicPlayer {
   double currentSpeed = 1.0;
   bool skipSilence = false;
   bool shouldFailLoad = false;
+  bool shouldFailInit = false;
+  bool playingState = false;
+  Duration posState = Duration.zero;
+  Duration durState = Duration.zero;
+  bool shuffleState = false;
+  LoopMode loopState = LoopMode.off;
 
   @override
   Future<void> init() async {
     initCount++;
+    if (shouldFailInit) {
+      throw Exception('restore failed');
+    }
   }
 
   @override
@@ -82,6 +91,21 @@ class _FakeMusicPlayer implements MusicPlayer {
 
   @override
   Stream<int?> get currentIndex => indexController.stream;
+
+  @override
+  Duration get currentPosition => posState;
+
+  @override
+  Duration get currentDuration => durState;
+
+  @override
+  bool get isPlaying => playingState;
+
+  @override
+  bool get isShuffleEnabled => shuffleState;
+
+  @override
+  LoopMode get currentLoopMode => loopState;
 
   @override
   Stream<double> get speedStream => speedController.stream;
@@ -257,5 +281,39 @@ void main() {
       expect(bloc.state.playlist, isEmpty);
       expect(bloc.state.isPlaying, isFalse);
     });
+
+    test(
+      'PlayerInit stays subscribed even if init() throws and PlayerSyncState re-hydrates live state',
+      () async {
+        player.shouldFailInit = true;
+        bloc.add(PlayerInit());
+        await Future<void>.delayed(Duration.zero);
+
+        // Streams must still be live even though init() threw.
+        player.playingController.add(true);
+        player.positionController.add(const Duration(seconds: 12));
+        await Future<void>.delayed(Duration.zero);
+        expect(bloc.state.isPlaying, isTrue);
+        expect(bloc.state.position, const Duration(seconds: 12));
+
+        // Simulate app resume after background playback advanced to track 2.
+        final songs = [_song(1, 'Track A'), _song(2, 'Track B')];
+        player.currentQueue = songs;
+        player.songIndex = 1;
+        player.playingState = true;
+        player.posState = const Duration(seconds: 45);
+        player.durState = const Duration(minutes: 3);
+
+        bloc.add(const PlayerSyncState());
+        await Future<void>.delayed(Duration.zero);
+
+        expect(bloc.state.currentIndex, 1);
+        expect(bloc.state.currentSong?.id, '2');
+        expect(bloc.state.currentSong?.title, 'Track B');
+        expect(bloc.state.isPlaying, isTrue);
+        expect(bloc.state.position, const Duration(seconds: 45));
+        expect(bloc.state.duration, const Duration(minutes: 3));
+      },
+    );
   });
 }

@@ -25,6 +25,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
   PlayerBloc(this._player) : super(const PlayerState()) {
     on<PlayerInit>(_onInit);
+    on<PlayerSyncState>(_onSyncState);
     on<PlayerLoadPlaylist>(_onLoadPlaylist);
     on<PlayerPlay>((e, emit) => _player.play());
     on<PlayerPause>((e, emit) => _player.pause());
@@ -118,9 +119,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     on<UpdateSleepTimer>(_onUpdateSleepTimer);
   }
 
-  Future<void> _onInit(PlayerInit event, Emitter<PlayerState> emit) async {
-    await _player.init();
-
+  Future<void> _subscribeToPlayerStreams() async {
     await _cancelSubscriptions();
 
     _positionSub = _player.position.listen(
@@ -152,30 +151,99 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     _speedSub = _player.speedStream.listen(
       (speed) => add(PlayerSpeedChanged(speed)),
     );
+  }
 
+  Future<void> _ensureSubscribed() async {
+    if (_positionSub == null) {
+      await _subscribeToPlayerStreams();
+    }
+  }
+
+  void _emitHydratedSnapshot(
+    Emitter<PlayerState> emit, {
+    required bool preserveExistingSong,
+  }) {
     final initialQueue = _player.queue;
     final skipSilence = _player.isSkipSilenceEnabled();
+    final isPlaying = _player.isPlaying;
+    final position = _player.currentPosition;
+    final duration = _player.currentDuration;
+    final isShuffle = _player.isShuffleEnabled;
+    final loopMode = _player.currentLoopMode;
+
+    if (preserveExistingSong && state.currentSong != null) {
+      emit(
+        state.copyWith(
+          isPlaying: isPlaying,
+          position: position,
+          duration: duration > Duration.zero ? duration : state.duration,
+          isShuffleEnabled: isShuffle,
+          loopMode: loopMode,
+          skipSilence: skipSilence,
+        ),
+      );
+      return;
+    }
+
     if (initialQueue.isNotEmpty) {
       final rawIdx = _player.currentSongIndex ?? 0;
       final safeIdx = rawIdx.clamp(0, initialQueue.length - 1);
       final song = initialQueue[safeIdx];
+      final resolvedDuration = duration > Duration.zero
+          ? duration
+          : Duration(milliseconds: song.duration ?? 0);
       emit(
         state.copyWith(
           playlist: initialQueue,
           currentIndex: safeIdx,
           currentSong: _player.getMediaItemFromSong(song),
+          isPlaying: isPlaying,
+          position: position,
+          duration: resolvedDuration,
+          isShuffleEnabled: isShuffle,
+          loopMode: loopMode,
           skipSilence: skipSilence,
         ),
       );
-    } else if (skipSilence) {
-      emit(state.copyWith(skipSilence: skipSilence));
+    } else {
+      emit(
+        state.copyWith(
+          isPlaying: isPlaying,
+          isShuffleEnabled: isShuffle,
+          loopMode: loopMode,
+          skipSilence: skipSilence,
+        ),
+      );
     }
+  }
+
+  Future<void> _onInit(PlayerInit event, Emitter<PlayerState> emit) async {
+    // Subscribe before init() so no stream event or error during init can leave
+    // the UI disconnected from playback updates.
+    await _subscribeToPlayerStreams();
+
+    try {
+      await _player.init();
+    } catch (_) {
+      // Keep stream subscriptions active even if restoring saved state fails.
+    }
+
+    _emitHydratedSnapshot(emit, preserveExistingSong: true);
+  }
+
+  Future<void> _onSyncState(
+    PlayerSyncState event,
+    Emitter<PlayerState> emit,
+  ) async {
+    await _ensureSubscribed();
+    _emitHydratedSnapshot(emit, preserveExistingSong: false);
   }
 
   Future<void> _onLoadPlaylist(
     PlayerLoadPlaylist event,
     Emitter<PlayerState> emit,
   ) async {
+    await _ensureSubscribed();
     emit(state.copyWith(isLoading: true, clearError: true));
 
     try {
@@ -184,11 +252,17 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       final idx = event.playlist.indexWhere(
         (s) => s.id.toString() == event.mediaItem.id,
       );
+      final resolvedDuration = _player.currentDuration > Duration.zero
+          ? _player.currentDuration
+          : (event.mediaItem.duration ?? Duration.zero);
       emit(
         state.copyWith(
           playlist: event.playlist,
           currentSong: event.mediaItem,
           currentIndex: idx >= 0 ? idx : 0,
+          isPlaying: _player.isPlaying,
+          position: Duration.zero,
+          duration: resolvedDuration,
           isLoading: false,
           clearError: true,
         ),

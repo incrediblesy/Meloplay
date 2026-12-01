@@ -144,5 +144,49 @@ void main() {
       expect(result!.instrumental, isTrue);
       expect(result.isEmpty, isFalse);
     });
+
+    test('throws OnlineLyricsException on HTTP 500 server error', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+
+      server.listen((req) {
+        req.response
+          ..statusCode = HttpStatus.internalServerError
+          ..close();
+      });
+
+      final service = OnlineLyricsService(
+        baseUri: Uri.parse('http://127.0.0.1:${server.port}'),
+      );
+
+      await expectLater(
+        service.fetchLyrics(title: 'Song', artist: 'Artist'),
+        throwsA(isA<OnlineLyricsException>()),
+      );
+    });
+
+    test('uses q= search fallback when artist is <unknown> and returns null on 404', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+
+      String? seenQuery;
+      server.listen((req) {
+        seenQuery = req.uri.queryParameters['q'];
+        req.response
+          ..statusCode = HttpStatus.notFound
+          ..close();
+      });
+
+      final service = OnlineLyricsService(
+        baseUri: Uri.parse('http://127.0.0.1:${server.port}'),
+      );
+      final result = await service.fetchLyrics(
+        title: 'Mystery Track (Lyrics).mp3',
+        artist: '<unknown>',
+      );
+
+      expect(seenQuery, 'Mystery Track');
+      expect(result, isNull);
+    });
   });
 }

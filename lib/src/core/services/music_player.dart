@@ -35,6 +35,11 @@ abstract class MusicPlayer {
   Stream<int?> get currentIndex;
   Stream<double> get speedStream;
   int? get currentSongIndex;
+  Duration get currentPosition;
+  Duration get currentDuration;
+  bool get isPlaying;
+  bool get isShuffleEnabled;
+  LoopMode get currentLoopMode;
   Stream<SequenceState?> get sequenceState;
   List<SongModel> get playlist;
   Stream<ProcessingState> get processingStateStream;
@@ -73,16 +78,21 @@ class JustAudioPlayer implements MusicPlayer {
     AndroidEqualizer? equalizer,
   }) : _storage = storage,
        _songRepository = songRepository,
-       _providedPlayer = player,
-       _equalizer = equalizer ?? AndroidEqualizer();
+       _equalizer = equalizer ?? AndroidEqualizer() {
+    _player =
+        player ??
+        AudioPlayer(
+          audioPipeline: AudioPipeline(androidAudioEffects: [_equalizer]),
+        );
+  }
 
   final AppStorage _storage;
   final SongRepository _songRepository;
-  final AudioPlayer? _providedPlayer;
   final AndroidEqualizer _equalizer;
 
   late final AudioPlayer _player;
   Future<void>? _initFuture;
+  Future<void>? _audioServiceFuture;
   MeloplayAudioHandler? _audioHandler;
   List<SongModel> _currentPlaylist = [];
   final StreamController<List<SongModel>> _queueController =
@@ -97,6 +107,7 @@ class JustAudioPlayer implements MusicPlayer {
   DateTime _lastCountedAt = DateTime.fromMillisecondsSinceEpoch(0);
   String? _lastCountedSongId;
   bool _isLoadingSequence = false;
+  bool _hasUserLoaded = false;
   double _targetVolume = 1.0;
 
   // ==================== CONVERTER METHODS ====================
@@ -237,16 +248,12 @@ class JustAudioPlayer implements MusicPlayer {
 
   // ==================== INIT & LOAD METHODS ====================
 
-  @override
-  Future<void> init() => _initFuture ??= _doInit();
+  Future<void> _ensureAudioService() {
+    return _audioServiceFuture ??= _initAudioService();
+  }
 
-  Future<void> _doInit() async {
-    _player =
-        _providedPlayer ??
-        AudioPlayer(
-          audioPipeline: AudioPipeline(androidAudioEffects: [_equalizer]),
-        );
-
+  Future<void> _initAudioService() async {
+    if (_audioHandler != null) return;
     final handler = MeloplayAudioHandler(
       _player,
       onToggleFavorite: (songId) => _songRepository.toggleFavorite(songId),
@@ -264,12 +271,29 @@ class JustAudioPlayer implements MusicPlayer {
         ),
       );
     } catch (e) {
-      // Allows headless/unit test environments without platform channels
+      // Allows headless/unit test environments or already-initialized engines
       _audioHandler = handler;
       if (kDebugMode) {
         debugPrint('AudioService.init fallback: $e');
       }
     }
+  }
+
+  @override
+  Future<void> init() => _initFuture ??= _doInit().catchError((Object e) {
+    _initFuture = null;
+    if (kDebugMode) {
+      debugPrint('JustAudioPlayer.init error: $e');
+    }
+  });
+
+  Future<void> _doInit() async {
+    await _ensureAudioService();
+
+    await _recentTrackSub?.cancel();
+    await _playingCountSub?.cancel();
+    await _positionPersistSub?.cancel();
+    await _favoritesSub?.cancel();
 
     _recentTrackSub = _player.currentIndexStream.listen(
       (_) => _recordCurrentTrackIfPlaying(),
@@ -312,32 +336,43 @@ class JustAudioPlayer implements MusicPlayer {
     await _configureAudioSession();
     await _restoreEqualizerSettings();
 
-    final savedPlaylist = await loadPlaylist();
-    if (savedPlaylist.isNotEmpty) {
+    // Restore last played queue only if the user hasn't already tapped a song
+    // during startup, and never let a corrupt/missing file abort init.
+    if (_hasUserLoaded) return;
+    try {
+      final savedPlaylist = await loadPlaylist();
+      if (_hasUserLoaded || savedPlaylist.isEmpty) return;
+
       _currentPlaylist = savedPlaylist;
       _queueController.add(List.unmodifiable(_currentPlaylist));
       final sources = _convertToAudioSources(_currentPlaylist);
-      if (sources.isNotEmpty) {
-        int initialIndex = 0;
-        final lastPlayedSong = await _songRepository.getLastPlayedSong();
-        if (lastPlayedSong != null) {
-          final idx = _currentPlaylist.indexWhere(
-            (song) => song.id == lastPlayedSong.id,
-          );
-          if (idx >= 0) {
-            initialIndex = idx;
-          }
+      if (sources.isEmpty) return;
+
+      int initialIndex = 0;
+      final lastPlayedSong = await _songRepository.getLastPlayedSong();
+      if (_hasUserLoaded) return;
+      if (lastPlayedSong != null) {
+        final idx = _currentPlaylist.indexWhere(
+          (song) => song.id == lastPlayedSong.id,
+        );
+        if (idx >= 0) {
+          initialIndex = idx;
         }
-        final savedPosMs = _storage.getValue<int>(
-          HiveBox.lastPlayedPositionMsKey,
-          defaultValue: 0,
-        );
-        await _player.setAudioSources(
-          sources,
-          initialIndex: initialIndex,
-          initialPosition: Duration(milliseconds: savedPosMs.clamp(0, 86400000)),
-        );
-        _syncHandlerQueue(currentIndex: initialIndex);
+      }
+      final savedPosMs = _storage.getValue<int>(
+        HiveBox.lastPlayedPositionMsKey,
+        defaultValue: 0,
+      );
+      await _player.setAudioSources(
+        sources,
+        initialIndex: initialIndex,
+        initialPosition: Duration(milliseconds: savedPosMs.clamp(0, 86400000)),
+        preload: false,
+      );
+      _syncHandlerQueue(currentIndex: initialIndex);
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('Restore saved playlist skipped: $e');
       }
     }
   }
@@ -424,6 +459,8 @@ class JustAudioPlayer implements MusicPlayer {
     List<SongModel> playlist, {
     bool play = true,
   }) async {
+    _hasUserLoaded = true;
+    await _ensureAudioService();
     _isLoadingSequence = true;
     try {
       final playableSongs = playlist
@@ -590,6 +627,21 @@ class JustAudioPlayer implements MusicPlayer {
 
   @override
   int? get currentSongIndex => _player.currentIndex;
+
+  @override
+  Duration get currentPosition => _player.position;
+
+  @override
+  Duration get currentDuration => _player.duration ?? Duration.zero;
+
+  @override
+  bool get isPlaying => _player.playing;
+
+  @override
+  bool get isShuffleEnabled => _player.shuffleModeEnabled;
+
+  @override
+  LoopMode get currentLoopMode => _player.loopMode;
 
   @override
   Stream<SequenceState?> get sequenceState => _player.sequenceStateStream;

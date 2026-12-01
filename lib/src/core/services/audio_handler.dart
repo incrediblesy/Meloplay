@@ -190,6 +190,13 @@ class MeloplayAudioHandler extends BaseAudioHandler
   }
 
   @override
+  Future<void> onTaskRemoved() async {
+    if (!_player.playing) {
+      await stop();
+    }
+  }
+
+  @override
   Future<void> seek(Duration position) => _player.seek(position);
 
   @override

@@ -6,7 +6,7 @@ import 'package:meloplay/src/core/shared/collection_actions.dart';
 import 'package:meloplay/src/core/shared/empty_state_view.dart';
 import 'package:meloplay/src/core/shared/quick_play_button.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 class GenresView extends StatefulWidget {
   const GenresView({super.key});

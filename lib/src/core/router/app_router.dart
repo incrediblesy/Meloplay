@@ -22,7 +22,7 @@ import 'package:meloplay/src/features/playlists/presentation/most_played_page.da
 import 'package:meloplay/src/features/playlists/presentation/playlist_details_page.dart';
 import 'package:meloplay/src/features/playlists/presentation/recently_added_page.dart';
 import 'package:meloplay/src/features/playlists/presentation/recents_page.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 class ManagePlaylistArgs {
   const ManagePlaylistArgs({required this.playlist});

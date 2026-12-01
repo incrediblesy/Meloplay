@@ -7,7 +7,7 @@ import 'package:meloplay/src/core/shared/player_bottom_app_bar.dart';
 import 'package:meloplay/src/core/shared/song_list_tile.dart';
 import 'package:meloplay/src/core/shared/themed_scaffold.dart';
 import 'package:meloplay/src/features/home/data/repositories/home_repository.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 class GenrePage extends StatefulWidget {
   const GenrePage({super.key, required this.genre, this.repository});

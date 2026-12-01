@@ -1,5 +1,5 @@
 import 'package:meloplay/src/features/home/data/models/search_result.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 class SearchRepository {
   SearchRepository({required this._audioQuery});

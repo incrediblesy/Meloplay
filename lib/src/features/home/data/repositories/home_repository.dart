@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:meloplay/src/core/services/app_storage.dart';
 import 'package:meloplay/src/core/services/hive_box.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 class HomeRepository {
   HomeRepository({

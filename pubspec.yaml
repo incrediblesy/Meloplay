@@ -22,11 +22,6 @@ dependencies:
   hive_flutter: ^1.1.0 # local database
   just_audio: ^0.10.6 # audio player
   material_ui: ^1.12.0
-  on_audio_query:
-    git:
-      url: https://github.com/rozpo/on_audio_query
-      path: packages/on_audio_query
-      ref: main
   package_info_plus: ^10.2.2 # get app info
   permission_handler: ^13.0.2 # get permission
   share_plus: ^13.3.1 # share song
@@ -38,9 +33,6 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0 # linter
-  flutter_launcher_icons: ^0.14.4 # app icon generator
 
 flutter:
   uses-material-design: true
-  assets:
-    - assets/icon/

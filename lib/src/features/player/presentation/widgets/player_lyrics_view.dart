@@ -12,7 +12,7 @@ import 'package:meloplay/src/core/services/online_lyrics_service.dart';
 import 'package:meloplay/src/core/shared/app_bottom_sheet.dart';
 import 'package:meloplay/src/core/shared/empty_state_view.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 /// Immersive in-player lyrics canvas displayed over [PlayerPage]'s ambient
 /// gradient with soft top/bottom edge fades, auto-scrolling synced lines,

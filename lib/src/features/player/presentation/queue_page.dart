@@ -53,7 +53,7 @@ class _QueuePageState extends State<QueuePage> {
     );
     if (!confirmed || !context.mounted) return;
     context.read<PlayerBloc>().add(const PlayerClearQueue());
-    AppSnackBar.show(context, 'Queue cleared');
+    AppSnackBar.show(context, l10n.tr('queueCleared'));
   }
 
   @override

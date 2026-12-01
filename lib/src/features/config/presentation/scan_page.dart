@@ -170,7 +170,11 @@ class _ScanPageState extends State<ScanPage> {
                     ),
                   )
                 : const Icon(Icons.radar_rounded, size: 20),
-            label: Text(_isScanning ? 'Scanning Library...' : 'Rescan Library'),
+            label: Text(
+              _isScanning
+                  ? l10n.tr('scanningLibrary')
+                  : l10n.tr('rescanLibrary'),
+            ),
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(50),
               shape: RoundedRectangleBorder(

@@ -1,0 +1,562 @@
+package com.sy.meloplay
+
+import android.Manifest
+import android.app.Activity
+import android.content.ContentUris
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import android.util.Size
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
+
+/**
+ * Lightweight, zero-dependency Android MediaStore query & artwork engine
+ * replacing the unmaintained `on_audio_query` plugin.
+ */
+class MediaLibraryPlugin(
+    private val activity: Activity,
+    messenger: BinaryMessenger,
+) : MethodChannel.MethodCallHandler {
+
+    companion object {
+        const val CHANNEL = "com.sy.meloplay/media_library"
+        const val PERMISSION_REQUEST_CODE = 4202
+    }
+
+    private val channel = MethodChannel(messenger, CHANNEL)
+    private val executor = Executors.newFixedThreadPool(4)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var pendingPermissionResult: MethodChannel.Result? = null
+
+    init {
+        channel.setMethodCallHandler(this)
+    }
+
+    fun dispose() {
+        channel.setMethodCallHandler(null)
+        executor.shutdownNow()
+    }
+
+    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            "checkAndRequest" -> {
+                val retry = call.argument<Boolean>("retryRequest") ?: false
+                handlePermission(retry, result)
+            }
+            "querySongs" -> {
+                val sortType = call.argument<Int>("sortType") ?: 0
+                val orderType = call.argument<Int>("orderType") ?: 0
+                runAsync(result) { querySongs(sortType, orderType) }
+            }
+            "queryAlbums" -> runAsync(result) { queryAlbums() }
+            "queryArtists" -> runAsync(result) { queryArtists() }
+            "queryGenres" -> runAsync(result) { queryGenres() }
+            "queryAudiosFrom" -> {
+                val type = call.argument<Int>("type") ?: 0
+                val where = call.argument<Any>("where")
+                runAsync(result) { queryAudiosFrom(type, where) }
+            }
+            "queryWithFilters" -> {
+                val query = call.argument<String>("query") ?: ""
+                val type = call.argument<Int>("type") ?: 0
+                runAsync(result) { queryWithFilters(query, type) }
+            }
+            "queryArtwork" -> {
+                val id = (call.argument<Number>("id"))?.toLong() ?: 0L
+                val type = call.argument<Int>("type") ?: 0
+                val size = call.argument<Int>("size") ?: 256
+                val quality = call.argument<Int>("quality") ?: 90
+                val format = call.argument<Int>("format") ?: 0
+                runAsync(result) { queryArtwork(id, type, size, quality, format) }
+            }
+            else -> result.notImplemented()
+        }
+    }
+
+    private fun <T> runAsync(result: MethodChannel.Result, block: () -> T) {
+        executor.execute {
+            try {
+                val value = block()
+                mainHandler.post { result.success(value) }
+            } catch (e: Exception) {
+                mainHandler.post { result.error("MEDIA_LIBRARY_ERROR", e.message, null) }
+            }
+        }
+    }
+
+    private fun requiredPermission(): String {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+    }
+
+    private fun hasAudioPermission(): Boolean {
+        return ContextCompat.checkSelfPermission(
+            activity,
+            requiredPermission(),
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun handlePermission(retry: Boolean, result: MethodChannel.Result) {
+        if (hasAudioPermission()) {
+            result.success(true)
+            return
+        }
+        val permission = requiredPermission()
+        if (!retry && ActivityCompat.shouldShowRequestPermissionRationale(activity, permission)) {
+            // Still request once if user hasn't granted yet.
+        }
+        pendingPermissionResult?.success(false)
+        pendingPermissionResult = result
+        ActivityCompat.requestPermissions(
+            activity,
+            arrayOf(permission),
+            PERMISSION_REQUEST_CODE,
+        )
+    }
+
+    fun onRequestPermissionsResult(
+        requestCode: Int,
+        grantResults: IntArray,
+    ): Boolean {
+        if (requestCode != PERMISSION_REQUEST_CODE) return false
+        val res = pendingPermissionResult
+        pendingPermissionResult = null
+        val granted = grantResults.isNotEmpty() &&
+            grantResults[0] == PackageManager.PERMISSION_GRANTED
+        res?.success(granted)
+        return true
+    }
+
+    private fun songProjection(): Array<String> {
+        val cols = mutableListOf(
+            MediaStore.Audio.Media._ID,
+            MediaStore.Audio.Media.DATA,
+            MediaStore.Audio.Media.DISPLAY_NAME,
+            MediaStore.Audio.Media.SIZE,
+            MediaStore.Audio.Media.ALBUM,
+            MediaStore.Audio.Media.ALBUM_ID,
+            MediaStore.Audio.Media.ARTIST,
+            MediaStore.Audio.Media.ARTIST_ID,
+            MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.DATE_MODIFIED,
+            MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.TITLE,
+            MediaStore.Audio.Media.TRACK,
+            MediaStore.Audio.Media.COMPOSER,
+            MediaStore.Audio.Media.IS_MUSIC,
+            MediaStore.Audio.Media.IS_ALARM,
+            MediaStore.Audio.Media.IS_NOTIFICATION,
+            MediaStore.Audio.Media.IS_PODCAST,
+            MediaStore.Audio.Media.IS_RINGTONE,
+            MediaStore.Audio.Media.MIME_TYPE,
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            cols.add(MediaStore.Audio.Media.GENRE)
+            cols.add(MediaStore.Audio.Media.GENRE_ID)
+        }
+        return cols.toTypedArray()
+    }
+
+    private fun resolveSongSortOrder(sortType: Int, orderType: Int): String {
+        val (column, isText) = when (sortType) {
+            0 -> MediaStore.Audio.Media.TITLE to true
+            1 -> MediaStore.Audio.Media.ARTIST to true
+            2 -> MediaStore.Audio.Media.ALBUM to true
+            3 -> MediaStore.Audio.Media.DURATION to false
+            4 -> MediaStore.Audio.Media.DATE_ADDED to false
+            5 -> MediaStore.Audio.Media.SIZE to false
+            6 -> MediaStore.Audio.Media.DISPLAY_NAME to true
+            else -> MediaStore.Audio.Media.TITLE to true
+        }
+        val dir = if (orderType == 1) "DESC" else "ASC"
+        return if (isText) "$column COLLATE NOCASE $dir" else "$column $dir"
+    }
+
+    private fun querySongs(
+        sortType: Int,
+        orderType: Int,
+        selection: String? = "${MediaStore.Audio.Media.IS_MUSIC} != 0",
+        selectionArgs: Array<String>? = null,
+        uri: Uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+    ): List<Map<String, Any?>> {
+        if (!hasAudioPermission()) return emptyList()
+        val songs = mutableListOf<Map<String, Any?>>()
+        val sortOrder = resolveSongSortOrder(sortType, orderType)
+
+        activity.contentResolver.query(
+            uri,
+            songProjection(),
+            selection,
+            selectionArgs,
+            sortOrder,
+        )?.use { cursor ->
+            val idIdx = cursor.getColumnIndex(MediaStore.Audio.Media._ID)
+            val dataIdx = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
+            val displayNameIdx = cursor.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME)
+            val sizeIdx = cursor.getColumnIndex(MediaStore.Audio.Media.SIZE)
+            val albumIdx = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM)
+            val albumIdIdx = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID)
+            val artistIdx = cursor.getColumnIndex(MediaStore.Audio.Media.ARTIST)
+            val artistIdIdx = cursor.getColumnIndex(MediaStore.Audio.Media.ARTIST_ID)
+            val dateAddedIdx = cursor.getColumnIndex(MediaStore.Audio.Media.DATE_ADDED)
+            val dateModIdx = cursor.getColumnIndex(MediaStore.Audio.Media.DATE_MODIFIED)
+            val durationIdx = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION)
+            val titleIdx = cursor.getColumnIndex(MediaStore.Audio.Media.TITLE)
+            val trackIdx = cursor.getColumnIndex(MediaStore.Audio.Media.TRACK)
+            val composerIdx = cursor.getColumnIndex(MediaStore.Audio.Media.COMPOSER)
+            val isMusicIdx = cursor.getColumnIndex(MediaStore.Audio.Media.IS_MUSIC)
+            val isAlarmIdx = cursor.getColumnIndex(MediaStore.Audio.Media.IS_ALARM)
+            val isNotifIdx = cursor.getColumnIndex(MediaStore.Audio.Media.IS_NOTIFICATION)
+            val isPodcastIdx = cursor.getColumnIndex(MediaStore.Audio.Media.IS_PODCAST)
+            val isRingtoneIdx = cursor.getColumnIndex(MediaStore.Audio.Media.IS_RINGTONE)
+            val mimeIdx = cursor.getColumnIndex(MediaStore.Audio.Media.MIME_TYPE)
+            val genreIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                cursor.getColumnIndex(MediaStore.Audio.Media.GENRE)
+            } else -1
+            val genreIdIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                cursor.getColumnIndex(MediaStore.Audio.Media.GENRE_ID)
+            } else -1
+
+            while (cursor.moveToNext()) {
+                val id = if (idIdx >= 0) cursor.getLong(idIdx) else 0L
+                val data = if (dataIdx >= 0) cursor.getString(dataIdx) ?: "" else ""
+                val displayName = if (displayNameIdx >= 0) cursor.getString(displayNameIdx) ?: "" else ""
+                val dot = displayName.lastIndexOf('.')
+                val ext = if (dot > 0 && dot < displayName.length - 1) displayName.substring(dot + 1) else ""
+                val displayNameWOExt = if (dot > 0) displayName.substring(0, dot) else displayName
+                val contentUri = ContentUris.withAppendedId(
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    id,
+                ).toString()
+
+                songs.add(
+                    mapOf(
+                        "_id" to id,
+                        "_data" to data,
+                        "_uri" to contentUri,
+                        "_display_name" to displayName,
+                        "_display_name_wo_ext" to displayNameWOExt,
+                        "_size" to if (sizeIdx >= 0) cursor.getInt(sizeIdx) else 0,
+                        "album" to if (albumIdx >= 0) cursor.getString(albumIdx) else null,
+                        "album_id" to if (albumIdIdx >= 0) cursor.getLong(albumIdIdx) else null,
+                        "artist" to if (artistIdx >= 0) cursor.getString(artistIdx) else null,
+                        "artist_id" to if (artistIdIdx >= 0) cursor.getLong(artistIdIdx) else null,
+                        "genre" to if (genreIdx >= 0) cursor.getString(genreIdx) else null,
+                        "genre_id" to if (genreIdIdx >= 0) cursor.getLong(genreIdIdx) else null,
+                        "composer" to if (composerIdx >= 0) cursor.getString(composerIdx) else null,
+                        "date_added" to if (dateAddedIdx >= 0) cursor.getInt(dateAddedIdx) else null,
+                        "date_modified" to if (dateModIdx >= 0) cursor.getInt(dateModIdx) else null,
+                        "duration" to if (durationIdx >= 0) cursor.getInt(durationIdx) else 0,
+                        "title" to if (titleIdx >= 0) cursor.getString(titleIdx) ?: displayNameWOExt else displayNameWOExt,
+                        "track" to if (trackIdx >= 0) cursor.getInt(trackIdx) else null,
+                        "file_extension" to ext,
+                        "is_music" to (if (isMusicIdx >= 0) cursor.getInt(isMusicIdx) != 0 else true),
+                        "is_alarm" to (if (isAlarmIdx >= 0) cursor.getInt(isAlarmIdx) != 0 else false),
+                        "is_notification" to (if (isNotifIdx >= 0) cursor.getInt(isNotifIdx) != 0 else false),
+                        "is_podcast" to (if (isPodcastIdx >= 0) cursor.getInt(isPodcastIdx) != 0 else false),
+                        "is_ringtone" to (if (isRingtoneIdx >= 0) cursor.getInt(isRingtoneIdx) != 0 else false),
+                        "mime_type" to if (mimeIdx >= 0) cursor.getString(mimeIdx) else null,
+                    ),
+                )
+            }
+        }
+        return songs
+    }
+
+    private fun queryAlbums(
+        selection: String? = null,
+        selectionArgs: Array<String>? = null,
+    ): List<Map<String, Any?>> {
+        if (!hasAudioPermission()) return emptyList()
+        val albums = mutableListOf<Map<String, Any?>>()
+        val projection = arrayOf(
+            MediaStore.Audio.Albums._ID,
+            MediaStore.Audio.Albums.ALBUM,
+            MediaStore.Audio.Albums.ARTIST,
+            MediaStore.Audio.Albums.NUMBER_OF_SONGS,
+        )
+        activity.contentResolver.query(
+            MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI,
+            projection,
+            selection,
+            selectionArgs,
+            "${MediaStore.Audio.Albums.ALBUM} COLLATE NOCASE ASC",
+        )?.use { cursor ->
+            val idIdx = cursor.getColumnIndex(MediaStore.Audio.Albums._ID)
+            val albumIdx = cursor.getColumnIndex(MediaStore.Audio.Albums.ALBUM)
+            val artistIdx = cursor.getColumnIndex(MediaStore.Audio.Albums.ARTIST)
+            val countIdx = cursor.getColumnIndex(MediaStore.Audio.Albums.NUMBER_OF_SONGS)
+            while (cursor.moveToNext()) {
+                albums.add(
+                    mapOf(
+                        "_id" to if (idIdx >= 0) cursor.getLong(idIdx) else 0L,
+                        "album" to if (albumIdx >= 0) cursor.getString(albumIdx) ?: "<unknown>" else "<unknown>",
+                        "artist" to if (artistIdx >= 0) cursor.getString(artistIdx) else null,
+                        "numsongs" to if (countIdx >= 0) cursor.getInt(countIdx) else 0,
+                    ),
+                )
+            }
+        }
+        return albums
+    }
+
+    private fun queryArtists(
+        selection: String? = null,
+        selectionArgs: Array<String>? = null,
+    ): List<Map<String, Any?>> {
+        if (!hasAudioPermission()) return emptyList()
+        val artists = mutableListOf<Map<String, Any?>>()
+        val projection = arrayOf(
+            MediaStore.Audio.Artists._ID,
+            MediaStore.Audio.Artists.ARTIST,
+            MediaStore.Audio.Artists.NUMBER_OF_ALBUMS,
+            MediaStore.Audio.Artists.NUMBER_OF_TRACKS,
+        )
+        activity.contentResolver.query(
+            MediaStore.Audio.Artists.EXTERNAL_CONTENT_URI,
+            projection,
+            selection,
+            selectionArgs,
+            "${MediaStore.Audio.Artists.ARTIST} COLLATE NOCASE ASC",
+        )?.use { cursor ->
+            val idIdx = cursor.getColumnIndex(MediaStore.Audio.Artists._ID)
+            val artistIdx = cursor.getColumnIndex(MediaStore.Audio.Artists.ARTIST)
+            val albumsIdx = cursor.getColumnIndex(MediaStore.Audio.Artists.NUMBER_OF_ALBUMS)
+            val tracksIdx = cursor.getColumnIndex(MediaStore.Audio.Artists.NUMBER_OF_TRACKS)
+            while (cursor.moveToNext()) {
+                artists.add(
+                    mapOf(
+                        "_id" to if (idIdx >= 0) cursor.getLong(idIdx) else 0L,
+                        "artist" to if (artistIdx >= 0) cursor.getString(artistIdx) ?: "<unknown>" else "<unknown>",
+                        "number_of_albums" to if (albumsIdx >= 0) cursor.getInt(albumsIdx) else 0,
+                        "number_of_tracks" to if (tracksIdx >= 0) cursor.getInt(tracksIdx) else 0,
+                    ),
+                )
+            }
+        }
+        return artists
+    }
+
+    private fun queryGenres(
+        selection: String? = null,
+        selectionArgs: Array<String>? = null,
+    ): List<Map<String, Any?>> {
+        if (!hasAudioPermission()) return emptyList()
+        val genres = mutableListOf<Map<String, Any?>>()
+        val projection = arrayOf(
+            MediaStore.Audio.Genres._ID,
+            MediaStore.Audio.Genres.NAME,
+        )
+        activity.contentResolver.query(
+            MediaStore.Audio.Genres.EXTERNAL_CONTENT_URI,
+            projection,
+            selection,
+            selectionArgs,
+            "${MediaStore.Audio.Genres.NAME} COLLATE NOCASE ASC",
+        )?.use { cursor ->
+            val idIdx = cursor.getColumnIndex(MediaStore.Audio.Genres._ID)
+            val nameIdx = cursor.getColumnIndex(MediaStore.Audio.Genres.NAME)
+            while (cursor.moveToNext()) {
+                val id = if (idIdx >= 0) cursor.getLong(idIdx) else 0L
+                val name = if (nameIdx >= 0) cursor.getString(nameIdx)?.trim() ?: "" else ""
+                if (name.isEmpty()) continue
+                val count = countGenreMembers(id)
+                if (count <= 0) continue
+                genres.add(
+                    mapOf(
+                        "_id" to id,
+                        "name" to name,
+                        "num_of_songs" to count,
+                    ),
+                )
+            }
+        }
+        return genres
+    }
+
+    private fun countGenreMembers(genreId: Long): Int {
+        return try {
+            val uri = MediaStore.Audio.Genres.Members.getContentUri("external", genreId)
+            activity.contentResolver.query(
+                uri,
+                arrayOf(MediaStore.Audio.Media._ID),
+                "${MediaStore.Audio.Media.IS_MUSIC} != 0",
+                null,
+                null,
+            )?.use { it.count } ?: 0
+        } catch (_: Exception) {
+            0
+        }
+    }
+
+    private fun queryAudiosFrom(type: Int, where: Any?): List<Map<String, Any?>> {
+        if (!hasAudioPermission() || where == null) return emptyList()
+        return when (type) {
+            0 -> querySongs(
+                0,
+                0,
+                selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.ALBUM_ID} = ?",
+                selectionArgs = arrayOf(where.toString()),
+            )
+            1 -> querySongs(
+                0,
+                0,
+                selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.ARTIST_ID} = ?",
+                selectionArgs = arrayOf(where.toString()),
+            )
+            2 -> {
+                val genreId = (where as? Number)?.toLong() ?: where.toString().toLongOrNull() ?: return emptyList()
+                val uri = MediaStore.Audio.Genres.Members.getContentUri("external", genreId)
+                querySongs(
+                    0,
+                    0,
+                    selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0",
+                    selectionArgs = null,
+                    uri = uri,
+                )
+            }
+            else -> emptyList()
+        }
+    }
+
+    private fun queryWithFilters(query: String, type: Int): List<Map<String, Any?>> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty() || !hasAudioPermission()) return emptyList()
+        val like = "%$trimmed%"
+        return when (type) {
+            0 -> querySongs(
+                0,
+                0,
+                selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND (" +
+                    "${MediaStore.Audio.Media.TITLE} LIKE ? OR " +
+                    "${MediaStore.Audio.Media.ARTIST} LIKE ? OR " +
+                    "${MediaStore.Audio.Media.ALBUM} LIKE ?)",
+                selectionArgs = arrayOf(like, like, like),
+            )
+            1 -> queryAlbums(
+                selection = "${MediaStore.Audio.Albums.ALBUM} LIKE ? OR ${MediaStore.Audio.Albums.ARTIST} LIKE ?",
+                selectionArgs = arrayOf(like, like),
+            )
+            2 -> queryArtists(
+                selection = "${MediaStore.Audio.Artists.ARTIST} LIKE ?",
+                selectionArgs = arrayOf(like),
+            )
+            3 -> queryGenres(
+                selection = "${MediaStore.Audio.Genres.NAME} LIKE ?",
+                selectionArgs = arrayOf(like),
+            )
+            else -> emptyList()
+        }
+    }
+
+    private fun queryArtwork(
+        id: Long,
+        type: Int,
+        size: Int,
+        quality: Int,
+        format: Int,
+    ): ByteArray? {
+        if (id <= 0L || !hasAudioPermission()) return null
+        val targetSize = size.coerceIn(64, 1024)
+        val uri: Uri = when (type) {
+            0 -> ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id) // AUDIO
+            1 -> ContentUris.withAppendedId(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, id) // ALBUM
+            2 -> {
+                // ARTIST: resolve first album/audio for artist
+                val firstAudioId = findFirstAudioId(MediaStore.Audio.Media.ARTIST_ID, id) ?: return null
+                ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, firstAudioId)
+            }
+            3 -> {
+                // GENRE: resolve first audio in genre
+                val firstAudioId = findFirstGenreAudioId(id) ?: return null
+                ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, firstAudioId)
+            }
+            else -> ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+        }
+
+        // Primary path on Android 10+ (API 29+): ContentResolver.loadThumbnail
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                val bitmap = activity.contentResolver.loadThumbnail(
+                    uri,
+                    Size(targetSize, targetSize),
+                    null,
+                )
+                val out = ByteArrayOutputStream()
+                val compressFormat = if (format == 1) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+                bitmap.compress(compressFormat, quality.coerceIn(50, 100), out)
+                bitmap.recycle()
+                return out.toByteArray()
+            } catch (_: Exception) {
+                // Fall through to MediaMetadataRetriever fallback.
+            }
+        }
+
+        // Fallback: embedded picture via MediaMetadataRetriever
+        val retriever = MediaMetadataRetriever()
+        return try {
+            val audioUri = if (type == 1) {
+                val audioId = findFirstAudioId(MediaStore.Audio.Media.ALBUM_ID, id) ?: return null
+                ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, audioId)
+            } else {
+                uri
+            }
+            retriever.setDataSource(activity, audioUri)
+            retriever.embeddedPicture
+        } catch (_: Exception) {
+            null
+        } finally {
+            try {
+                retriever.release()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun findFirstAudioId(column: String, id: Long): Long? {
+        return try {
+            activity.contentResolver.query(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Audio.Media._ID),
+                "$column = ?",
+                arrayOf(id.toString()),
+                null,
+            )?.use { c ->
+                if (c.moveToFirst()) c.getLong(0) else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun findFirstGenreAudioId(genreId: Long): Long? {
+        return try {
+            val uri = MediaStore.Audio.Genres.Members.getContentUri("external", genreId)
+            activity.contentResolver.query(
+                uri,
+                arrayOf(MediaStore.Audio.Media._ID),
+                null,
+                null,
+                null,
+            )?.use { c ->
+                if (c.moveToFirst()) c.getLong(0) else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+}

@@ -8,7 +8,7 @@ import 'package:meloplay/src/core/shared/themed_scaffold.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 class ManagePlaylist extends StatefulWidget {
   const ManagePlaylist({super.key, required this.playlist});
@@ -85,7 +85,10 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
 
     if (!mounted) return;
     setState(() => _isSaving = false);
-    AppSnackBar.show(context, 'Updated "${widget.playlist.playlist}"');
+    AppSnackBar.show(
+      context,
+      '${AppLocalizations.of(context).tr('updated')} "${widget.playlist.playlist}"',
+    );
     Navigator.of(context).pop();
   }
 

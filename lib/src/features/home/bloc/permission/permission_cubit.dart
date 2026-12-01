@@ -1,6 +1,6 @@
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 enum MediaPermissionStatus { checking, granted, denied }

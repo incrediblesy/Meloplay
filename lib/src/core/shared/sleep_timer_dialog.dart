@@ -38,7 +38,10 @@ class _SleepTimerDialogState extends State<SleepTimerDialog> {
   void _selectDuration(Duration duration, String label) {
     context.read<PlayerBloc>().add(StartSleepTimer(duration));
     Navigator.of(context).pop();
-    AppSnackBar.show(context, 'Sleep timer set for $label');
+    AppSnackBar.show(
+      context,
+      '${AppLocalizations.of(context).tr('sleepTimerSetFor')} $label',
+    );
   }
 
   void _turnOff() {

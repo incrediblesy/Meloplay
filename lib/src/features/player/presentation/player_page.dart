@@ -25,7 +25,7 @@ import 'package:meloplay/src/features/player/presentation/widgets/player_dock_ac
 import 'package:meloplay/src/features/player/presentation/widgets/player_lyrics_view.dart';
 import 'package:meloplay/src/features/player/presentation/widgets/sleep_timer_indicator.dart';
 import 'package:meloplay/src/features/playlists/bloc/song/song_bloc.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 class PlayerPage extends StatefulWidget {
   const PlayerPage({super.key, this.scrollController});

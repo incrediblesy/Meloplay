@@ -143,7 +143,11 @@ class _SettingsPageState extends State<SettingsPage> {
       );
     } catch (e) {
       if (mounted) {
-        AppSnackBar.show(context, 'Backup export failed: $e', isError: true);
+        AppSnackBar.show(
+          context,
+          '${AppLocalizations.of(context).tr('backupExportFailed')}: $e',
+          isError: true,
+        );
       }
     }
   }

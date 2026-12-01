@@ -11,7 +11,7 @@ import 'package:meloplay/src/core/shared/cached_artwork.dart';
 import 'package:meloplay/src/core/shared/marquee_text.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 class PlayerBottomAppBar extends StatefulWidget {
   const PlayerBottomAppBar({super.key});

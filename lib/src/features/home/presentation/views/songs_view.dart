@@ -15,7 +15,7 @@ import 'package:meloplay/src/features/home/presentation/widgets/sort_bottom_shee
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
 import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 class SongsView extends StatefulWidget {
   const SongsView({super.key});

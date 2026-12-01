@@ -9,7 +9,7 @@ import 'package:meloplay/src/core/services/app_storage.dart';
 import 'package:meloplay/src/core/services/audio_handler.dart';
 import 'package:meloplay/src/core/services/hive_box.dart';
 import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 abstract class MusicPlayer {
   Future<void> init();

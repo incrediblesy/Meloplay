@@ -8,7 +8,7 @@ import 'package:meloplay/src/core/services/hive_box.dart';
 import 'package:meloplay/src/core/shared/app_bottom_sheet.dart';
 import 'package:meloplay/src/core/shared/app_segmented_button.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 /// Opens the Sort Songs sheet using the shared [showAppBottomSheet] chrome.
 Future<void> showSortSongsSheet(BuildContext context) {

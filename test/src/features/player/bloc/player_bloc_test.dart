@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:meloplay/src/core/services/music_player.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 class _FakeMusicPlayer implements MusicPlayer {
   final positionController = StreamController<Duration>.broadcast();

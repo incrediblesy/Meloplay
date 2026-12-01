@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/extensions/song_model_extensions.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 /// Reusable Material 3 Shuffle + Play All action bar for song collections.
 class PlayShuffleBar extends StatelessWidget {

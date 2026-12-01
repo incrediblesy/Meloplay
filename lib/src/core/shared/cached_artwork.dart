@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/di/service_locator.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 /// Bounded in-memory LRU cache storing both raw bytes and stable [MemoryImage]
 /// providers so Flutter's [ImageCache] never re-decodes or blinks on rebuilds.

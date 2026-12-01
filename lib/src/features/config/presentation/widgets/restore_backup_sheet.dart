@@ -38,7 +38,11 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
         final file = File(input);
         if (!await file.exists()) {
           if (mounted) {
-            AppSnackBar.show(context, 'File not found', isError: true);
+            AppSnackBar.show(
+              context,
+              AppLocalizations.of(context).tr('fileNotFound'),
+              isError: true,
+            );
           }
           return;
         }
@@ -65,7 +69,11 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
       }
     } catch (e) {
       if (mounted) {
-        AppSnackBar.show(context, 'Invalid backup: $e', isError: true);
+        AppSnackBar.show(
+          context,
+          '${AppLocalizations.of(context).tr('invalidBackup')}: $e',
+          isError: true,
+        );
       }
     }
   }

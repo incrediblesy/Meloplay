@@ -4,7 +4,7 @@ import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart'
 import 'package:meloplay/src/core/services/playlist_db.dart';
 // ignore: depend_on_referenced_packages
 import 'package:meta/meta.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 part 'playlists_state.dart';
 

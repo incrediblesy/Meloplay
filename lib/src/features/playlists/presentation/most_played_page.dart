@@ -9,7 +9,7 @@ import 'package:meloplay/src/core/shared/song_list_tile.dart';
 import 'package:meloplay/src/core/shared/themed_scaffold.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';
 import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 class MostPlayedPage extends StatefulWidget {
   const MostPlayedPage({super.key, this.repository});

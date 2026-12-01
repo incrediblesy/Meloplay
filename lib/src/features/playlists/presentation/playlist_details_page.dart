@@ -13,7 +13,7 @@ import 'package:meloplay/src/core/shared/song_list_tile.dart';
 import 'package:meloplay/src/core/shared/themed_scaffold.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 class PlaylistDetailsPage extends StatefulWidget {
   const PlaylistDetailsPage({super.key, required this.playlist});
@@ -66,7 +66,12 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
       widget.playlist.id,
       name,
     );
-    if (mounted) AppSnackBar.show(context, 'Renamed to "$name"');
+    if (mounted) {
+      AppSnackBar.show(
+        context,
+        '${AppLocalizations.of(context).tr('renamedTo')} "$name"',
+      );
+    }
   }
 
   Future<void> _removeSong(SongModel song) async {
@@ -75,7 +80,10 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
     if (!mounted) return;
     await cubit.queryPlaylistSongs(widget.playlist.id);
     if (mounted) {
-      AppSnackBar.show(context, 'Removed "${song.title}"');
+      AppSnackBar.show(
+        context,
+        '${AppLocalizations.of(context).tr('removed')} "${song.title}"',
+      );
     }
   }
 
@@ -90,7 +98,11 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
       );
     } catch (e) {
       if (mounted) {
-        AppSnackBar.show(context, 'Could not export playlist: $e', isError: true);
+        AppSnackBar.show(
+          context,
+          '${AppLocalizations.of(context).tr('couldNotExportPlaylist')}: $e',
+          isError: true,
+        );
       }
     }
   }

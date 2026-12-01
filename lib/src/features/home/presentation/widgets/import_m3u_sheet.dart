@@ -8,7 +8,7 @@ import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/services/playlist_db.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 /// Bottom sheet form for importing a `.m3u` playlist from file path or pasted text.
 class ImportM3uSheetContent extends StatefulWidget {
@@ -43,7 +43,11 @@ class _ImportM3uSheetContentState extends State<ImportM3uSheetContent> {
       final file = File(rawInput);
       if (!await file.exists()) {
         if (mounted) {
-          AppSnackBar.show(context, 'File not found', isError: true);
+          AppSnackBar.show(
+            context,
+            AppLocalizations.of(context).tr('fileNotFound'),
+            isError: true,
+          );
         }
         return;
       }

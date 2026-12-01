@@ -8,7 +8,7 @@ import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/shared/app_bottom_sheet.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 /// Plays a collection of songs fetched asynchronously.
 Future<void> playCollection(

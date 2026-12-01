@@ -18,7 +18,7 @@ import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.d
 import 'package:meloplay/src/features/playlists/bloc/recents/recents_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/song/song_bloc.dart';
 import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 final sl = GetIt.instance;
 

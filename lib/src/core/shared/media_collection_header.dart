@@ -5,7 +5,7 @@ import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/shared/cached_artwork.dart';
 import 'package:meloplay/src/core/shared/marquee_text.dart';
 import 'package:meloplay/src/core/shared/play_shuffle_bar.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 /// Shared hero header for Album, Artist, and collection detail screens.
 class MediaCollectionHeader extends StatelessWidget {

@@ -5,7 +5,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:meloplay/src/core/constants/playback_constants.dart';
 import 'package:meloplay/src/core/services/music_player.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 part 'player_event.dart';
 part 'player_state.dart';

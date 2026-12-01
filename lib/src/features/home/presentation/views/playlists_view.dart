@@ -240,14 +240,15 @@ class _PlaylistsViewState extends State<PlaylistsView> {
     );
     if (name == null || !mounted) return;
     await context.read<PlaylistsCubit>().createPlaylist(name);
-    if (mounted) AppSnackBar.show(context, 'Created "$name"');
+    if (mounted) AppSnackBar.show(context, '${l10n.tr('created')} "$name"');
   }
 
   Future<void> _showImportM3uSheet() {
+    final l10n = AppLocalizations.of(context);
     return showAppBottomSheet<void>(
       context: context,
-      title: AppLocalizations.of(context).tr('importM3u'),
-      subtitle: 'Enter a local .m3u file path or paste .m3u contents',
+      title: l10n.tr('importM3u'),
+      subtitle: l10n.tr('importM3uSub'),
       builder: (_) => ImportM3uSheetContent(parentContext: context),
     );
   }
@@ -277,6 +278,8 @@ class _PlaylistsViewState extends State<PlaylistsView> {
     );
     if (!confirmed || !mounted) return;
     await context.read<PlaylistsCubit>().deletePlaylist(playlist.id);
-    if (mounted) AppSnackBar.show(context, 'Deleted "${playlist.playlist}"');
+    if (mounted) {
+      AppSnackBar.show(context, '${l10n.tr('deleted')} "${playlist.playlist}"');
+    }
   }
 }

@@ -4,7 +4,7 @@ import 'package:meloplay/src/core/helpers/m3u_helper.dart';
 import 'package:meloplay/src/core/services/playlist_db.dart';
 import 'package:meloplay/src/features/home/presentation/views/folders_view.dart';
 import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 import '../../../helpers/fake_storage.dart';
 

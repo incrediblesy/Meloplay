@@ -7,7 +7,7 @@ import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 import 'package:meloplay/src/core/extensions/int_extensions.dart';
 import 'package:meloplay/src/core/helpers/helpers.dart';
@@ -442,12 +442,18 @@ class _SongListTileState extends State<SongListTile> {
 
   void _addToQueue() {
     context.read<PlayerBloc>().add(PlayerAddToQueue(widget.song));
-    AppSnackBar.show(context, 'Added to queue: ${widget.song.title}');
+    AppSnackBar.show(
+      context,
+      '${AppLocalizations.of(context).tr('addedToQueue')}: ${widget.song.title}',
+    );
   }
 
   void _addToQueueNext() {
     context.read<PlayerBloc>().add(PlayerAddToQueueNext(widget.song));
-    AppSnackBar.show(context, 'Playing next: ${widget.song.title}');
+    AppSnackBar.show(
+      context,
+      '${AppLocalizations.of(context).tr('playingNext')}: ${widget.song.title}',
+    );
   }
 
   void _showAddToPlaylistDialog() {
@@ -474,10 +480,14 @@ class _SongListTileState extends State<SongListTile> {
 
       context.read<PlayerBloc>().add(PlayerRemoveSongById(widget.song.id));
       context.read<HomeBloc>().add(GetSongsEvent());
-      AppSnackBar.show(context, 'Deleted "${widget.song.title}"');
+      AppSnackBar.show(context, '${l10n.tr('deleted')} "${widget.song.title}"');
     } catch (e) {
       if (mounted) {
-        AppSnackBar.show(context, 'Could not delete song: $e', isError: true);
+        AppSnackBar.show(
+          context,
+          '${l10n.tr('couldNotDeleteSong')}: $e',
+          isError: true,
+        );
       }
     }
   }

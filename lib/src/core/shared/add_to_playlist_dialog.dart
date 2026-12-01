@@ -6,7 +6,7 @@ import 'package:meloplay/src/core/shared/app_bottom_sheet.dart';
 import 'package:meloplay/src/core/shared/app_dialog.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 /// Opens the Add to Playlist bottom sheet using the shared [showAppBottomSheet] chrome.
 Future<void> showAddToPlaylistSheet(BuildContext context, SongModel song) {
@@ -55,7 +55,10 @@ class _AddToPlaylistDialogState extends State<AddToPlaylistDialog> {
     );
     if (!mounted) return;
     Navigator.of(context).pop();
-    AppSnackBar.show(context, 'Added to "${playlist.playlist}"');
+    AppSnackBar.show(
+      context,
+      '${AppLocalizations.of(context).tr('addedTo')} "${playlist.playlist}"',
+    );
   }
 
   Future<void> _createAndAdd() async {

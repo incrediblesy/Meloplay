@@ -1,5 +1,5 @@
 import 'package:audio_service/audio_service.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 extension SongModelToMediaItem on SongModel {
   MediaItem toMediaItem() => MediaItem(

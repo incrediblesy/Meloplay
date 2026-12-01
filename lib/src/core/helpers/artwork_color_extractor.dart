@@ -3,7 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/shared/cached_artwork.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 /// Lightweight, dependency-free dominant color extractor for album artwork.
 /// Decodes at 16x16 and caches extracted colors by song ID.

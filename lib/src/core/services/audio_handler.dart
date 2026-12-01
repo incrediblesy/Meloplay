@@ -6,7 +6,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:meloplay/src/core/constants/playback_constants.dart';
 import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/shared/cached_artwork.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 /// Bridges [AudioPlayer] playback state and media controls with [AudioService]
 /// for Android notification and lock-screen controls.

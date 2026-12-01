@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/services/app_icon_service.dart';
 import 'package:meloplay/src/core/shared/app_segmented_button.dart';
 import 'package:meloplay/src/core/shared/themed_scaffold.dart';
 import 'package:meloplay/src/core/theme/app_accent.dart';
@@ -167,6 +170,10 @@ class ThemesPage extends StatelessWidget {
                   ),
                 ),
               ),
+              const SizedBox(height: 18),
+              _sectionLabel(l10n.tr('appIcon').toUpperCase(), colorScheme),
+              const SizedBox(height: 8),
+              const _AppIconPicker(),
             ],
           ),
         );
@@ -345,6 +352,117 @@ class _AccentTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _AppIconPicker extends StatefulWidget {
+  const _AppIconPicker();
+
+  @override
+  State<_AppIconPicker> createState() => _AppIconPickerState();
+}
+
+class _AppIconPickerState extends State<_AppIconPicker> {
+  AppIconVariant _selected = AppIconVariant.defaultIcon;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadCurrent());
+  }
+
+  Future<void> _loadCurrent() async {
+    final current = await AppIconService.getCurrentIcon();
+    if (!mounted) return;
+    setState(() => _selected = current);
+  }
+
+  Future<void> _select(AppIconVariant variant) async {
+    if (variant == _selected) return;
+    setState(() => _selected = variant);
+    await AppIconService.setIcon(variant);
+  }
+
+  static List<Color> _gradientFor(AppIconVariant variant) {
+    switch (variant) {
+      case AppIconVariant.defaultIcon:
+        return const [Color(0xFF4C1D95), Color(0xFF8B5CF6)];
+      case AppIconVariant.midnight:
+        return const [Color(0xFF050508), Color(0xFF27273D)];
+      case AppIconVariant.emerald:
+        return const [Color(0xFF064E3B), Color(0xFF10B981)];
+      case AppIconVariant.sunset:
+        return const [Color(0xFF9F1239), Color(0xFFF97316)];
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Row(
+      children: AppIconVariant.values.map((variant) {
+        final isSelected = variant == _selected;
+        final colors = _gradientFor(variant);
+        return Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => unawaited(_select(variant)),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                  color: ThemeColors.cardSurface(context),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: isSelected
+                        ? colorScheme.primary
+                        : ThemeColors.borderColor(context),
+                    width: isSelected ? 2 : 1,
+                  ),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: colors,
+                        ),
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: const Icon(
+                        Icons.music_note_rounded,
+                        color: Colors.white,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      variant.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: isSelected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      }).toList(),
     );
   }
 }

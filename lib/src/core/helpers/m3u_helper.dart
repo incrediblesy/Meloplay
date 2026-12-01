@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 /// Pure-Dart `.m3u` playlist encoder and parser.
 class M3uHelper {

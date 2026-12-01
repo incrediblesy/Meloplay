@@ -9,7 +9,7 @@ import 'package:meloplay/src/core/shared/app_dialog.dart';
 import 'package:meloplay/src/core/shared/cached_artwork.dart';
 import 'package:meloplay/src/core/shared/empty_state_view.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 
 /// Opens an in-place "Up Next" queue bottom sheet from Now Playing.
 Future<void> showUpNextSheet(BuildContext context) {
@@ -51,7 +51,7 @@ class _UpNextBody extends StatefulWidget {
 }
 
 class _UpNextBodyState extends State<_UpNextBody> {
-  static const double _estimatedItemHeight = 64.0;
+  static const double _itemHeight = 72.0;
   final ScrollController _scrollController = ScrollController();
   bool _didInitialScroll = false;
 
@@ -74,7 +74,7 @@ class _UpNextBodyState extends State<_UpNextBody> {
     if (currentIndex <= 0) return;
     final viewport = _scrollController.position.viewportDimension;
     final target =
-        (currentIndex * _estimatedItemHeight - (viewport * 0.25)).clamp(
+        (currentIndex * _itemHeight - (viewport * 0.25)).clamp(
           0.0,
           _scrollController.position.maxScrollExtent,
         );
@@ -113,11 +113,13 @@ class _UpNextBodyState extends State<_UpNextBody> {
               final song = playlist[index];
               final isCurrent = index == state.currentIndex;
 
-              return Material(
+              return SizedBox(
                 key: ValueKey('upnext_${song.id}'),
-                color: isCurrent
-                    ? colorScheme.primary.withValues(alpha: 0.14)
-                    : Colors.transparent,
+                height: _itemHeight,
+                child: Material(
+                  color: isCurrent
+                      ? colorScheme.primary.withValues(alpha: 0.14)
+                      : Colors.transparent,
                 borderRadius: BorderRadius.circular(12),
                 child: ListTile(
                   shape: RoundedRectangleBorder(
@@ -206,6 +208,7 @@ class _UpNextBodyState extends State<_UpNextBody> {
                     }
                   },
                 ),
+              ),
               );
             },
           );

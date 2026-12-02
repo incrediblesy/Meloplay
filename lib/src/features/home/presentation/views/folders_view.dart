@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
@@ -27,13 +25,16 @@ class FolderGroup {
 List<FolderGroup> groupSongsByFolder(List<SongModel> songs) {
   final map = <String, List<SongModel>>{};
   for (final song in songs) {
-    final parentPath = File(song.data).parent.path;
+    final normalized = song.data.replaceAll('\\', '/');
+    final lastSlash = normalized.lastIndexOf('/');
+    final parentPath = lastSlash > 0
+        ? normalized.substring(0, lastSlash)
+        : (lastSlash == 0 ? '/' : '.');
     map.putIfAbsent(parentPath, () => []).add(song);
   }
 
   final folders = map.entries.map((entry) {
-    final normalized = entry.key.replaceAll('\\', '/');
-    final segments = normalized.split('/').where((s) => s.isNotEmpty).toList();
+    final segments = entry.key.split('/').where((s) => s.isNotEmpty).toList();
     final name = segments.isNotEmpty ? segments.last : 'Storage';
     return FolderGroup(path: entry.key, name: name, songs: entry.value);
   }).toList();

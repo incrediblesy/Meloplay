@@ -379,8 +379,10 @@ class JustAudioPlayer implements MusicPlayer {
         sources,
         initialIndex: initialIndex,
         initialPosition: savedPos,
-        preload: false,
+        preload: true,
       );
+      _restoredIndex = null;
+      _restoredPosition = null;
       _syncHandlerQueue(currentIndex: initialIndex);
     } catch (e) {
       if (kDebugMode) {
@@ -575,19 +577,8 @@ class JustAudioPlayer implements MusicPlayer {
   @override
   Future<void> play() async {
     if (_currentPlaylist.isEmpty) return;
-    final pendingIndex = _restoredIndex;
-    final pendingPos = _restoredPosition;
-    if (pendingIndex != null &&
-        pendingIndex >= 0 &&
-        pendingIndex < _currentPlaylist.length) {
-      // Keep _restoredIndex set during the initial prepare/seek so ExoPlayer's
-      // transient index-0 emission on preload:false cannot flicker the UI.
-      try {
-        await _player.seek(pendingPos ?? Duration.zero, index: pendingIndex);
-      } catch (_) {}
-      _restoredIndex = null;
-      _restoredPosition = null;
-    }
+    _restoredIndex = null;
+    _restoredPosition = null;
     try {
       await _player.setVolume(0.0);
       unawaited(_rampVolume(0.0, _targetVolume));

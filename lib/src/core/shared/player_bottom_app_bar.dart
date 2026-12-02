@@ -86,13 +86,12 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar> {
           )
         : baseSurface;
 
-    final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
     final artworkWidget = CachedArtwork(
       id: int.tryParse(mediaItem.id) ?? 0,
       type: ArtworkKind.audio,
-      size: 40,
+      size: 42,
       decodeSize: 256,
-      borderRadius: 9,
+      borderRadius: 10,
     );
 
     return RepaintBoundary(
@@ -164,13 +163,10 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar> {
                           padding: const EdgeInsets.fromLTRB(8, 5, 6, 1),
                           child: Row(
                             children: [
-                              if (isCurrentRoute)
-                                Hero(
-                                  tag: 'now_playing_artwork',
-                                  child: artworkWidget,
-                                )
-                              else
-                                artworkWidget,
+                              Hero(
+                                tag: 'now_playing_artwork',
+                                child: artworkWidget,
+                              ),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: AnimatedContainer(
@@ -245,9 +241,9 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar> {
                               ),
                             ),
                             Container(
-                              width: 34,
-                              height: 34,
-                              margin: const EdgeInsets.symmetric(horizontal: 2),
+                              width: 42,
+                              height: 42,
+                              margin: const EdgeInsets.symmetric(horizontal: 3),
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: accent.withValues(
@@ -255,12 +251,12 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar> {
                                 ),
                               ),
                               child: PlayPauseButton(
-                                width: 17,
+                                width: 22,
                                 color: colorScheme.onSurface,
                                 padding: EdgeInsets.zero,
                                 constraints: const BoxConstraints.tightFor(
-                                  width: 34,
-                                  height: 34,
+                                  width: 42,
+                                  height: 42,
                                 ),
                               ),
                             ),

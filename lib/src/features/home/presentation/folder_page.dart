@@ -5,6 +5,7 @@ import 'package:meloplay/src/core/shared/play_shuffle_bar.dart';
 import 'package:meloplay/src/core/shared/player_bottom_app_bar.dart';
 import 'package:meloplay/src/core/shared/song_list_tile.dart';
 import 'package:meloplay/src/core/shared/themed_scaffold.dart';
+import 'package:meloplay/src/core/theme/design_tokens.dart';
 import 'package:meloplay/src/features/home/presentation/views/folders_view.dart';
 
 class FolderPage extends StatelessWidget {
@@ -64,7 +65,7 @@ class FolderPage extends StatelessWidget {
                   ),
                 ),
                 SliverFixedExtentList(
-                  itemExtent: 68,
+                  itemExtent: AppSizing.songListExtent,
                   delegate: SliverChildBuilderDelegate(
                     (context, index) => RepaintBoundary(
                       child: SongListTile(song: songs[index], songs: songs),
@@ -73,7 +74,7 @@ class FolderPage extends StatelessWidget {
                     addAutomaticKeepAlives: false,
                   ),
                 ),
-                const SliverToBoxAdapter(child: SizedBox(height: 100)),
+                const SliverToBoxAdapter(child: SizedBox(height: AppSizing.bottomBarClearance)),
               ],
             ),
     );

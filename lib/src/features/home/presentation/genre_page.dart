@@ -6,6 +6,7 @@ import 'package:meloplay/src/core/shared/play_shuffle_bar.dart';
 import 'package:meloplay/src/core/shared/player_bottom_app_bar.dart';
 import 'package:meloplay/src/core/shared/song_list_tile.dart';
 import 'package:meloplay/src/core/shared/themed_scaffold.dart';
+import 'package:meloplay/src/core/theme/design_tokens.dart';
 import 'package:meloplay/src/features/home/data/repositories/home_repository.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
@@ -88,7 +89,7 @@ class _GenrePageState extends State<GenrePage> {
                     )
                   else
                     SliverFixedExtentList(
-                      itemExtent: 68,
+                      itemExtent: AppSizing.songListExtent,
                       delegate: SliverChildBuilderDelegate(
                         (context, index) => RepaintBoundary(
                           child: SongListTile(
@@ -100,7 +101,7 @@ class _GenrePageState extends State<GenrePage> {
                         addAutomaticKeepAlives: false,
                       ),
                     ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 100)),
+                  const SliverToBoxAdapter(child: SizedBox(height: AppSizing.bottomBarClearance)),
                 ],
               ),
             ),

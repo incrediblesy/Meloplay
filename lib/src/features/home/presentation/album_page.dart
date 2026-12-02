@@ -6,6 +6,7 @@ import 'package:meloplay/src/core/shared/media_collection_header.dart';
 import 'package:meloplay/src/core/shared/player_bottom_app_bar.dart';
 import 'package:meloplay/src/core/shared/song_list_tile.dart';
 import 'package:meloplay/src/core/shared/themed_scaffold.dart';
+import 'package:meloplay/src/core/theme/design_tokens.dart';
 import 'package:meloplay/src/features/home/data/repositories/home_repository.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
@@ -97,7 +98,7 @@ class _AlbumPageState extends State<AlbumPage> {
               )
             else
               SliverFixedExtentList(
-                itemExtent: 68,
+                itemExtent: AppSizing.songListExtent,
                 delegate: SliverChildBuilderDelegate(
                   (context, index) {
                     final song = _songs[index];
@@ -114,7 +115,7 @@ class _AlbumPageState extends State<AlbumPage> {
                   addAutomaticKeepAlives: false,
                 ),
               ),
-            const SliverToBoxAdapter(child: SizedBox(height: 100)),
+            const SliverToBoxAdapter(child: SizedBox(height: AppSizing.bottomBarClearance)),
           ],
         ),
       ),

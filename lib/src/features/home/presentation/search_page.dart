@@ -7,6 +7,7 @@ import 'package:meloplay/src/core/services/app_storage.dart';
 import 'package:meloplay/src/core/services/hive_box.dart';
 import 'package:meloplay/src/core/shared/cached_artwork.dart';
 import 'package:meloplay/src/core/shared/song_list_tile.dart';
+import 'package:meloplay/src/core/theme/design_tokens.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';
 import 'package:meloplay/src/features/home/bloc/search/search_bloc.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
@@ -271,7 +272,7 @@ class _SearchPageState extends State<SearchPage> {
             if (result.songs.isNotEmpty) ...[
               _sectionHeader(context, 'Songs'),
               SliverFixedExtentList(
-                itemExtent: 68,
+                itemExtent: AppSizing.songListExtent,
                 delegate: SliverChildBuilderDelegate(
                   (context, index) => RepaintBoundary(
                     child: SongListTile(

@@ -2,19 +2,25 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:meloplay/src/core/constants/playback_constants.dart';
 import 'package:meloplay/src/core/di/service_locator.dart';
-import 'package:meloplay/src/core/shared/cached_artwork.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:meloplay/src/core/shared/cached_artwork.dart';
 
 /// Bridges [AudioPlayer] playback state and media controls with [AudioService]
 /// for Android notification and lock-screen controls.
 class MeloplayAudioHandler extends BaseAudioHandler
     with QueueHandler, SeekHandler {
+  static const MethodChannel _widgetChannel = MethodChannel(
+    'com.sy.meloplay/widget',
+  );
+
   final AudioPlayer _player;
   final Future<void> Function(String songId)? onToggleFavorite;
   final bool Function(String songId)? isFavorite;
+  String? _lastWidgetFingerprint;
   StreamSubscription<PlaybackEvent>? _playbackEventSub;
   StreamSubscription<bool>? _playingSub;
   StreamSubscription<bool>? _shuffleSub;
@@ -28,9 +34,10 @@ class MeloplayAudioHandler extends BaseAudioHandler
     this.isFavorite,
   }) {
     _playbackEventSub = _player.playbackEventStream.listen(_broadcastState);
-    _playingSub = _player.playingStream.listen(
-      (_) => _broadcastState(_player.playbackEvent),
-    );
+    _playingSub = _player.playingStream.listen((_) {
+      _broadcastState(_player.playbackEvent);
+      _syncHomeWidget();
+    });
     _shuffleSub = _player.shuffleModeEnabledStream.listen(
       (_) => _broadcastState(_player.playbackEvent),
     );
@@ -59,19 +66,62 @@ class MeloplayAudioHandler extends BaseAudioHandler
   void _updateCurrentMediaItem(int? index) {
     final currentQueue = queue.value;
     if (index != null && index >= 0 && index < currentQueue.length) {
-      final item = currentQueue[index];
+      var item = currentQueue[index];
+      final songId = int.tryParse(item.id);
+      var hasCachedArt = item.artUri != null && item.artUri!.scheme == 'file';
+      if (!hasCachedArt && songId != null && songId > 0) {
+        final cached = File(
+          '${Directory.systemTemp.path}/meloplay_notif_art_$songId.jpg',
+        );
+        if (cached.existsSync()) {
+          item = item.copyWith(artUri: Uri.file(cached.path));
+          hasCachedArt = true;
+        }
+      }
       mediaItem.add(item);
       _broadcastState(_player.playbackEvent);
-      unawaited(_resolveNotificationArtUri(item));
+      if (hasCachedArt) {
+        _syncHomeWidget();
+      } else {
+        unawaited(_resolveNotificationArtUri(item));
+      }
     } else if (currentQueue.isEmpty) {
       mediaItem.add(null);
       _broadcastState(_player.playbackEvent);
+      _syncHomeWidget();
     }
+  }
+
+  void _syncHomeWidget() {
+    final item = mediaItem.value;
+    final hasMedia = item != null;
+    final title = item?.title ?? 'Meloplay';
+    final artist = item?.artist ?? '';
+    final isPlaying = _player.playing;
+    final artUri = item?.artUri;
+    final artPath = artUri != null && artUri.scheme == 'file'
+        ? artUri.toFilePath()
+        : null;
+    final fingerprint = '$hasMedia|$title|$artist|$isPlaying|$artPath';
+    if (fingerprint == _lastWidgetFingerprint) return;
+    _lastWidgetFingerprint = fingerprint;
+    unawaited(
+      _widgetChannel
+          .invokeMethod<void>('updateWidget', {
+            'title': title,
+            'artist': artist,
+            'isPlaying': isPlaying,
+            'artPath': artPath,
+            'hasMedia': hasMedia,
+          })
+          .catchError((_) {}),
+    );
   }
 
   Future<void> _resolveNotificationArtUri(MediaItem item) async {
     final songId = int.tryParse(item.id);
     if (songId == null || songId <= 0 || !sl.isRegistered<OnAudioQuery>()) {
+      _syncHomeWidget();
       return;
     }
 
@@ -85,15 +135,18 @@ class MeloplayAudioHandler extends BaseAudioHandler
           type: ArtworkType.AUDIO,
           size: 512,
         );
-        if (bytes == null || bytes.isEmpty) return;
-        await file.writeAsBytes(bytes, flush: true);
+        if (bytes != null && bytes.isNotEmpty) {
+          await file.writeAsBytes(bytes, flush: true);
+        }
       }
       final current = mediaItem.value;
-      if (current != null && current.id == item.id) {
+      if (current != null && current.id == item.id && await file.exists()) {
         mediaItem.add(current.copyWith(artUri: Uri.file(file.path)));
       }
     } catch (_) {
       // Ignore artwork temp-file errors in background notification updates.
+    } finally {
+      _syncHomeWidget();
     }
   }
 

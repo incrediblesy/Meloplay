@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/theme/app_accent.dart';
 import 'package:meloplay/src/core/theme/app_theme_data.dart';
@@ -8,7 +7,6 @@ import 'package:meloplay/src/core/theme/themes.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  GoogleFonts.config.allowRuntimeFetching = false;
 
   group('Themes & AppThemeData', () {
     test('AppAccents resolves curated accents and legacy theme names', () {

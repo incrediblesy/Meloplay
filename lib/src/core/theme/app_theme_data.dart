@@ -1,5 +1,4 @@
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/theme/app_accent.dart';
 import 'package:meloplay/src/core/theme/design_tokens.dart';
@@ -39,11 +38,11 @@ class AppThemeData {
         ? Colors.white.withValues(alpha: 0.18)
         : Colors.black.withValues(alpha: 0.14);
 
+    const fontFamily = 'Inter';
     final baseTextTheme = isDark
         ? ThemeData.dark(useMaterial3: true).textTheme
         : ThemeData.light(useMaterial3: true).textTheme;
-    final textTheme = GoogleFonts.interTextTheme(baseTextTheme);
-    final fontFamily = GoogleFonts.inter().fontFamily;
+    final textTheme = baseTextTheme.apply(fontFamily: fontFamily);
 
     return ThemeData(
       useMaterial3: true,

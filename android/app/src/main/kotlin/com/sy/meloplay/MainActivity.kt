@@ -18,6 +18,7 @@ class MainActivity : AudioServiceActivity() {
     companion object {
         private const val MEDIA_STORE_CHANNEL = "com.sy.meloplay/media_store"
         private const val APP_ICON_CHANNEL = "com.sy.meloplay/app_icon"
+        private const val WIDGET_CHANNEL = "com.sy.meloplay/widget"
         private const val DELETE_REQUEST_CODE = 4201
 
         private val ICON_ALIASES = mapOf(
@@ -103,6 +104,31 @@ class MainActivity : AudioServiceActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            WIDGET_CHANNEL,
+        ).setMethodCallHandler { call, result ->
+            if (call.method == "updateWidget") {
+                val args = call.arguments as? Map<*, *>
+                val title = args?.get("title") as? String ?: "Meloplay"
+                val artist = args?.get("artist") as? String ?: ""
+                val isPlaying = args?.get("isPlaying") as? Boolean ?: false
+                val artPath = args?.get("artPath") as? String
+                val hasMedia = args?.get("hasMedia") as? Boolean ?: false
+                MeloplayAppWidgetProvider.updateFromFlutter(
+                    applicationContext,
+                    title,
+                    artist,
+                    isPlaying,
+                    artPath,
+                    hasMedia,
+                )
+                result.success(true)
+            } else {
+                result.notImplemented()
+            }
+        }
     }
 
     private fun getActiveAppIcon(): String {
@@ -118,6 +144,7 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun setActiveAppIcon(targetKey: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
         val targetClass = ICON_ALIASES[targetKey] ?: return false
         return try {
             // Enable the new alias FIRST so the launcher always sees at least

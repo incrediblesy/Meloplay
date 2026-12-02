@@ -11,7 +11,7 @@ import 'package:meloplay/src/features/home/presentation/artist_page.dart';
 import 'package:meloplay/src/features/home/presentation/folder_page.dart';
 import 'package:meloplay/src/features/home/presentation/genre_page.dart';
 import 'package:meloplay/src/features/home/presentation/home_page.dart';
-import 'package:meloplay/src/features/home/presentation/search_page.dart';
+import 'package:meloplay/src/features/search/presentation/search_page.dart';
 import 'package:meloplay/src/features/home/presentation/views/folders_view.dart';
 import 'package:meloplay/src/features/player/presentation/queue_page.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';

@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 import 'package:meloplay/src/core/services/update_check_service.dart';
 import 'package:meloplay/src/core/shared/app_update_sheet.dart';
 import 'package:meloplay/src/core/shared/player_bottom_app_bar.dart';
@@ -11,7 +13,7 @@ import 'package:meloplay/src/core/theme/theme_colors.dart';
 import 'package:meloplay/src/features/config/presentation/settings_page.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/features/home/bloc/permission/permission_cubit.dart';
-import 'package:meloplay/src/features/home/presentation/search_page.dart';
+import 'package:meloplay/src/features/search/presentation/search_page.dart';
 import 'package:meloplay/src/features/home/presentation/views/albums_view.dart';
 import 'package:meloplay/src/features/home/presentation/views/artists_view.dart';
 import 'package:meloplay/src/features/home/presentation/views/folders_view.dart';
@@ -31,12 +33,24 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage>
     with SingleTickerProviderStateMixin {
   late final TabController _libraryTabController;
+  StreamSubscription<void>? _mediaChangesSub;
   int _selectedNavIndex = 0;
 
   @override
   void initState() {
     super.initState();
     _libraryTabController = TabController(length: 5, vsync: this);
+    if (sl.isRegistered<MediaLibrary>()) {
+      _mediaChangesSub = sl<MediaLibrary>().onLibraryChanged.listen((_) {
+        if (!mounted) return;
+        if (!context.read<PermissionCubit>().state.isGranted) return;
+        final homeBloc = context.read<HomeBloc>();
+        homeBloc.add(GetSongsEvent());
+        homeBloc.add(GetAlbumsEvent(forceRefresh: true));
+        homeBloc.add(GetArtistsEvent(forceRefresh: true));
+        homeBloc.add(GetGenresEvent(forceRefresh: true));
+      });
+    }
     unawaited(_checkForUpdates());
   }
 
@@ -48,6 +62,7 @@ class _HomePageState extends State<HomePage>
 
   @override
   void dispose() {
+    unawaited(_mediaChangesSub?.cancel());
     _libraryTabController.dispose();
     super.dispose();
   }

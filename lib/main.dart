@@ -10,7 +10,7 @@ import 'package:meloplay/src/features/config/bloc/scan/scan_cubit.dart';
 import 'package:meloplay/src/features/config/bloc/theme/theme_bloc.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/features/home/bloc/permission/permission_cubit.dart';
-import 'package:meloplay/src/features/home/bloc/search/search_bloc.dart';
+import 'package:meloplay/src/features/search/bloc/search_bloc.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/favorites/favorites_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';

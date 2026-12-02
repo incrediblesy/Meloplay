@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.ContentUris
 import android.content.pm.PackageManager
+import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -15,6 +16,7 @@ import android.util.Size
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
@@ -31,20 +33,69 @@ class MediaLibraryPlugin(
 
     companion object {
         const val CHANNEL = "com.sy.meloplay/media_library"
+        const val EVENTS_CHANNEL = "com.sy.meloplay/media_library_events"
         const val PERMISSION_REQUEST_CODE = 4202
+        private const val OBSERVER_DEBOUNCE_MS = 1200L
     }
 
     private val channel = MethodChannel(messenger, CHANNEL)
+    private val eventsChannel = EventChannel(messenger, EVENTS_CHANNEL)
     private val executor = Executors.newFixedThreadPool(4)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private var mediaObserver: ContentObserver? = null
+    private var pendingNotifyRunnable: Runnable? = null
 
     init {
         channel.setMethodCallHandler(this)
+        eventsChannel.setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    unregisterMediaObserver()
+                    if (events == null) return
+                    val observer = object : ContentObserver(mainHandler) {
+                        override fun onChange(selfChange: Boolean) {
+                            pendingNotifyRunnable?.let { mainHandler.removeCallbacks(it) }
+                            val r = Runnable { events.success(System.currentTimeMillis()) }
+                            pendingNotifyRunnable = r
+                            mainHandler.postDelayed(r, OBSERVER_DEBOUNCE_MS)
+                        }
+                    }
+                    mediaObserver = observer
+                    try {
+                        activity.contentResolver.registerContentObserver(
+                            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                            true,
+                            observer,
+                        )
+                    } catch (_: Exception) {
+                        mediaObserver = null
+                    }
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    unregisterMediaObserver()
+                }
+            },
+        )
+    }
+
+    private fun unregisterMediaObserver() {
+        pendingNotifyRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingNotifyRunnable = null
+        mediaObserver?.let {
+            try {
+                activity.contentResolver.unregisterContentObserver(it)
+            } catch (_: Exception) {
+            }
+        }
+        mediaObserver = null
     }
 
     fun dispose() {
+        unregisterMediaObserver()
         channel.setMethodCallHandler(null)
+        eventsChannel.setStreamHandler(null)
         executor.shutdownNow()
     }
 

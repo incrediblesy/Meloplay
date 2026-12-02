@@ -9,7 +9,7 @@ import 'package:meloplay/src/core/shared/cached_artwork.dart';
 import 'package:meloplay/src/core/shared/song_list_tile.dart';
 import 'package:meloplay/src/core/theme/design_tokens.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';
-import 'package:meloplay/src/features/home/bloc/search/search_bloc.dart';
+import 'package:meloplay/src/features/search/bloc/search_bloc.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
 class SearchPage extends StatefulWidget {

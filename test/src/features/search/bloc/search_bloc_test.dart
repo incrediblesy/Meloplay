@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meloplay/src/features/home/bloc/search/search_bloc.dart';
-import 'package:meloplay/src/features/home/data/models/search_result.dart';
-import 'package:meloplay/src/features/home/data/repositories/search_repository.dart';
+import 'package:meloplay/src/features/search/bloc/search_bloc.dart';
+import 'package:meloplay/src/features/search/data/models/search_result.dart';
+import 'package:meloplay/src/features/search/data/repositories/search_repository.dart';
 
 class _FakeSearchRepository implements SearchRepository {
   final List<String> queries = [];

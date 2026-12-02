@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 
-/// Sort fields supported by [OnAudioQuery.querySongs].
+/// Sort fields supported by [MediaLibrary.querySongs].
 enum SongSortType {
   // ignore: constant_identifier_names
   TITLE,
@@ -48,7 +48,7 @@ enum ArtworkType {
   PLAYLIST,
 }
 
-/// Output encoding format for [OnAudioQuery.queryArtwork].
+/// Output encoding format for [MediaLibrary.queryArtwork].
 enum ArtworkFormat {
   // ignore: constant_identifier_names
   JPEG,
@@ -56,7 +56,7 @@ enum ArtworkFormat {
   PNG,
 }
 
-/// Parent filter type for [OnAudioQuery.queryAudiosFrom].
+/// Parent filter type for [MediaLibrary.queryAudiosFrom].
 enum AudiosFromType {
   // ignore: constant_identifier_names
   ALBUM_ID,
@@ -66,7 +66,7 @@ enum AudiosFromType {
   GENRE_ID,
 }
 
-/// Search entity type for [OnAudioQuery.queryWithFilters].
+/// Search entity type for [MediaLibrary.queryWithFilters].
 enum WithFiltersType {
   // ignore: constant_identifier_names
   AUDIOS,
@@ -91,116 +91,216 @@ bool? _asBool(dynamic value) {
   return null;
 }
 
-/// Audio track model backed by Android MediaStore column map.
+Map<String, dynamic> _normalizeMap(Map<dynamic, dynamic> info) =>
+    Map<String, dynamic>.unmodifiable(
+      info.map((k, v) => MapEntry(k.toString(), v)),
+    );
+
+/// Immutable audio track model parsed once from Android MediaStore columns.
 class SongModel {
-  SongModel(Map<dynamic, dynamic> info)
-    : _info = Map<String, dynamic>.from(
-        info.map((k, v) => MapEntry(k.toString(), v)),
-      );
+  SongModel(Map<dynamic, dynamic> info) : this._(_normalizeMap(info));
+
+  SongModel._(Map<String, dynamic> map)
+    : _info = map,
+      id = _asInt(map['_id']) ?? 0,
+      data = (map['_data'] ?? '').toString(),
+      uri = map['_uri']?.toString(),
+      displayName = (map['_display_name'] ?? '').toString(),
+      displayNameWOExt = (map['_display_name_wo_ext'] ?? '').toString(),
+      size = _asInt(map['_size']) ?? 0,
+      album = map['album']?.toString(),
+      albumId = _asInt(map['album_id']),
+      artist = map['artist']?.toString(),
+      artistId = _asInt(map['artist_id']),
+      genre = map['genre']?.toString(),
+      genreId = _asInt(map['genre_id']),
+      composer = map['composer']?.toString(),
+      dateAdded = _asInt(map['date_added']),
+      dateModified = _asInt(map['date_modified']),
+      duration = _asInt(map['duration']),
+      title = (map['title'] ?? map['_display_name_wo_ext'] ?? '').toString(),
+      track = _asInt(map['track']),
+      fileExtension = (map['file_extension'] ?? '').toString(),
+      isMusic = _asBool(map['is_music']),
+      isAlarm = _asBool(map['is_alarm']),
+      isNotification = _asBool(map['is_notification']),
+      isPodcast = _asBool(map['is_podcast']),
+      isRingtone = _asBool(map['is_ringtone']);
 
   final Map<String, dynamic> _info;
 
+  final int id;
+  final String data;
+  final String? uri;
+  final String displayName;
+  final String displayNameWOExt;
+  final int size;
+  final String? album;
+  final int? albumId;
+  final String? artist;
+  final int? artistId;
+  final String? genre;
+  final int? genreId;
+  final String? composer;
+  final int? dateAdded;
+  final int? dateModified;
+  final int? duration;
+  final String title;
+  final int? track;
+  final String fileExtension;
+  final bool? isMusic;
+  final bool? isAlarm;
+  final bool? isNotification;
+  final bool? isPodcast;
+  final bool? isRingtone;
+
+  /// Raw MediaStore column map for Hive playlist & JSON backup serialization.
   Map<String, dynamic> get getMap => _info;
 
-  int get id => _asInt(_info['_id']) ?? 0;
-  String get data => (_info['_data'] ?? '').toString();
-  String? get uri => _info['_uri']?.toString();
-  String get displayName => (_info['_display_name'] ?? '').toString();
-  String get displayNameWOExt => (_info['_display_name_wo_ext'] ?? '').toString();
-  int get size => _asInt(_info['_size']) ?? 0;
-  String? get album => _info['album']?.toString();
-  int? get albumId => _asInt(_info['album_id']);
-  String? get artist => _info['artist']?.toString();
-  int? get artistId => _asInt(_info['artist_id']);
-  String? get genre => _info['genre']?.toString();
-  int? get genreId => _asInt(_info['genre_id']);
-  String? get composer => _info['composer']?.toString();
-  int? get dateAdded => _asInt(_info['date_added']);
-  int? get dateModified => _asInt(_info['date_modified']);
-  int? get duration => _asInt(_info['duration']);
-  String get title => (_info['title'] ?? displayNameWOExt).toString();
-  int? get track => _asInt(_info['track']);
-  String get fileExtension => (_info['file_extension'] ?? '').toString();
-  bool? get isMusic => _asBool(_info['is_music']);
-  bool? get isAlarm => _asBool(_info['is_alarm']);
-  bool? get isNotification => _asBool(_info['is_notification']);
-  bool? get isPodcast => _asBool(_info['is_podcast']);
-  bool? get isRingtone => _asBool(_info['is_ringtone']);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SongModel &&
+          id == other.id &&
+          data == other.data &&
+          title == other.title;
+
+  @override
+  int get hashCode => Object.hash(id, data, title);
 }
 
-/// Album model backed by Android MediaStore column map.
+/// Immutable album model parsed once from Android MediaStore columns.
 class AlbumModel {
-  AlbumModel(Map<dynamic, dynamic> info)
-    : _info = Map<String, dynamic>.from(
-        info.map((k, v) => MapEntry(k.toString(), v)),
-      );
+  AlbumModel(Map<dynamic, dynamic> info) : this._(_normalizeMap(info));
+
+  AlbumModel._(Map<String, dynamic> map)
+    : _info = map,
+      id = _asInt(map['_id']) ?? 0,
+      album = (map['album'] ?? '<unknown>').toString(),
+      artist = map['artist']?.toString(),
+      artistId = _asInt(map['artist_id']),
+      numOfSongs = _asInt(map['numsongs']) ?? 0;
 
   final Map<String, dynamic> _info;
 
+  final int id;
+  final String album;
+  final String? artist;
+  final int? artistId;
+  final int numOfSongs;
+
   Map<String, dynamic> get getMap => _info;
 
-  int get id => _asInt(_info['_id']) ?? 0;
-  String get album => (_info['album'] ?? '<unknown>').toString();
-  String? get artist => _info['artist']?.toString();
-  int? get artistId => _asInt(_info['artist_id']);
-  int get numOfSongs => _asInt(_info['numsongs']) ?? 0;
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AlbumModel && id == other.id && numOfSongs == other.numOfSongs;
+
+  @override
+  int get hashCode => Object.hash(id, numOfSongs);
 }
 
-/// Artist model backed by Android MediaStore column map.
+/// Immutable artist model parsed once from Android MediaStore columns.
 class ArtistModel {
-  ArtistModel(Map<dynamic, dynamic> info)
-    : _info = Map<String, dynamic>.from(
-        info.map((k, v) => MapEntry(k.toString(), v)),
-      );
+  ArtistModel(Map<dynamic, dynamic> info) : this._(_normalizeMap(info));
+
+  ArtistModel._(Map<String, dynamic> map)
+    : _info = map,
+      id = _asInt(map['_id']) ?? 0,
+      artist = (map['artist'] ?? '<unknown>').toString(),
+      numberOfAlbums = _asInt(map['number_of_albums']),
+      numberOfTracks = _asInt(map['number_of_tracks']);
 
   final Map<String, dynamic> _info;
 
+  final int id;
+  final String artist;
+  final int? numberOfAlbums;
+  final int? numberOfTracks;
+
   Map<String, dynamic> get getMap => _info;
 
-  int get id => _asInt(_info['_id']) ?? 0;
-  String get artist => (_info['artist'] ?? '<unknown>').toString();
-  int? get numberOfAlbums => _asInt(_info['number_of_albums']);
-  int? get numberOfTracks => _asInt(_info['number_of_tracks']);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ArtistModel &&
+          id == other.id &&
+          numberOfTracks == other.numberOfTracks;
+
+  @override
+  int get hashCode => Object.hash(id, numberOfTracks);
 }
 
-/// Genre model backed by Android MediaStore column map.
+/// Immutable genre model parsed once from Android MediaStore columns.
 class GenreModel {
-  GenreModel(Map<dynamic, dynamic> info)
-    : _info = Map<String, dynamic>.from(
-        info.map((k, v) => MapEntry(k.toString(), v)),
-      );
+  GenreModel(Map<dynamic, dynamic> info) : this._(_normalizeMap(info));
+
+  GenreModel._(Map<String, dynamic> map)
+    : _info = map,
+      id = _asInt(map['_id']) ?? 0,
+      genre = (map['name'] ?? '').toString(),
+      numOfSongs = _asInt(map['num_of_songs']) ?? 0;
 
   final Map<String, dynamic> _info;
 
+  final int id;
+  final String genre;
+  final int numOfSongs;
+
   Map<String, dynamic> get getMap => _info;
 
-  int get id => _asInt(_info['_id']) ?? 0;
-  String get genre => (_info['name'] ?? '').toString();
-  int get numOfSongs => _asInt(_info['num_of_songs']) ?? 0;
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GenreModel && id == other.id && numOfSongs == other.numOfSongs;
+
+  @override
+  int get hashCode => Object.hash(id, numOfSongs);
 }
 
-/// Lightweight playlist model (for MediaStore playlist compatibility).
+/// Lightweight playlist model (for legacy compatibility).
 class PlaylistModel {
-  PlaylistModel(Map<dynamic, dynamic> info)
-    : _info = Map<String, dynamic>.from(
-        info.map((k, v) => MapEntry(k.toString(), v)),
-      );
+  PlaylistModel(Map<dynamic, dynamic> info) : this._(_normalizeMap(info));
+
+  PlaylistModel._(Map<String, dynamic> map)
+    : _info = map,
+      id = _asInt(map['_id']) ?? 0,
+      playlist = (map['name'] ?? '').toString(),
+      numOfSongs = _asInt(map['num_of_songs']) ?? 0;
 
   final Map<String, dynamic> _info;
 
-  Map<String, dynamic> get getMap => _info;
+  final int id;
+  final String playlist;
+  final int numOfSongs;
 
-  int get id => _asInt(_info['_id']) ?? 0;
-  String get playlist => (_info['name'] ?? '').toString();
-  int get numOfSongs => _asInt(_info['num_of_songs']) ?? 0;
+  Map<String, dynamic> get getMap => _info;
 }
+
+/// Backwards-compatible alias while callers gradually adopt [MediaLibrary].
+typedef OnAudioQuery = MediaLibrary;
 
 /// In-house Android MediaStore query client communicating over
-/// `com.sy.meloplay/media_library` (`MediaLibraryPlugin.kt`).
-class OnAudioQuery {
+/// `com.sy.meloplay/media_library` and `com.sy.meloplay/media_library_events`.
+class MediaLibrary {
   static const MethodChannel _channel = MethodChannel(
     'com.sy.meloplay/media_library',
   );
+  static const EventChannel _eventsChannel = EventChannel(
+    'com.sy.meloplay/media_library_events',
+  );
+
+  Stream<void>? _onLibraryChanged;
+
+  /// Broadcast stream emitting whenever Android's `MediaStore.Audio` changes
+  /// (e.g. new music downloaded or deleted outside the app).
+  Stream<void> get onLibraryChanged {
+    _onLibraryChanged ??= _eventsChannel
+        .receiveBroadcastStream()
+        .map<void>((_) {})
+        .handleError((_) {});
+    return _onLibraryChanged!;
+  }
 
   Future<bool> checkAndRequest({bool retryRequest = false}) async {
     final granted = await _channel.invokeMethod<bool>('checkAndRequest', {
@@ -254,6 +354,27 @@ class OnAudioQuery {
     });
     if (raw == null) return const [];
     return raw.whereType<Map<dynamic, dynamic>>().map(SongModel.new).toList();
+  }
+
+  /// Strongly-typed search helpers backed by native SQL `LIKE` queries.
+  Future<List<SongModel>> searchSongs(String query) async {
+    final raw = await queryWithFilters(query, WithFiltersType.AUDIOS);
+    return raw.whereType<Map<dynamic, dynamic>>().map(SongModel.new).toList();
+  }
+
+  Future<List<AlbumModel>> searchAlbums(String query) async {
+    final raw = await queryWithFilters(query, WithFiltersType.ALBUMS);
+    return raw.whereType<Map<dynamic, dynamic>>().map(AlbumModel.new).toList();
+  }
+
+  Future<List<ArtistModel>> searchArtists(String query) async {
+    final raw = await queryWithFilters(query, WithFiltersType.ARTISTS);
+    return raw.whereType<Map<dynamic, dynamic>>().map(ArtistModel.new).toList();
+  }
+
+  Future<List<GenreModel>> searchGenres(String query) async {
+    final raw = await queryWithFilters(query, WithFiltersType.GENRES);
+    return raw.whereType<Map<dynamic, dynamic>>().map(GenreModel.new).toList();
   }
 
   Future<List<dynamic>> queryWithFilters(

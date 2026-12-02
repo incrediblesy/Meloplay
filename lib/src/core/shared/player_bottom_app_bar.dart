@@ -23,6 +23,7 @@ class PlayerBottomAppBar extends StatefulWidget {
 class _PlayerBottomAppBarState extends State<PlayerBottomAppBar> {
   int? _lastColorSongId;
   Color? _artworkAccent;
+  double _swipeOffsetX = 0;
 
   void _resolveArtworkAccent(int songId) {
     if (_lastColorSongId == songId) return;
@@ -85,32 +86,21 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar> {
           )
         : baseSurface;
 
+    final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
+    final artworkWidget = CachedArtwork(
+      id: int.tryParse(mediaItem.id) ?? 0,
+      type: ArtworkKind.audio,
+      size: 40,
+      decodeSize: 256,
+      borderRadius: 9,
+    );
+
     return RepaintBoundary(
       key: const ValueKey('active_mini_player'),
       child: SafeArea(
         top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onVerticalDragEnd: (details) {
-            if ((details.primaryVelocity ?? 0) < -180) {
-              HapticFeedback.lightImpact();
-              showPlayerSheet(context);
-            }
-          },
-          onHorizontalDragEnd: (details) {
-            final v = details.primaryVelocity ?? 0;
-            if (v < -220) {
-              HapticFeedback.selectionClick();
-              context.read<PlayerBloc>().add(PlayerNext());
-            } else if (v > 220) {
-              HapticFeedback.selectionClick();
-              context.read<PlayerBloc>().add(
-                const PlayerPrevious(forceSkip: true),
-              );
-            }
-          },
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 360),
             curve: Curves.easeOut,
@@ -132,66 +122,108 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar> {
               borderRadius: BorderRadius.circular(16),
               child: Material(
                 type: MaterialType.transparency,
-                child: InkWell(
-                  onTap: () => showPlayerSheet(context),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 5, 6, 1),
-                        child: Row(
-                          children: [
-                            Hero(
-                              tag: 'now_playing_artwork',
-                              child: CachedArtwork(
-                                id: int.tryParse(mediaItem.id) ?? 0,
-                                type: ArtworkKind.audio,
-                                size: 40,
-                                decodeSize: 256,
-                                borderRadius: 9,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 220),
-                                switchInCurve: Curves.easeOutCubic,
-                                layoutBuilder:
-                                    (currentChild, previousChildren) => Stack(
-                                      alignment: Alignment.centerLeft,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onVerticalDragEnd: (details) {
+                        if ((details.primaryVelocity ?? 0) < -180) {
+                          HapticFeedback.lightImpact();
+                          showPlayerSheet(context);
+                        }
+                      },
+                      onHorizontalDragUpdate: (details) {
+                        setState(() {
+                          _swipeOffsetX = (_swipeOffsetX + details.delta.dx)
+                              .clamp(-42.0, 42.0);
+                        });
+                      },
+                      onHorizontalDragEnd: (details) {
+                        final v = details.primaryVelocity ?? 0;
+                        final offset = _swipeOffsetX;
+                        setState(() => _swipeOffsetX = 0);
+                        if (v < -220 || offset <= -34) {
+                          HapticFeedback.selectionClick();
+                          context.read<PlayerBloc>().add(PlayerNext());
+                        } else if (v > 220 || offset >= 34) {
+                          HapticFeedback.selectionClick();
+                          context.read<PlayerBloc>().add(
+                            const PlayerPrevious(forceSkip: true),
+                          );
+                        }
+                      },
+                      onHorizontalDragCancel: () {
+                        if (_swipeOffsetX != 0) {
+                          setState(() => _swipeOffsetX = 0);
+                        }
+                      },
+                      child: InkWell(
+                        onTap: () => showPlayerSheet(context),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 5, 6, 1),
+                          child: Row(
+                            children: [
+                              if (isCurrentRoute)
+                                Hero(
+                                  tag: 'now_playing_artwork',
+                                  child: artworkWidget,
+                                )
+                              else
+                                artworkWidget,
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: AnimatedContainer(
+                                  duration: _swipeOffsetX == 0
+                                      ? const Duration(milliseconds: 180)
+                                      : Duration.zero,
+                                  curve: Curves.easeOutCubic,
+                                  transform: Matrix4.translationValues(
+                                    _swipeOffsetX * 0.45,
+                                    0,
+                                    0,
+                                  ),
+                                  child: AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 220),
+                                    switchInCurve: Curves.easeOutCubic,
+                                    layoutBuilder:
+                                        (currentChild, previousChildren) =>
+                                            Stack(
+                                              alignment: Alignment.centerLeft,
+                                              children: [
+                                                ...previousChildren,
+                                                ?currentChild,
+                                              ],
+                                            ),
+                                    child: Column(
+                                      key: ValueKey(mediaItem.id),
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
-                                        ...previousChildren,
-                                        ?currentChild,
+                                        MarqueeText(
+                                          mediaItem.title,
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                            color: colorScheme.onSurface,
+                                            letterSpacing: -0.1,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 1.5),
+                                        MarqueeText(
+                                          mediaItem.artist ?? 'Unknown Artist',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: colorScheme.onSurface
+                                                .withValues(alpha: 0.62),
+                                          ),
+                                        ),
                                       ],
                                     ),
-                                child: Column(
-                                  key: ValueKey(mediaItem.id),
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    MarqueeText(
-                                      mediaItem.title,
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
-                                        color: colorScheme.onSurface,
-                                        letterSpacing: -0.1,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 1.5),
-                                    MarqueeText(
-                                      mediaItem.artist ?? 'Unknown Artist',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: colorScheme.onSurface.withValues(
-                                          alpha: 0.62,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
+                                  ),
                                 ),
                               ),
-                            ),
                             const SizedBox(width: 4),
                             IconButton(
                               onPressed: () {
@@ -268,25 +300,27 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar> {
                                   minHeight: 32,
                                 ),
                               ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                      const _MiniProgressBar(),
-                    ],
-                  ),
+                    ),
+                    _MiniProgressBar(accent: accent),
+                  ],
                 ),
               ),
             ),
           ),
         ),
       ),
-      ),
     );
   }
 }
 
 class _MiniProgressBar extends StatefulWidget {
-  const _MiniProgressBar();
+  const _MiniProgressBar({required this.accent});
+
+  final Color accent;
 
   @override
   State<_MiniProgressBar> createState() => _MiniProgressBarState();
@@ -369,7 +403,7 @@ class _MiniProgressBarState extends State<_MiniProgressBar> {
                               alpha: 0.10,
                             ),
                             valueColor: AlwaysStoppedAnimation<Color>(
-                              colorScheme.primary,
+                              widget.accent,
                             ),
                           ),
                         ),

@@ -81,7 +81,7 @@ lib/src/
 
 ## Tech Stack
 
-| Package | Purpose |
+| Technology | Purpose |
 | :--- | :--- |
 | [audio_service](https://pub.dev/packages/audio_service) | Background audio service, media session, and notifications |
 | [audio_session](https://pub.dev/packages/audio_session) | Audio focus and becoming-noisy handling |
@@ -93,7 +93,7 @@ lib/src/
 | [material_ui](https://pub.dev/packages/material_ui) | Material 3 UI components and theming |
 | [dynamic_color](https://pub.dev/packages/dynamic_color) | Android 12+ Material You wallpaper dynamic color schemes |
 | Bundled `Inter` (`assets/fonts/inter/`) | Offline-first Inter typography across Light, Dark, and AMOLED themes |
-| [permission_handler](https://pub.dev/packages/permission_handler) | Runtime audio/storage permissions |
+| [permission_handler](https://pub.dev/packages/permission_handler) | Android 13+ notification permission & App Settings prompt |
 | [share_plus](https://pub.dev/packages/share_plus) | Sharing tracks, `.m3u` playlists, and JSON backups |
 | [url_launcher](https://pub.dev/packages/url_launcher) | Opening external links |
 | [device_info_plus](https://pub.dev/packages/device_info_plus) & [package_info_plus](https://pub.dev/packages/package_info_plus) | Android SDK version & app metadata |
@@ -130,9 +130,11 @@ flutter build apk --release
 
 ### Android Permissions
 
-Meloplay requests only what is needed for local audio playback:
-- `READ_MEDIA_AUDIO` (Android 13+) / `READ_EXTERNAL_STORAGE` (Android 12 and below)
+Meloplay requests only what is needed:
+- `READ_MEDIA_AUDIO` (Android 13+) / `READ_EXTERNAL_STORAGE` (Android 12 and below) for scanning local music
 - `WAKE_LOCK`, `FOREGROUND_SERVICE`, and `FOREGROUND_SERVICE_MEDIA_PLAYBACK` for background playback
+- `POST_NOTIFICATIONS` (Android 13+) for media playback notification controls
+- `INTERNET` (optional) for LRCLIB online lyrics lookup and GitHub Releases update checks
 
 ---
 

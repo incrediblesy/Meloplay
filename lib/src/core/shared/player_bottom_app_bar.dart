@@ -247,25 +247,27 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar> {
                                 minHeight: 32,
                               ),
                             ),
-                            IconButton(
-                              onPressed: () {
-                                HapticFeedback.selectionClick();
-                                Navigator.of(
+                            if (ModalRoute.of(context)?.settings.name !=
+                                AppRouter.queueRoute)
+                              IconButton(
+                                onPressed: () {
+                                  HapticFeedback.selectionClick();
+                                  Navigator.of(
+                                    context,
+                                  ).pushNamed(AppRouter.queueRoute);
+                                },
+                                icon: const Icon(Icons.queue_music_rounded),
+                                iconSize: 20,
+                                tooltip: AppLocalizations.of(
                                   context,
-                                ).pushNamed(AppRouter.queueRoute);
-                              },
-                              icon: const Icon(Icons.queue_music_rounded),
-                              iconSize: 20,
-                              tooltip: AppLocalizations.of(
-                                context,
-                              ).tr('playQueue'),
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 32,
-                                minHeight: 32,
+                                ).tr('playQueue'),
+                                visualDensity: VisualDensity.compact,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                  minWidth: 32,
+                                  minHeight: 32,
+                                ),
                               ),
-                            ),
                           ],
                         ),
                       ),

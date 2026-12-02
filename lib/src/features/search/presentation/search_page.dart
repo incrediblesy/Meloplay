@@ -295,7 +295,7 @@ class _SearchPageState extends State<SearchPage> {
                     dense: true,
                     leading: CachedArtwork(
                       id: album.id,
-                      type: ArtworkType.ALBUM,
+                      type: ArtworkKind.album,
                       size: 40,
                       decodeSize: 96,
                       borderRadius: 8,

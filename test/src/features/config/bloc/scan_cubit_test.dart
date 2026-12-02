@@ -6,18 +6,15 @@ import 'package:meloplay/src/core/media/media_library.dart';
 
 import '../../../../helpers/fake_storage.dart';
 
-class _FakeAudioQuery extends OnAudioQuery {
+class _FakeAudioQuery extends MediaLibrary {
   _FakeAudioQuery(this._songs);
 
   final List<SongModel> _songs;
 
   @override
   Future<List<SongModel>> querySongs({
-    SongSortType? sortType,
-    OrderType? orderType,
-    UriType? uriType,
-    bool? ignoreCase,
-    String? path,
+    SongSortField sortBy = SongSortField.title,
+    SortOrder order = SortOrder.ascending,
   }) async {
     return List<SongModel>.from(_songs);
   }

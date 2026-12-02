@@ -61,7 +61,7 @@ class _ArtistPageState extends State<ArtistPage> {
             SliverToBoxAdapter(
               child: MediaCollectionHeader(
                 id: widget.artist.id,
-                artworkType: ArtworkType.ARTIST,
+                artworkKind: ArtworkKind.artist,
                 heroTag: 'artist_art_${widget.artist.id}',
                 title: widget.artist.artist,
                 subtitle:
@@ -90,16 +90,15 @@ class _ArtistPageState extends State<ArtistPage> {
                 itemExtent: AppSizing.songListExtent,
                 delegate: SliverChildBuilderDelegate(
                   (context, index) => RepaintBoundary(
-                    child: SongListTile(
-                      song: _songs[index],
-                      songs: _songs,
-                    ),
+                    child: SongListTile(song: _songs[index], songs: _songs),
                   ),
                   childCount: _songs.length,
                   addAutomaticKeepAlives: false,
                 ),
               ),
-            const SliverToBoxAdapter(child: SizedBox(height: AppSizing.bottomBarClearance)),
+            const SliverToBoxAdapter(
+              child: SizedBox(height: AppSizing.bottomBarClearance),
+            ),
           ],
         ),
       ),

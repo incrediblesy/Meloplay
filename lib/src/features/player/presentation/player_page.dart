@@ -446,7 +446,7 @@ class _PlayerPageState extends State<PlayerPage> {
                     ),
                     child: CachedArtwork(
                       id: int.tryParse(mediaItem.id) ?? 0,
-                      type: ArtworkType.AUDIO,
+                      type: ArtworkKind.audio,
                       size: artSize,
                       decodeSize: 900,
                       borderRadius: 24,

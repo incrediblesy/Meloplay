@@ -297,7 +297,7 @@ class _SongsViewState extends State<SongsView>
         }
 
         final songs = state.songs;
-        final isSortedByTitle = state.sortType == SongSortType.TITLE.index;
+        final isSortedByTitle = state.sortType == SongSortField.title.index;
         final showScrubber =
             songs.length >= 20 && !_isSelectionMode && isSortedByTitle;
 

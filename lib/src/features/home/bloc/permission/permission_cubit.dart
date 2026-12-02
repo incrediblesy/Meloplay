@@ -20,11 +20,11 @@ class PermissionState extends Equatable {
 }
 
 class PermissionCubit extends Cubit<PermissionState> {
-  PermissionCubit({required OnAudioQuery audioQuery})
+  PermissionCubit({required MediaLibrary audioQuery})
     : _audioQuery = audioQuery,
       super(const PermissionState());
 
-  final OnAudioQuery _audioQuery;
+  final MediaLibrary _audioQuery;
 
   Future<void> checkAndRequest({bool retry = false}) async {
     emit(const PermissionState(status: MediaPermissionStatus.checking));

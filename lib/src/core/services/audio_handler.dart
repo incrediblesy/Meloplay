@@ -120,7 +120,7 @@ class MeloplayAudioHandler extends BaseAudioHandler
 
   Future<void> _resolveNotificationArtUri(MediaItem item) async {
     final songId = int.tryParse(item.id);
-    if (songId == null || songId <= 0 || !sl.isRegistered<OnAudioQuery>()) {
+    if (songId == null || songId <= 0 || !sl.isRegistered<MediaLibrary>()) {
       _syncHomeWidget();
       return;
     }
@@ -132,7 +132,7 @@ class MeloplayAudioHandler extends BaseAudioHandler
       if (!await file.exists()) {
         final bytes = await ArtworkMemoryCache.load(
           id: songId,
-          type: ArtworkType.AUDIO,
+          type: ArtworkKind.audio,
           size: 512,
         );
         if (bytes != null && bytes.isNotEmpty) {

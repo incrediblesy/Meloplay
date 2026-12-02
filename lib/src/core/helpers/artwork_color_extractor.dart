@@ -21,7 +21,7 @@ class ArtworkColorExtractor {
 
     final bytes = await ArtworkMemoryCache.load(
       id: songId,
-      type: ArtworkType.AUDIO,
+      type: ArtworkKind.audio,
       size: 96,
     );
     if (bytes == null || bytes.isEmpty) {

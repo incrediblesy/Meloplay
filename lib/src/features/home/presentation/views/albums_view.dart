@@ -134,7 +134,7 @@ class _AlbumCard extends StatelessWidget {
                     tag: 'album_art_${album.id}',
                     child: CachedArtwork(
                       id: album.id,
-                      type: ArtworkType.ALBUM,
+                      type: ArtworkKind.album,
                       size: null,
                       decodeSize: 512,
                       borderRadius: 14,

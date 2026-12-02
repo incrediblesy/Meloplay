@@ -15,12 +15,9 @@ class SongRepository {
   });
 
   static const int maxRecentlyPlayed = 50;
-  static const MethodChannel _mediaStoreChannel = MethodChannel(
-    'com.sy.meloplay/media_store',
-  );
 
   final AppStorage _storage;
-  final OnAudioQuery _audioQuery;
+  final MediaLibrary _audioQuery;
   final PlaylistDB _playlistDb;
   final StreamController<Set<String>> _favoritesController =
       StreamController<Set<String>>.broadcast();
@@ -177,11 +174,8 @@ class SongRepository {
 
     if (Platform.isAndroid) {
       try {
-        final deleted = await _mediaStoreChannel.invokeMethod<bool>(
-          'deleteSong',
-          {'id': song.id, 'path': song.data},
-        );
-        if (deleted != true) {
+        final deleted = await _audioQuery.deleteSong(song.id, path: song.data);
+        if (!deleted) {
           return false;
         }
       } on MissingPluginException {
@@ -234,7 +228,7 @@ class SongRepository {
   }
 
   Future<List<SongModel>> _getAllSongs() async {
-    return await _audioQuery.querySongs(uriType: UriType.EXTERNAL);
+    return await _audioQuery.querySongs();
   }
 
   // ==================== UTILITY ====================

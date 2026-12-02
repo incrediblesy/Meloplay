@@ -2,7 +2,9 @@ package com.sy.meloplay
 
 import android.Manifest
 import android.app.Activity
+import android.app.RecoverableSecurityException
 import android.content.ContentUris
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.graphics.Bitmap
@@ -20,11 +22,17 @@ import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.concurrent.Executors
 
 /**
- * Lightweight, zero-dependency Android MediaStore query & artwork engine
- * replacing the unmaintained `on_audio_query` plugin.
+ * Native Android MediaStore engine for Meloplay:
+ * - Background-threaded queries for songs, albums, artists, genres, and search
+ * - Rich metadata (year, bitrate, mimeType, albumArtist, discNumber)
+ * - Fast single-pass genre aggregation on Android 11+ (eliminates N+1 queries)
+ * - Scoped Storage safe track deletion (API 29 RecoverableSecurityException & API 30+ createDeleteRequest)
+ * - API 29+ ContentResolver.loadThumbnail with MediaMetadataRetriever fallback
+ * - Debounced ContentObserver EventChannel for automatic library refresh
  */
 class MediaLibraryPlugin(
     private val activity: Activity,
@@ -34,6 +42,7 @@ class MediaLibraryPlugin(
     companion object {
         const val CHANNEL = "com.sy.meloplay/media_library"
         const val EVENTS_CHANNEL = "com.sy.meloplay/media_library_events"
+        const val DELETE_REQUEST_CODE = 4201
         const val PERMISSION_REQUEST_CODE = 4202
         private const val OBSERVER_DEBOUNCE_MS = 1200L
     }
@@ -43,6 +52,7 @@ class MediaLibraryPlugin(
     private val executor = Executors.newFixedThreadPool(4)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private var pendingDeleteResult: MethodChannel.Result? = null
     private var mediaObserver: ContentObserver? = null
     private var pendingNotifyRunnable: Runnable? = null
 
@@ -131,6 +141,15 @@ class MediaLibraryPlugin(
                 val format = call.argument<Int>("format") ?: 0
                 runAsync(result) { queryArtwork(id, type, size, quality, format) }
             }
+            "deleteSong" -> {
+                val id = (call.argument<Number>("id"))?.toLong()
+                val path = call.argument<String>("path")
+                if (id == null) {
+                    result.success(false)
+                } else {
+                    handleDeleteSong(id, path, result)
+                }
+            }
             else -> result.notImplemented()
         }
     }
@@ -192,6 +211,61 @@ class MediaLibraryPlugin(
         return true
     }
 
+    private fun handleDeleteSong(id: Long, path: String?, result: MethodChannel.Result) {
+        val uri = ContentUris.withAppendedId(
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            id,
+        )
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val pendingIntent = MediaStore.createDeleteRequest(
+                    activity.contentResolver,
+                    listOf(uri),
+                )
+                pendingDeleteResult?.success(false)
+                pendingDeleteResult = result
+                activity.startIntentSenderForResult(
+                    pendingIntent.intentSender,
+                    DELETE_REQUEST_CODE,
+                    null,
+                    0,
+                    0,
+                    0,
+                )
+            } else if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+                try {
+                    val deleted = activity.contentResolver.delete(uri, null, null) > 0
+                    result.success(deleted)
+                } catch (e: RecoverableSecurityException) {
+                    pendingDeleteResult?.success(false)
+                    pendingDeleteResult = result
+                    activity.startIntentSenderForResult(
+                        e.userAction.actionIntent.intentSender,
+                        DELETE_REQUEST_CODE,
+                        null,
+                        0,
+                        0,
+                        0,
+                    )
+                }
+            } else {
+                val deleted = activity.contentResolver.delete(uri, null, null) > 0 ||
+                    (!path.isNullOrEmpty() && File(path).delete())
+                result.success(deleted)
+            }
+        } catch (e: Exception) {
+            result.error("DELETE_FAILED", e.message, null)
+        }
+    }
+
+    fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode != DELETE_REQUEST_CODE) return false
+        val res = pendingDeleteResult
+        pendingDeleteResult = null
+        res?.success(resultCode == Activity.RESULT_OK)
+        return true
+    }
+
     private fun songProjection(): Array<String> {
         val cols = mutableListOf(
             MediaStore.Audio.Media._ID,
@@ -207,6 +281,7 @@ class MediaLibraryPlugin(
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.TRACK,
+            MediaStore.Audio.Media.YEAR,
             MediaStore.Audio.Media.COMPOSER,
             MediaStore.Audio.Media.IS_MUSIC,
             MediaStore.Audio.Media.IS_ALARM,
@@ -218,6 +293,9 @@ class MediaLibraryPlugin(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             cols.add(MediaStore.Audio.Media.GENRE)
             cols.add(MediaStore.Audio.Media.GENRE_ID)
+            cols.add(MediaStore.Audio.Media.BITRATE)
+            cols.add(MediaStore.Audio.Media.ALBUM_ARTIST)
+            cols.add(MediaStore.Audio.Media.DISC_NUMBER)
         }
         return cols.toTypedArray()
     }
@@ -268,6 +346,7 @@ class MediaLibraryPlugin(
             val durationIdx = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION)
             val titleIdx = cursor.getColumnIndex(MediaStore.Audio.Media.TITLE)
             val trackIdx = cursor.getColumnIndex(MediaStore.Audio.Media.TRACK)
+            val yearIdx = cursor.getColumnIndex(MediaStore.Audio.Media.YEAR)
             val composerIdx = cursor.getColumnIndex(MediaStore.Audio.Media.COMPOSER)
             val isMusicIdx = cursor.getColumnIndex(MediaStore.Audio.Media.IS_MUSIC)
             val isAlarmIdx = cursor.getColumnIndex(MediaStore.Audio.Media.IS_ALARM)
@@ -280,6 +359,15 @@ class MediaLibraryPlugin(
             } else -1
             val genreIdIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 cursor.getColumnIndex(MediaStore.Audio.Media.GENRE_ID)
+            } else -1
+            val bitrateIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                cursor.getColumnIndex(MediaStore.Audio.Media.BITRATE)
+            } else -1
+            val albumArtistIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ARTIST)
+            } else -1
+            val discIdx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                cursor.getColumnIndex(MediaStore.Audio.Media.DISC_NUMBER)
             } else -1
 
             while (cursor.moveToNext()) {
@@ -306,6 +394,7 @@ class MediaLibraryPlugin(
                         "album_id" to if (albumIdIdx >= 0) cursor.getLong(albumIdIdx) else null,
                         "artist" to if (artistIdx >= 0) cursor.getString(artistIdx) else null,
                         "artist_id" to if (artistIdIdx >= 0) cursor.getLong(artistIdIdx) else null,
+                        "album_artist" to if (albumArtistIdx >= 0) cursor.getString(albumArtistIdx) else null,
                         "genre" to if (genreIdx >= 0) cursor.getString(genreIdx) else null,
                         "genre_id" to if (genreIdIdx >= 0) cursor.getLong(genreIdIdx) else null,
                         "composer" to if (composerIdx >= 0) cursor.getString(composerIdx) else null,
@@ -314,6 +403,9 @@ class MediaLibraryPlugin(
                         "duration" to if (durationIdx >= 0) cursor.getInt(durationIdx) else 0,
                         "title" to if (titleIdx >= 0) cursor.getString(titleIdx) ?: displayNameWOExt else displayNameWOExt,
                         "track" to if (trackIdx >= 0) cursor.getInt(trackIdx) else null,
+                        "year" to if (yearIdx >= 0 && !cursor.isNull(yearIdx)) cursor.getInt(yearIdx) else null,
+                        "bitrate" to if (bitrateIdx >= 0 && !cursor.isNull(bitrateIdx)) cursor.getInt(bitrateIdx) else null,
+                        "disc_number" to if (discIdx >= 0) cursor.getString(discIdx) else null,
                         "file_extension" to ext,
                         "is_music" to (if (isMusicIdx >= 0) cursor.getInt(isMusicIdx) != 0 else true),
                         "is_alarm" to (if (isAlarmIdx >= 0) cursor.getInt(isAlarmIdx) != 0 else false),
@@ -402,21 +494,72 @@ class MediaLibraryPlugin(
         return artists
     }
 
+    /**
+     * Fast single-pass genre aggregation on Android 11+ (API 30+) using
+     * MediaStore.Audio.Media.GENRE / GENRE_ID (eliminates N+1 queries).
+     * Falls back to MediaStore.Audio.Genres on API < 30.
+     */
     private fun queryGenres(
-        selection: String? = null,
-        selectionArgs: Array<String>? = null,
+        nameFilter: String? = null,
     ): List<Map<String, Any?>> {
         if (!hasAudioPermission()) return emptyList()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val counts = LinkedHashMap<Long, Pair<String, Int>>()
+            val projection = arrayOf(
+                MediaStore.Audio.Media.GENRE_ID,
+                MediaStore.Audio.Media.GENRE,
+            )
+            val selection = if (nameFilter != null) {
+                "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.GENRE} LIKE ?"
+            } else {
+                "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.GENRE_ID} IS NOT NULL"
+            }
+            val args = if (nameFilter != null) arrayOf("%$nameFilter%") else null
+
+            activity.contentResolver.query(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                selection,
+                args,
+                null,
+            )?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(MediaStore.Audio.Media.GENRE_ID)
+                val nameIdx = cursor.getColumnIndex(MediaStore.Audio.Media.GENRE)
+                while (cursor.moveToNext()) {
+                    if (idIdx < 0 || cursor.isNull(idIdx)) continue
+                    val id = cursor.getLong(idIdx)
+                    val name = if (nameIdx >= 0) cursor.getString(nameIdx)?.trim() ?: "" else ""
+                    if (id <= 0L || name.isEmpty()) continue
+                    val prev = counts[id]
+                    counts[id] = name to ((prev?.second ?: 0) + 1)
+                }
+            }
+
+            return counts.entries
+                .sortedBy { it.value.first.lowercase() }
+                .map { (id, pair) ->
+                    mapOf(
+                        "_id" to id,
+                        "name" to pair.first,
+                        "num_of_songs" to pair.second,
+                    )
+                }
+        }
+
+        // Legacy Android 7-10 fallback
         val genres = mutableListOf<Map<String, Any?>>()
         val projection = arrayOf(
             MediaStore.Audio.Genres._ID,
             MediaStore.Audio.Genres.NAME,
         )
+        val selection = if (nameFilter != null) "${MediaStore.Audio.Genres.NAME} LIKE ?" else null
+        val args = if (nameFilter != null) arrayOf("%$nameFilter%") else null
         activity.contentResolver.query(
             MediaStore.Audio.Genres.EXTERNAL_CONTENT_URI,
             projection,
             selection,
-            selectionArgs,
+            args,
             "${MediaStore.Audio.Genres.NAME} COLLATE NOCASE ASC",
         )?.use { cursor ->
             val idIdx = cursor.getColumnIndex(MediaStore.Audio.Genres._ID)
@@ -506,10 +649,7 @@ class MediaLibraryPlugin(
                 selection = "${MediaStore.Audio.Artists.ARTIST} LIKE ?",
                 selectionArgs = arrayOf(like),
             )
-            3 -> queryGenres(
-                selection = "${MediaStore.Audio.Genres.NAME} LIKE ?",
-                selectionArgs = arrayOf(like),
-            )
+            3 -> queryGenres(nameFilter = trimmed)
             else -> emptyList()
         }
     }
@@ -527,19 +667,16 @@ class MediaLibraryPlugin(
             0 -> ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id) // AUDIO
             1 -> ContentUris.withAppendedId(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, id) // ALBUM
             2 -> {
-                // ARTIST: resolve first album/audio for artist
                 val firstAudioId = findFirstAudioId(MediaStore.Audio.Media.ARTIST_ID, id) ?: return null
                 ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, firstAudioId)
             }
             3 -> {
-                // GENRE: resolve first audio in genre
                 val firstAudioId = findFirstGenreAudioId(id) ?: return null
                 ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, firstAudioId)
             }
             else -> ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
         }
 
-        // Primary path on Android 10+ (API 29+): ContentResolver.loadThumbnail
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
                 val bitmap = activity.contentResolver.loadThumbnail(
@@ -557,7 +694,6 @@ class MediaLibraryPlugin(
             }
         }
 
-        // Fallback: embedded picture via MediaMetadataRetriever
         val retriever = MediaMetadataRetriever()
         return try {
             val audioUri = if (type == 1) {

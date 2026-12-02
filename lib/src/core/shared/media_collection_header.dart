@@ -12,7 +12,7 @@ class MediaCollectionHeader extends StatelessWidget {
   const MediaCollectionHeader({
     super.key,
     required this.id,
-    required this.artworkType,
+    required this.artworkKind,
     required this.heroTag,
     required this.title,
     required this.subtitle,
@@ -23,7 +23,7 @@ class MediaCollectionHeader extends StatelessWidget {
   });
 
   final int id;
-  final ArtworkType artworkType;
+  final ArtworkKind artworkKind;
   final String heroTag;
   final String title;
   final String subtitle;
@@ -46,7 +46,7 @@ class MediaCollectionHeader extends StatelessWidget {
 
     final artwork = CachedArtwork(
       id: id,
-      type: artworkType,
+      type: artworkKind,
       size: effectiveArtworkSize,
       decodeSize: 512,
       borderRadius: isCircular ? 0 : radius,

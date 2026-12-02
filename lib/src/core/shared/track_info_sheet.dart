@@ -1,22 +1,37 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/extensions/int_extensions.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/shared/app_bottom_sheet.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:meloplay/src/core/shared/app_bottom_sheet.dart';
 
 /// Displays detailed metadata for a local audio track in a consistent bottom sheet.
 Future<void> showTrackInfoSheet(BuildContext context, SongModel song) {
   final sizeMb = (song.size / (1024 * 1024)).toStringAsFixed(2);
   final duration = (song.duration ?? 0).toHms();
+  final kbps = song.bitrateKbps;
+  final formatParts = <String>[
+    if (song.fileExtension.isNotEmpty) song.fileExtension.toUpperCase(),
+    if (kbps != null) '$kbps kbps',
+  ];
 
   final rows = <(String, String)>[
     ('Title', song.title),
     ('Artist', song.artist ?? 'Unknown'),
+    if (song.albumArtist != null &&
+        song.albumArtist!.trim().isNotEmpty &&
+        song.albumArtist != song.artist)
+      ('Album Artist', song.albumArtist!),
     ('Album', song.album ?? 'Unknown'),
-    ('Genre', song.genre ?? 'Unknown'),
+    if (song.year != null && song.year! > 0) ('Year', '${song.year}'),
+    if (song.genre != null && song.genre!.trim().isNotEmpty)
+      ('Genre', song.genre!),
+    if (song.discNumber != null && song.discNumber!.trim().isNotEmpty)
+      ('Disc', song.discNumber!),
     ('Duration', duration),
     ('Size', '$sizeMb MB'),
-    ('Format', song.fileExtension.toUpperCase()),
+    if (formatParts.isNotEmpty) ('Format', formatParts.join(' • ')),
+    if (song.mimeType != null && song.mimeType!.isNotEmpty)
+      ('MIME', song.mimeType!),
     ('Path', song.data),
   ];
 
@@ -37,7 +52,7 @@ Future<void> showTrackInfoSheet(BuildContext context, SongModel song) {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(
-                    width: 84,
+                    width: 92,
                     child: Text(
                       label,
                       style: TextStyle(

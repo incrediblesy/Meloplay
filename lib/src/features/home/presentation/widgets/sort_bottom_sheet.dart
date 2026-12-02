@@ -38,11 +38,11 @@ class _SortBottomSheetState extends State<SortBottomSheet> {
     final storage = widget.storage ?? sl<AppStorage>();
     _currentSortType = storage.getValue<int>(
       HiveBox.songSortTypeKey,
-      defaultValue: SongSortType.TITLE.index,
+      defaultValue: SongSortField.title.index,
     );
     _currentOrderType = storage.getValue<int>(
       HiveBox.songOrderTypeKey,
-      defaultValue: OrderType.ASC_OR_SMALLER.index,
+      defaultValue: SortOrder.ascending.index,
     );
   }
 
@@ -68,7 +68,7 @@ class _SortBottomSheetState extends State<SortBottomSheet> {
         Wrap(
           spacing: 6,
           runSpacing: 6,
-          children: SongSortType.values.map((sortType) {
+          children: SongSortField.values.map((sortType) {
             final selected = _currentSortType == sortType.index;
             final label = sortType.name.capitalize().replaceAll('_', ' ');
             return ChoiceChip(

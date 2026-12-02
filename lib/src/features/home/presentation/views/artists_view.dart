@@ -145,7 +145,7 @@ class _ArtistCard extends StatelessWidget {
                         child: ClipOval(
                           child: CachedArtwork(
                             id: artist.id,
-                            type: ArtworkType.ARTIST,
+                            type: ArtworkKind.artist,
                             size: null,
                             decodeSize: 512,
                             borderRadius: 0,

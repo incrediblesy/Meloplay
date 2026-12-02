@@ -120,7 +120,7 @@ class PlaylistDB {
       if ((songIds as List).isEmpty) return [];
 
       // Get all songs and filter by IDs
-      final allSongs = await OnAudioQuery().querySongs();
+      final allSongs = await MediaLibrary().querySongs();
       for (var song in allSongs) {
         if (songIds.contains(song.id)) {
           songs.add(song);

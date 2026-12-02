@@ -74,7 +74,7 @@ class _AlbumPageState extends State<AlbumPage> {
             SliverToBoxAdapter(
               child: MediaCollectionHeader(
                 id: widget.album.id,
-                artworkType: ArtworkType.ALBUM,
+                artworkKind: ArtworkKind.album,
                 heroTag: 'album_art_${widget.album.id}',
                 title: widget.album.album,
                 subtitle:
@@ -115,7 +115,9 @@ class _AlbumPageState extends State<AlbumPage> {
                   addAutomaticKeepAlives: false,
                 ),
               ),
-            const SliverToBoxAdapter(child: SizedBox(height: AppSizing.bottomBarClearance)),
+            const SliverToBoxAdapter(
+              child: SizedBox(height: AppSizing.bottomBarClearance),
+            ),
           ],
         ),
       ),

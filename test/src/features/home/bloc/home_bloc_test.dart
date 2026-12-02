@@ -8,8 +8,8 @@ class _FakeHomeRepository implements HomeRepository {
   int getAlbumsCalls = 0;
   int getArtistsCalls = 0;
   int getGenresCalls = 0;
-  int sortType = SongSortType.TITLE.index;
-  int orderType = OrderType.ASC_OR_SMALLER.index;
+  int sortType = SongSortField.title.index;
+  int sortOrder = SortOrder.ascending.index;
 
   final List<SongModel> songsToReturn = [
     SongModel({'_id': 1, 'title': 'Alpha', '_data': '/music/a.mp3'}),
@@ -27,7 +27,7 @@ class _FakeHomeRepository implements HomeRepository {
   @override
   int get currentSortType => sortType;
 
-  int get currentOrderType => orderType;
+  int get currentOrderType => sortOrder;
 
   @override
   Future<List<SongModel>> getSongs() async {
@@ -58,7 +58,7 @@ class _FakeHomeRepository implements HomeRepository {
   }
 
   Future<void> setOrderType(int type) async {
-    orderType = type;
+    sortOrder = type;
   }
 
   @override

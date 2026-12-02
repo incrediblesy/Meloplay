@@ -21,8 +21,8 @@ class GetGenresEvent extends HomeEvent {
 }
 
 class SortSongsEvent extends HomeEvent {
-  final int songSortType;
-  final int orderType;
+  final int sortField;
+  final int sortOrder;
 
-  SortSongsEvent(this.songSortType, this.orderType);
+  SortSongsEvent(this.sortField, this.sortOrder);
 }

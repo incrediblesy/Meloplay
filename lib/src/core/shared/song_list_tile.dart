@@ -151,7 +151,7 @@ class _SongListTileState extends State<SongListTile> {
                 if (widget.showAlbumArt) ...[
                   CachedArtwork(
                     id: widget.song.albumId ?? 0,
-                    type: ArtworkType.ALBUM,
+                    type: ArtworkKind.album,
                     size: 48,
                     decodeSize: 128,
                     borderRadius: 10,
@@ -238,7 +238,7 @@ class _SongListTileState extends State<SongListTile> {
         children: [
           CachedArtwork(
             id: widget.song.albumId ?? 0,
-            type: ArtworkType.ALBUM,
+            type: ArtworkKind.album,
             fallbackAudioId: widget.song.id,
             size: 48,
             decodeSize: 128,

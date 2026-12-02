@@ -145,7 +145,7 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar> {
                               tag: 'now_playing_artwork',
                               child: CachedArtwork(
                                 id: int.tryParse(mediaItem.id) ?? 0,
-                                type: ArtworkType.AUDIO,
+                                type: ArtworkKind.audio,
                                 size: 40,
                                 decodeSize: 256,
                                 borderRadius: 9,

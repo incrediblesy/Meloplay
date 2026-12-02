@@ -44,14 +44,14 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       emit(state.copyWith(isLoading: true));
 
       try {
-        await repository.sortSongs(event.songSortType, event.orderType);
+        await repository.sortSongs(event.sortField, event.sortOrder);
         final songs = await repository.getSongs();
 
         emit(
           state.copyWith(
             isLoading: false,
             songs: songs,
-            sortType: event.songSortType,
+            sortType: event.sortField,
           ),
         );
       } catch (e, s) {

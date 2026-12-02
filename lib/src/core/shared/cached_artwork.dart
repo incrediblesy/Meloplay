@@ -39,7 +39,7 @@ class ArtworkMemoryCache {
     }
   }
 
-  static String keyFor(int id, ArtworkType type, int size) =>
+  static String keyFor(int id, ArtworkKind type, int size) =>
       '${type.name}_${id}_$size';
 
   static bool contains(String key) => _byteCache.containsKey(key);
@@ -60,7 +60,7 @@ class ArtworkMemoryCache {
 
   /// Returns any already-cached [ImageProvider] for ([id], [type]) regardless
   /// of decode size so Hero transitions never flash a placeholder while loading.
-  static ImageProvider? getAnyProvider(int id, ArtworkType type) {
+  static ImageProvider? getAnyProvider(int id, ArtworkKind type) {
     if (id <= 0) return null;
     final prefix = '${type.name}_${id}_';
     for (final entry in _providerCache.entries) {
@@ -73,9 +73,9 @@ class ArtworkMemoryCache {
 
   static Future<Uint8List?> load({
     required int id,
-    required ArtworkType type,
+    required ArtworkKind type,
     required int size,
-    OnAudioQuery? audioQuery,
+    MediaLibrary? audioQuery,
   }) {
     if (id <= 0) return Future.value(null);
     final key = keyFor(id, type, size);
@@ -85,7 +85,7 @@ class ArtworkMemoryCache {
     return _inFlight.putIfAbsent(key, () async {
       await _acquireSlot();
       try {
-        final query = audioQuery ?? sl<OnAudioQuery>();
+        final query = audioQuery ?? sl<MediaLibrary>();
         final querySize = size < 160 ? 160 : size;
         final bytes = await query.queryArtwork(
           id,
@@ -130,7 +130,7 @@ class CachedArtwork extends StatefulWidget {
   const CachedArtwork({
     super.key,
     required this.id,
-    this.type = ArtworkType.ALBUM,
+    this.type = ArtworkKind.album,
     this.fallbackAudioId,
     this.size = 48,
     this.decodeSize = 128,
@@ -139,7 +139,7 @@ class CachedArtwork extends StatefulWidget {
   });
 
   final int id;
-  final ArtworkType type;
+  final ArtworkKind type;
   final int? fallbackAudioId;
   final double? size;
   final int decodeSize;
@@ -201,17 +201,17 @@ class _CachedArtworkState extends State<CachedArtwork> {
       if (nextProvider == null &&
           widget.fallbackAudioId != null &&
           widget.fallbackAudioId! > 0 &&
-          widget.type != ArtworkType.AUDIO) {
+          widget.type != ArtworkKind.audio) {
         await ArtworkMemoryCache.load(
           id: widget.fallbackAudioId!,
-          type: ArtworkType.AUDIO,
+          type: ArtworkKind.audio,
           size: widget.decodeSize,
         );
         if (!mounted || _cacheKey != keySnapshot) return;
         nextProvider = ArtworkMemoryCache.getProvider(
           ArtworkMemoryCache.keyFor(
             widget.fallbackAudioId!,
-            ArtworkType.AUDIO,
+            ArtworkKind.audio,
             widget.decodeSize,
           ),
         );

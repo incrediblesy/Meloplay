@@ -134,7 +134,7 @@ class _UpNextBodyState extends State<_UpNextBody> {
                     children: [
                       CachedArtwork(
                         id: song.albumId ?? 0,
-                        type: ArtworkType.ALBUM,
+                        type: ArtworkKind.album,
                         fallbackAudioId: song.id,
                         size: 44,
                         decodeSize: 256,

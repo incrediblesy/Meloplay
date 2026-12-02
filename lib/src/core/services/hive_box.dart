@@ -21,7 +21,7 @@ class HiveBox {
   static const String minSongSizeKey = 'minSongSize';
   static const String excludedFoldersKey = 'excludedFolders';
 
-  static const String songSortTypeKey = 'songSortType';
+  static const String songSortTypeKey = 'SongSortField';
   static const String songOrderTypeKey = 'songOrderType';
 
   static const String shuffleModeKey = 'shuffleMode';

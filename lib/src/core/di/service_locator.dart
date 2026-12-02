@@ -47,7 +47,7 @@ void init({required AppStorage storage, required PlaylistDB playlistDb}) {
     ),
   );
 
-  sl.registerLazySingleton<OnAudioQuery>(() => OnAudioQuery());
+  sl.registerLazySingleton<MediaLibrary>(() => MediaLibrary());
 
   /// -----------------------
   /// REPOSITORIES

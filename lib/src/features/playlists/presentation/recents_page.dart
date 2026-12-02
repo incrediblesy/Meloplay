@@ -1,12 +1,14 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/core/extensions/song_model_extensions.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/shared/app_dialog.dart';
+import 'package:meloplay/src/core/shared/empty_state_view.dart';
+import 'package:meloplay/src/core/shared/play_shuffle_bar.dart';
 import 'package:meloplay/src/core/shared/player_bottom_app_bar.dart';
 import 'package:meloplay/src/core/shared/song_list_tile.dart';
 import 'package:meloplay/src/core/shared/themed_scaffold.dart';
+import 'package:meloplay/src/core/theme/design_tokens.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/recents/recents_bloc.dart';
 
@@ -41,7 +43,6 @@ class _RecentsPageState extends State<RecentsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
 
     return ThemedScaffold(
@@ -78,26 +79,10 @@ class _RecentsPageState extends State<RecentsPage> {
 
             final songs = state.songs;
             if (songs.isEmpty) {
-              return Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.history_rounded,
-                      size: 56,
-                      color: colorScheme.onSurface.withValues(alpha: 0.35),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'No recently played tracks',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: colorScheme.onSurface.withValues(alpha: 0.7),
-                      ),
-                    ),
-                  ],
-                ),
+              return EmptyStateView(
+                icon: Icons.history_rounded,
+                title: l10n.tr('noListeningHistory'),
+                subtitle: l10n.tr('recentsSub'),
               );
             }
 
@@ -112,72 +97,17 @@ class _RecentsPageState extends State<RecentsPage> {
                 slivers: [
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: FilledButton.tonalIcon(
-                              onPressed: () {
-                                final idx =
-                                    DateTime.now().millisecondsSinceEpoch %
-                                    songs.length;
-                                context.read<PlayerBloc>().add(
-                                  const PlayerSetShuffle(true),
-                                );
-                                context.read<PlayerBloc>().add(
-                                  PlayerLoadPlaylist(
-                                    mediaItem: songs[idx].toMediaItem(),
-                                    playlist: songs,
-                                  ),
-                                );
-                              },
-                              icon: const Icon(Icons.shuffle_rounded, size: 20),
-                              label: Text(
-                                AppLocalizations.of(context).tr('shuffle'),
-                              ),
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size.fromHeight(44),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: FilledButton.icon(
-                              onPressed: () {
-                                context.read<PlayerBloc>().add(
-                                  const PlayerSetShuffle(false),
-                                );
-                                context.read<PlayerBloc>().add(
-                                  PlayerLoadPlaylist(
-                                    mediaItem: songs.first.toMediaItem(),
-                                    playlist: songs,
-                                  ),
-                                );
-                              },
-                              icon: const Icon(
-                                Icons.play_arrow_rounded,
-                                size: 22,
-                              ),
-                              label: Text(
-                                AppLocalizations.of(context).tr('playAll'),
-                              ),
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size.fromHeight(44),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md,
+                        AppSpacing.sm,
+                        AppSpacing.md,
+                        AppSpacing.smMd,
                       ),
+                      child: PlayShuffleBar(songs: songs),
                     ),
                   ),
                   SliverFixedExtentList(
-                    itemExtent: 68,
+                    itemExtent: AppSizing.songListExtent,
                     delegate: SliverChildBuilderDelegate(
                       (context, index) => RepaintBoundary(
                         child: SongListTile(song: songs[index], songs: songs),
@@ -186,7 +116,9 @@ class _RecentsPageState extends State<RecentsPage> {
                       addAutomaticKeepAlives: false,
                     ),
                   ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 100)),
+                  const SliverToBoxAdapter(
+                    child: SizedBox(height: AppSizing.bottomBarClearance),
+                  ),
                 ],
               ),
             );

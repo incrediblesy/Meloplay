@@ -8,6 +8,7 @@ class AppSpacing {
 
   static const double xs = 4;
   static const double sm = 8;
+  static const double smMd = 12;
   static const double md = 16;
   static const double lg = 24;
   static const double xl = 32;
@@ -19,6 +20,8 @@ class AppRadius {
 
   static const double sm = 8;
   static const double md = 12;
+  static const double card = 14;
+  static const double sheet = 18;
   static const double lg = 20;
   static const double pill = 999;
 }
@@ -37,6 +40,8 @@ class AppSizing {
   static const double miniPlayerArtwork = 40;
   static const double listTileArtwork = 46;
   static const double listTileExtent = 66;
+  static const double songListExtent = 68;
+  static const double bottomBarClearance = 100;
   static const double iconSm = 18;
   static const double iconMd = 20;
   static const double iconLg = 22;

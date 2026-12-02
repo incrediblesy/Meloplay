@@ -8,6 +8,7 @@ import 'package:meloplay/src/core/shared/play_shuffle_bar.dart';
 import 'package:meloplay/src/core/shared/player_bottom_app_bar.dart';
 import 'package:meloplay/src/core/shared/song_list_tile.dart';
 import 'package:meloplay/src/core/shared/themed_scaffold.dart';
+import 'package:meloplay/src/core/theme/design_tokens.dart';
 import 'package:meloplay/src/features/home/data/repositories/home_repository.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
@@ -78,7 +79,12 @@ class _RecentlyAddedPageState extends State<RecentlyAddedPage> {
                 slivers: [
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md,
+                        AppSpacing.sm,
+                        AppSpacing.md,
+                        AppSpacing.smMd,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -91,14 +97,14 @@ class _RecentlyAddedPageState extends State<RecentlyAddedPage> {
                               ),
                             ),
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: AppSpacing.smMd),
                           PlayShuffleBar(songs: _songs),
                         ],
                       ),
                     ),
                   ),
                   SliverFixedExtentList(
-                    itemExtent: 68,
+                    itemExtent: AppSizing.songListExtent,
                     delegate: SliverChildBuilderDelegate(
                       (context, index) => RepaintBoundary(
                         child: SongListTile(song: _songs[index], songs: _songs),
@@ -107,7 +113,9 @@ class _RecentlyAddedPageState extends State<RecentlyAddedPage> {
                       addAutomaticKeepAlives: false,
                     ),
                   ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 100)),
+                  const SliverToBoxAdapter(
+                    child: SizedBox(height: AppSizing.bottomBarClearance),
+                  ),
                 ],
               ),
             ),

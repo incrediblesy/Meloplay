@@ -1,11 +1,12 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/core/extensions/song_model_extensions.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/shared/empty_state_view.dart';
+import 'package:meloplay/src/core/shared/play_shuffle_bar.dart';
 import 'package:meloplay/src/core/shared/player_bottom_app_bar.dart';
 import 'package:meloplay/src/core/shared/song_list_tile.dart';
 import 'package:meloplay/src/core/shared/themed_scaffold.dart';
-import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
+import 'package:meloplay/src/core/theme/design_tokens.dart';
 import 'package:meloplay/src/features/playlists/bloc/favorites/favorites_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/song/song_bloc.dart';
 
@@ -52,26 +53,9 @@ class _FavoritesPageState extends State<FavoritesPage> {
 
             final songs = state.favoriteSongs;
             if (songs.isEmpty) {
-              return Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.favorite_border_rounded,
-                      size: 56,
-                      color: colorScheme.onSurface.withValues(alpha: 0.35),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      l10n.tr('noLikedSongs'),
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: colorScheme.onSurface.withValues(alpha: 0.7),
-                      ),
-                    ),
-                  ],
-                ),
+              return EmptyStateView(
+                icon: Icons.favorite_border_rounded,
+                title: l10n.tr('noLikedSongs'),
               );
             }
 
@@ -86,7 +70,12 @@ class _FavoritesPageState extends State<FavoritesPage> {
                 slivers: [
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md,
+                        AppSpacing.sm,
+                        AppSpacing.md,
+                        AppSpacing.smMd,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -99,77 +88,14 @@ class _FavoritesPageState extends State<FavoritesPage> {
                               ),
                             ),
                           ),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: FilledButton.tonalIcon(
-                                  onPressed: () {
-                                    final idx =
-                                        DateTime.now().millisecondsSinceEpoch %
-                                        songs.length;
-                                    context.read<PlayerBloc>().add(
-                                      const PlayerSetShuffle(true),
-                                    );
-                                    context.read<PlayerBloc>().add(
-                                      PlayerLoadPlaylist(
-                                        mediaItem: songs[idx].toMediaItem(),
-                                        playlist: songs,
-                                      ),
-                                    );
-                                  },
-                                  icon: const Icon(
-                                    Icons.shuffle_rounded,
-                                    size: 20,
-                                  ),
-                                  label: Text(
-                                    AppLocalizations.of(context).tr('shuffle'),
-                                  ),
-                                  style: FilledButton.styleFrom(
-                                    minimumSize: const Size.fromHeight(44),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: FilledButton.icon(
-                                  onPressed: () {
-                                    context.read<PlayerBloc>().add(
-                                      const PlayerSetShuffle(false),
-                                    );
-                                    context.read<PlayerBloc>().add(
-                                      PlayerLoadPlaylist(
-                                        mediaItem: songs.first.toMediaItem(),
-                                        playlist: songs,
-                                      ),
-                                    );
-                                  },
-                                  icon: const Icon(
-                                    Icons.play_arrow_rounded,
-                                    size: 22,
-                                  ),
-                                  label: Text(
-                                    AppLocalizations.of(context).tr('playAll'),
-                                  ),
-                                  style: FilledButton.styleFrom(
-                                    minimumSize: const Size.fromHeight(44),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
+                          const SizedBox(height: AppSpacing.smMd),
+                          PlayShuffleBar(songs: songs),
                         ],
                       ),
                     ),
                   ),
                   SliverFixedExtentList(
-                    itemExtent: 68,
+                    itemExtent: AppSizing.songListExtent,
                     delegate: SliverChildBuilderDelegate(
                       (context, index) => RepaintBoundary(
                         child: SongListTile(song: songs[index], songs: songs),
@@ -178,7 +104,9 @@ class _FavoritesPageState extends State<FavoritesPage> {
                       addAutomaticKeepAlives: false,
                     ),
                   ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 100)),
+                  const SliverToBoxAdapter(
+                    child: SizedBox(height: AppSizing.bottomBarClearance),
+                  ),
                 ],
               ),
             );

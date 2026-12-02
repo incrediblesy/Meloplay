@@ -32,6 +32,7 @@ class _SongsViewState extends State<SongsView>
   static const double _itemExtent = 68;
   static const double _headerApproxHeight = 52;
 
+  final ScrollController _scrollController = ScrollController();
   final Set<int> _selectedIds = {};
   bool _isSelectionMode = false;
   String? _activeLetter;
@@ -46,6 +47,12 @@ class _SongsViewState extends State<SongsView>
     if (bloc.state.songs.isEmpty && !bloc.state.isLoading) {
       bloc.add(GetSongsEvent());
     }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
   }
 
   void _toggleSelectionMode({int? initialSongId}) {
@@ -241,14 +248,13 @@ class _SongsViewState extends State<SongsView>
       }
       return first == letter;
     });
-    final controller = PrimaryScrollController.maybeOf(context);
-    if (index == -1 || controller == null || !controller.hasClients) return;
+    if (index == -1 || !_scrollController.hasClients) return;
 
     final targetOffset = (_headerApproxHeight + index * _itemExtent).clamp(
       0.0,
-      controller.position.maxScrollExtent,
+      _scrollController.position.maxScrollExtent,
     );
-    controller.jumpTo(targetOffset);
+    _scrollController.jumpTo(targetOffset);
   }
 
   String _statsText(List<SongModel> songs, AppLocalizations l10n) {
@@ -308,6 +314,7 @@ class _SongsViewState extends State<SongsView>
                 context.read<HomeBloc>().add(GetSongsEvent());
               },
               child: CustomScrollView(
+                controller: _scrollController,
                 scrollCacheExtent: const ScrollCacheExtent.pixels(600),
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [

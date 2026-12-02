@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -28,12 +29,12 @@ class PlayerLyricsView extends StatefulWidget {
 
 class _PlayerLyricsViewState extends State<PlayerLyricsView> {
   static const String _instrumentalMarker = '__INSTRUMENTAL__';
-  static const double _estimatedLineHeight = 58;
 
   final ScrollController _scrollController = ScrollController();
   final OnlineLyricsService _onlineService = OnlineLyricsService();
 
   List<LrcLine> _lines = const [];
+  List<GlobalKey> _lineKeys = const [];
   String? _plainLyrics;
   bool _isInstrumental = false;
   bool _isLoading = true;
@@ -249,20 +250,28 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
     });
   }
 
+  void _syncLineKeys(int count) {
+    if (_lineKeys.length == count) return;
+    _lineKeys = List<GlobalKey>.generate(count, (_) => GlobalKey());
+  }
+
   void _scrollToActive(int index) {
-    if (index < 0 || index == _lastActiveIndex || !_scrollController.hasClients) {
+    if (index < 0 ||
+        index == _lastActiveIndex ||
+        index >= _lineKeys.length ||
+        !_scrollController.hasClients) {
       return;
     }
+    final targetContext = _lineKeys[index].currentContext;
+    if (targetContext == null) return;
     _lastActiveIndex = index;
-    final viewport = _scrollController.position.viewportDimension;
-    final target = (index * _estimatedLineHeight - viewport * 0.34).clamp(
-      0.0,
-      _scrollController.position.maxScrollExtent,
-    );
-    _scrollController.animateTo(
-      target,
-      duration: const Duration(milliseconds: 360),
-      curve: Curves.easeOutCubic,
+    unawaited(
+      Scrollable.ensureVisible(
+        targetContext,
+        alignment: 0.34,
+        duration: const Duration(milliseconds: 360),
+        curve: Curves.easeOutCubic,
+      ),
     );
   }
 
@@ -446,49 +455,60 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
               selector: (state) => state.position,
               builder: (context, position) {
                 final activeIdx = LrcParser.activeLineIndex(_lines, position);
+                _syncLineKeys(_lines.length);
                 WidgetsBinding.instance.addPostFrameCallback(
                   (_) => _scrollToActive(activeIdx),
                 );
 
-                return ListView.builder(
+                return SingleChildScrollView(
                   controller: _scrollController,
-                  padding: const EdgeInsets.fromLTRB(20, 48, 20, 64),
-                  itemCount: _lines.length,
-                  itemBuilder: (context, index) {
-                    final line = _lines[index];
-                    final isActive = index == activeIdx;
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        context.read<PlayerBloc>().add(
-                          PlayerSeek(line.timestamp),
-                        );
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 11,
-                        ),
-                        child: AnimatedDefaultTextStyle(
-                          duration: const Duration(milliseconds: 240),
-                          curve: Curves.easeOutCubic,
-                          style: TextStyle(
-                            fontSize: isActive ? 22 : 18,
-                            fontWeight: isActive
-                                ? FontWeight.w800
-                                : FontWeight.w600,
-                            letterSpacing: isActive ? -0.35 : -0.15,
-                            height: 1.32,
-                            color: isActive
-                                ? colorScheme.onSurface
-                                : colorScheme.onSurface.withValues(alpha: 0.35),
+                  physics: const BouncingScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(20, 48, 20, 96),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: List<Widget>.generate(_lines.length, (index) {
+                      final line = _lines[index];
+                      final isActive = index == activeIdx;
+                      return InkWell(
+                        key: _lineKeys[index],
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          context.read<PlayerBloc>().add(
+                            PlayerSeek(line.timestamp),
+                          );
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 11,
                           ),
-                          child: Text(line.text),
+                          child: AnimatedScale(
+                            scale: isActive ? 1.03 : 0.96,
+                            alignment: Alignment.centerLeft,
+                            duration: const Duration(milliseconds: 240),
+                            curve: Curves.easeOutCubic,
+                            child: AnimatedDefaultTextStyle(
+                              duration: const Duration(milliseconds: 240),
+                              curve: Curves.easeOutCubic,
+                              style: TextStyle(
+                                fontSize: 19.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.2,
+                                height: 1.32,
+                                color: isActive
+                                    ? colorScheme.onSurface
+                                    : colorScheme.onSurface.withValues(
+                                        alpha: 0.35,
+                                      ),
+                              ),
+                              child: Text(line.text),
+                            ),
+                          ),
                         ),
-                      ),
-                    );
-                  },
+                      );
+                    }),
+                  ),
                 );
               },
             ),

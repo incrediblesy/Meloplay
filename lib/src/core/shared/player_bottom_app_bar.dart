@@ -301,7 +301,7 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar> {
                         ),
                       ),
                     ),
-                    _MiniProgressBar(accent: accent),
+                    const _MiniProgressBar(),
                   ],
                 ),
               ),
@@ -314,9 +314,7 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar> {
 }
 
 class _MiniProgressBar extends StatefulWidget {
-  const _MiniProgressBar({required this.accent});
-
-  final Color accent;
+  const _MiniProgressBar();
 
   @override
   State<_MiniProgressBar> createState() => _MiniProgressBarState();
@@ -386,24 +384,49 @@ class _MiniProgressBarState extends State<_MiniProgressBar> {
                   onHorizontalDragCancel: () =>
                       setState(() => _dragProgress = null),
                   child: SizedBox(
-                    height: 14,
-                    child: Center(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 120),
-                          height: isDragging ? 4.5 : 2.5,
-                          child: LinearProgressIndicator(
-                            value: progress,
-                            backgroundColor: colorScheme.onSurface.withValues(
-                              alpha: 0.10,
-                            ),
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              widget.accent,
+                    height: 16,
+                    child: Stack(
+                      alignment: Alignment.centerLeft,
+                      clipBehavior: Clip.none,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 120),
+                            height: isDragging ? 4.5 : 3.0,
+                            child: LinearProgressIndicator(
+                              value: progress,
+                              backgroundColor: colorScheme.onSurface.withValues(
+                                alpha: 0.14,
+                              ),
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                colorScheme.primary,
+                              ),
                             ),
                           ),
                         ),
-                      ),
+                        Positioned(
+                          left: (width * progress - (isDragging ? 6.0 : 4.0))
+                              .clamp(0.0, (width - (isDragging ? 12.0 : 8.0)).clamp(0.0, double.infinity)),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 120),
+                            width: isDragging ? 12 : 8,
+                            height: isDragging ? 12 : 8,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: colorScheme.primary,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: colorScheme.primary.withValues(
+                                    alpha: isDragging ? 0.5 : 0.25,
+                                  ),
+                                  blurRadius: isDragging ? 6 : 3,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 );

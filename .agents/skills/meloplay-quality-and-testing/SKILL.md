@@ -22,5 +22,5 @@ Mirror `lib/src/` under `test/src/`:
 
 ## 3. Localization & Docs Hygiene
 - When adding UI strings, add keys to all supported locales (`en`, `ru`, `uz`, `es`) in `lib/src/core/l10n/app_localizations.dart` and verify no unintended hardcoded strings remain in `lib/src/`.
-- Keep `pubspec.yaml` dependencies minimal and actively used; document any git-pinned packages (e.g., `on_audio_query`) and why.
+- Keep `pubspec.yaml` dependencies minimal and actively used; prefer lightweight in-house platform channels (such as `MediaLibraryPlugin.kt` and `MeloplayAppWidgetProvider.kt`) over unmaintained third-party plugins.
 - Update `README.md` features, dependencies, and setup notes whenever features or packages change.

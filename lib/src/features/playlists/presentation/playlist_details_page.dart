@@ -1,20 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
+import 'package:meloplay/src/core/helpers/artwork_color_extractor.dart';
 import 'package:meloplay/src/core/helpers/m3u_helper.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 import 'package:meloplay/src/core/router/app_router.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:meloplay/src/core/shared/app_dialog.dart';
-import 'package:meloplay/src/core/shared/empty_state_view.dart';
+import 'package:meloplay/src/core/shared/cached_artwork.dart';
+import 'package:meloplay/src/core/shared/marquee_text.dart';
+import 'package:meloplay/src/core/shared/media_collection_header.dart';
 import 'package:meloplay/src/core/shared/play_shuffle_bar.dart';
-import 'package:meloplay/src/core/shared/player_bottom_app_bar.dart';
+import 'package:meloplay/src/core/shared/smart_collection_scaffold.dart';
 import 'package:meloplay/src/core/shared/song_list_tile.dart';
-import 'package:meloplay/src/core/shared/themed_scaffold.dart';
-import 'package:meloplay/src/core/theme/design_tokens.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
-import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:share_plus/share_plus.dart';
 
 class PlaylistDetailsPage extends StatefulWidget {
   const PlaylistDetailsPage({super.key, required this.playlist});
@@ -28,6 +31,8 @@ class PlaylistDetailsPage extends StatefulWidget {
 class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
   List<SongModel> _songs = [];
   late String _playlistName;
+  Color? _ambientColor;
+  int? _lastColorSongId;
 
   @override
   void initState() {
@@ -38,6 +43,25 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
         context.read<PlaylistsCubit>().queryPlaylistSongs(widget.playlist.id);
       }
     });
+  }
+
+  void _resolveAmbientColor(List<SongModel> songs) {
+    if (songs.isEmpty) return;
+    final firstId = songs.first.id;
+    if (_lastColorSongId == firstId) return;
+    _lastColorSongId = firstId;
+
+    final cached = ArtworkColorExtractor.peek(firstId);
+    if (cached != null) {
+      _ambientColor = cached;
+      return;
+    }
+    unawaited(
+      ArtworkColorExtractor.extractForSong(firstId).then((color) {
+        if (!mounted || _lastColorSongId != firstId || color == null) return;
+        setState(() => _ambientColor = color);
+      }),
+    );
   }
 
   Future<void> _openManageSongs() async {
@@ -108,113 +132,182 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
     }
   }
 
+  Widget _buildCoverMosaic(List<SongModel> songs, ColorScheme colorScheme) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final uniqueSongs = <SongModel>[];
+    final seenAlbums = <int>{};
+    for (final s in songs) {
+      final key = s.albumId ?? s.id;
+      if (seenAlbums.add(key)) {
+        uniqueSongs.add(s);
+        if (uniqueSongs.length == 4) break;
+      }
+    }
+
+    const size = 168.0;
+    final accent = _ambientColor ?? colorScheme.primary;
+
+    Widget content;
+    if (uniqueSongs.length >= 4) {
+      content = ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: GridView.count(
+          crossAxisCount: 2,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.zero,
+          children: uniqueSongs
+              .map(
+                (s) => CachedArtwork(
+                  id: s.albumId ?? 0,
+                  type: ArtworkKind.album,
+                  fallbackAudioId: s.id,
+                  size: size / 2,
+                  decodeSize: 256,
+                  borderRadius: 0,
+                ),
+              )
+              .toList(),
+        ),
+      );
+    } else if (uniqueSongs.isNotEmpty) {
+      final first = uniqueSongs.first;
+      content = CachedArtwork(
+        id: first.albumId ?? 0,
+        type: ArtworkKind.album,
+        fallbackAudioId: first.id,
+        size: size,
+        decodeSize: 512,
+        borderRadius: 20,
+        placeholderIcon: Icons.playlist_play_rounded,
+      );
+    } else {
+      content = Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          color: accent.withValues(alpha: 0.16),
+        ),
+        child: Icon(Icons.playlist_play_rounded, size: 64, color: accent),
+      );
+    }
+
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: (_ambientColor ?? Colors.black).withValues(
+              alpha: _ambientColor != null
+                  ? (isDark ? 0.36 : 0.22)
+                  : (isDark ? 0.42 : 0.14),
+            ),
+            blurRadius: 26,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
+      child: content,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context);
 
-    return ThemedScaffold(
-      title: _playlistName,
-      extendBody: true,
-      bottomNavigationBar: const PlayerBottomAppBar(),
-      actions: [
-        if (_songs.isNotEmpty)
-          IconButton(
-            icon: const Icon(Icons.ios_share_rounded),
-            onPressed: _exportPlaylist,
-            tooltip: AppLocalizations.of(context).tr('exportM3u'),
+    return BlocConsumer<PlaylistsCubit, PlaylistsState>(
+      listener: (context, state) {
+        if (state is PlaylistsSongsLoaded) {
+          _songs = state.songs;
+          _resolveAmbientColor(state.songs);
+        } else if (state is PlaylistsError) {
+          AppSnackBar.show(context, state.message, isError: true);
+        }
+      },
+      builder: (context, state) {
+        final songs = state is PlaylistsSongsLoaded ? state.songs : _songs;
+        if (songs.isNotEmpty) {
+          _resolveAmbientColor(songs);
+        }
+        final runtime = formatTotalRuntime(songs);
+        final subtitleParts = <String>[
+          '${songs.length} ${l10n.tr(songs.length == 1 ? 'songSingular' : 'songPlural')}',
+          if (runtime.isNotEmpty) runtime,
+        ];
+
+        return SmartCollectionScaffold(
+          title: _playlistName,
+          icon: Icons.playlist_play_rounded,
+          accentColor: _ambientColor,
+          songs: songs,
+          isLoading: state is PlaylistsLoading && songs.isEmpty,
+          emptyTitle: l10n.tr('playlistEmpty'),
+          emptySubtitle: l10n.tr('playlistEmptySub'),
+          emptyAction: FilledButton.icon(
+            onPressed: _openManageSongs,
+            icon: const Icon(Icons.add_rounded),
+            label: Text(l10n.tr('addSongs')),
           ),
-        IconButton(
-          icon: const Icon(Icons.playlist_add_rounded),
-          onPressed: _openManageSongs,
-          tooltip: AppLocalizations.of(context).tr('addSongs'),
-        ),
-        IconButton(
-          icon: const Icon(Icons.edit_outlined),
-          onPressed: _showRenameDialog,
-          tooltip: AppLocalizations.of(context).tr('renamePlaylist'),
-        ),
-      ],
-      body: BlocConsumer<PlaylistsCubit, PlaylistsState>(
-        listener: (context, state) {
-          if (state is PlaylistsSongsLoaded) {
-            _songs = state.songs;
-          } else if (state is PlaylistsError) {
-            AppSnackBar.show(context, state.message, isError: true);
-          }
-        },
-        builder: (context, state) {
-          if (state is PlaylistsLoading && _songs.isEmpty) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
-          final songs = state is PlaylistsSongsLoaded ? state.songs : _songs;
-
-          if (songs.isEmpty) {
-            final l10n = AppLocalizations.of(context);
-            return EmptyStateView(
-              icon: Icons.playlist_play_rounded,
-              title: l10n.tr('playlistEmpty'),
-              subtitle: l10n.tr('playlistEmptySub'),
-              action: FilledButton.icon(
-                onPressed: _openManageSongs,
-                icon: const Icon(Icons.add_rounded),
-                label: Text(l10n.tr('addSongs')),
+          collapseOffset: 175,
+          actions: [
+            if (songs.isNotEmpty)
+              IconButton(
+                icon: const Icon(Icons.ios_share_rounded),
+                onPressed: _exportPlaylist,
+                tooltip: l10n.tr('exportM3u'),
               ),
-            );
-          }
-
-          return RefreshIndicator(
-            onRefresh: () async {
-              await context.read<PlaylistsCubit>().queryPlaylistSongs(
-                widget.playlist.id,
-              );
-            },
-            child: CustomScrollView(
-              physics: const BouncingScrollPhysics(
-                parent: AlwaysScrollableScrollPhysics(),
-              ),
-              slivers: [
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${songs.length} ${songs.length == 1 ? 'song' : 'songs'}',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            color: colorScheme.onSurface.withValues(
-                              alpha: 0.65,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        PlayShuffleBar(songs: songs),
-                      ],
-                    ),
+            IconButton(
+              icon: const Icon(Icons.playlist_add_rounded),
+              onPressed: _openManageSongs,
+              tooltip: l10n.tr('addSongs'),
+            ),
+            IconButton(
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: _showRenameDialog,
+              tooltip: l10n.tr('renamePlaylist'),
+            ),
+          ],
+          onRefresh: () => context.read<PlaylistsCubit>().queryPlaylistSongs(
+            widget.playlist.id,
+          ),
+          customHeader: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+            child: Column(
+              children: [
+                _buildCoverMosaic(songs, colorScheme),
+                const SizedBox(height: 14),
+                MarqueeText(
+                  _playlistName,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.4,
+                    color: colorScheme.onSurface,
                   ),
                 ),
-                SliverFixedExtentList(
-                  itemExtent: AppSizing.songListExtent,
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) => RepaintBoundary(
-                      child: SongListTile(
-                        song: songs[index],
-                        songs: songs,
-                        onRemoveFromPlaylist: () => _removeSong(songs[index]),
-                      ),
-                    ),
-                    childCount: songs.length,
-                    addAutomaticKeepAlives: false,
+                const SizedBox(height: 3),
+                Text(
+                  subtitleParts.join(' • '),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: colorScheme.onSurface.withValues(alpha: 0.64),
                   ),
                 ),
-                const SliverToBoxAdapter(child: SizedBox(height: AppSizing.bottomBarClearance)),
+                const SizedBox(height: 14),
+                PlayShuffleBar(songs: songs, playLabel: l10n.tr('play')),
               ],
             ),
-          );
-        },
-      ),
+          ),
+          itemBuilder: (context, song, _) => SongListTile(
+            song: song,
+            songs: songs,
+            onRemoveFromPlaylist: () => _removeSong(song),
+          ),
+        );
+      },
     );
   }
 }

@@ -4,13 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/helpers/artwork_color_extractor.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/shared/empty_state_view.dart';
-import 'package:meloplay/src/core/shared/media_collection_header.dart';
-import 'package:meloplay/src/core/shared/player_bottom_app_bar.dart';
-import 'package:meloplay/src/core/shared/song_list_tile.dart';
-import 'package:meloplay/src/core/theme/design_tokens.dart';
-import 'package:meloplay/src/features/home/data/repositories/home_repository.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:meloplay/src/core/shared/media_collection_header.dart';
+import 'package:meloplay/src/core/shared/smart_collection_scaffold.dart';
+import 'package:meloplay/src/features/home/data/repositories/home_repository.dart';
 
 class ArtistPage extends StatefulWidget {
   const ArtistPage({super.key, required this.artist, this.repository});
@@ -23,37 +20,19 @@ class ArtistPage extends StatefulWidget {
 }
 
 class _ArtistPageState extends State<ArtistPage> {
-  final ScrollController _scrollController = ScrollController();
   List<SongModel> _songs = [];
   bool _isLoading = true;
-  bool _isCollapsed = false;
   Color? _ambientColor;
 
   @override
   void initState() {
     super.initState();
-    _scrollController.addListener(_handleScroll);
     _ambientColor = ArtworkColorExtractor.peekArtwork(
       widget.artist.id,
       ArtworkKind.artist,
     );
     _resolveAmbientColor();
     _loadSongs();
-  }
-
-  @override
-  void dispose() {
-    _scrollController.removeListener(_handleScroll);
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  void _handleScroll() {
-    final collapsed =
-        _scrollController.hasClients && _scrollController.offset > 180;
-    if (collapsed != _isCollapsed) {
-      setState(() => _isCollapsed = collapsed);
-    }
   }
 
   void _resolveAmbientColor() {
@@ -90,7 +69,6 @@ class _ArtistPageState extends State<ArtistPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final colorScheme = Theme.of(context).colorScheme;
     final count = _isLoading
         ? (widget.artist.numberOfTracks ?? 0)
         : _songs.length;
@@ -100,101 +78,27 @@ class _ArtistPageState extends State<ArtistPage> {
       if (runtime.isNotEmpty) runtime,
     ];
 
-    final collapsedBg = _ambientColor != null
-        ? Color.alphaBlend(
-            _ambientColor!.withValues(
-              alpha: Theme.of(context).brightness == Brightness.dark
-                  ? 0.24
-                  : 0.14,
-            ),
-            colorScheme.surface,
-          )
-        : colorScheme.surface;
-
-    return Scaffold(
-      extendBody: true,
-      bottomNavigationBar: const PlayerBottomAppBar(),
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 420),
-        curve: Curves.easeOutCubic,
-        decoration: BoxDecoration(
-          gradient: buildCollectionAmbientGradient(context, _ambientColor),
-        ),
-        child: RefreshIndicator(
-          onRefresh: _loadSongs,
-          child: CustomScrollView(
-            controller: _scrollController,
-            physics: const BouncingScrollPhysics(
-              parent: AlwaysScrollableScrollPhysics(),
-            ),
-            slivers: [
-              SliverAppBar(
-                pinned: true,
-                elevation: 0,
-                scrolledUnderElevation: 0,
-                backgroundColor: _isCollapsed
-                    ? collapsedBg.withValues(alpha: 0.94)
-                    : Colors.transparent,
-                surfaceTintColor: Colors.transparent,
-                title: AnimatedOpacity(
-                  duration: const Duration(milliseconds: 180),
-                  opacity: _isCollapsed ? 1.0 : 0.0,
-                  child: Text(
-                    widget.artist.artist,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.3,
-                    ),
-                  ),
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: MediaCollectionHeader(
-                  id: widget.artist.id,
-                  artworkKind: ArtworkKind.artist,
-                  heroTag: 'artist_art_${widget.artist.id}',
-                  title: widget.artist.artist,
-                  subtitle: subtitleParts.join(' • '),
-                  songs: _songs,
-                  artworkSize: 176,
-                  isCircular: true,
-                  placeholderIcon: Icons.person_rounded,
-                  ambientColor: _ambientColor,
-                ),
-              ),
-              if (_isLoading)
-                const SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (_songs.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: EmptyStateView(
-                    icon: Icons.person_outline_rounded,
-                    title: l10n.tr('noSongs'),
-                  ),
-                )
-              else
-                SliverFixedExtentList(
-                  itemExtent: AppSizing.songListExtent,
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) => RepaintBoundary(
-                      child: SongListTile(song: _songs[index], songs: _songs),
-                    ),
-                    childCount: _songs.length,
-                    addAutomaticKeepAlives: false,
-                  ),
-                ),
-              const SliverToBoxAdapter(
-                child: SizedBox(height: AppSizing.bottomBarClearance),
-              ),
-            ],
-          ),
-        ),
+    return SmartCollectionScaffold(
+      title: widget.artist.artist,
+      icon: Icons.person_outline_rounded,
+      accentColor: _ambientColor,
+      songs: _songs,
+      isLoading: _isLoading,
+      emptyTitle: l10n.tr('noSongs'),
+      showHeaderWhenEmpty: true,
+      collapseOffset: 180,
+      onRefresh: _loadSongs,
+      customHeader: MediaCollectionHeader(
+        id: widget.artist.id,
+        artworkKind: ArtworkKind.artist,
+        heroTag: 'artist_art_${widget.artist.id}',
+        title: widget.artist.artist,
+        subtitle: subtitleParts.join(' • '),
+        songs: _songs,
+        artworkSize: 176,
+        isCircular: true,
+        placeholderIcon: Icons.person_rounded,
+        ambientColor: _ambientColor,
       ),
     );
   }

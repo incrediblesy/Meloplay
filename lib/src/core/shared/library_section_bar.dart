@@ -3,6 +3,63 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/shared/app_bottom_sheet.dart';
 
+/// Compact tappable pill displaying the active sort mode (and optional direction icon).
+class SortPillButton extends StatelessWidget {
+  const SortPillButton({
+    super.key,
+    required this.onTap,
+    this.label,
+    this.icon = Icons.swap_vert_rounded,
+    this.maxLabelWidth = 132,
+  });
+
+  final VoidCallback onTap;
+  final String? label;
+  final IconData icon;
+  final double maxLabelWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Material(
+      color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.48),
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 15, color: colorScheme.primary),
+              if (label != null && label!.isNotEmpty) ...[
+                const SizedBox(width: 4),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxLabelWidth),
+                  child: Text(
+                    label!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: colorScheme.onSurface.withValues(alpha: 0.85),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Compact summary + active sort pill + optional Grid/List toggle header row
 /// reused across Albums, Artists, Genres, and Folders views.
 class LibrarySectionBar extends StatelessWidget {
@@ -44,54 +101,7 @@ class LibrarySectionBar extends StatelessWidget {
               ),
             ),
           ),
-          if (onSort != null)
-            Material(
-              color: colorScheme.surfaceContainerHighest.withValues(
-                alpha: 0.48,
-              ),
-              borderRadius: BorderRadius.circular(18),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(18),
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  onSort!();
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.swap_vert_rounded,
-                        size: 15,
-                        color: colorScheme.primary,
-                      ),
-                      if (sortLabel != null && sortLabel!.isNotEmpty) ...[
-                        const SizedBox(width: 4),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 132),
-                          child: Text(
-                            sortLabel!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: colorScheme.onSurface.withValues(
-                                alpha: 0.85,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
+          if (onSort != null) SortPillButton(label: sortLabel, onTap: onSort!),
           if (onToggleView != null && isGridView != null) ...[
             const SizedBox(width: 4),
             IconButton(

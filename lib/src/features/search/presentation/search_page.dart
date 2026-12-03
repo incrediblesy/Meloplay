@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/di/service_locator.dart';
@@ -22,9 +23,12 @@ class SearchPage extends StatefulWidget {
   State<SearchPage> createState() => _SearchPageState();
 }
 
+enum _SearchFilter { all, songs, albums, artists, genres }
+
 class _SearchPageState extends State<SearchPage> {
   final TextEditingController _controller = TextEditingController();
   late List<String> _history;
+  _SearchFilter _filter = _SearchFilter.all;
 
   AppStorage get _storage => widget.storage ?? sl<AppStorage>();
 
@@ -46,8 +50,18 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   void _onQueryChanged(String value) {
-    setState(() {});
+    setState(() {
+      if (value.trim().isEmpty) {
+        _filter = _SearchFilter.all;
+      }
+    });
     context.read<SearchBloc>().add(SearchQueryChanged(value.trim()));
+  }
+
+  void _removeHistoryTerm(String term) {
+    _history.remove(term);
+    _storage.setValue(HiveBox.searchHistoryKey, _history);
+    setState(() {});
   }
 
   void _saveSearchTerm(String term) {
@@ -162,6 +176,7 @@ class _SearchPageState extends State<SearchPage> {
 
     return BlocBuilder<SearchBloc, SearchState>(
       builder: (context, state) {
+        final l10n = AppLocalizations.of(context);
         if (_controller.text.trim().isEmpty || state is SearchInitial) {
           if (_history.isNotEmpty) {
             return Padding(
@@ -173,7 +188,7 @@ class _SearchPageState extends State<SearchPage> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Recent Searches',
+                        l10n.tr('recentSearches'),
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
@@ -182,7 +197,7 @@ class _SearchPageState extends State<SearchPage> {
                       ),
                       TextButton(
                         onPressed: _clearHistory,
-                        child: Text(AppLocalizations.of(context).tr('clear')),
+                        child: Text(l10n.tr('clear')),
                       ),
                     ],
                   ),
@@ -191,11 +206,13 @@ class _SearchPageState extends State<SearchPage> {
                     spacing: 6,
                     runSpacing: 6,
                     children: _history.map((term) {
-                      return ActionChip(
+                      return InputChip(
                         visualDensity: VisualDensity.compact,
                         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         avatar: const Icon(Icons.history_rounded, size: 15),
                         label: Text(term, style: const TextStyle(fontSize: 13)),
+                        deleteIcon: const Icon(Icons.close_rounded, size: 15),
+                        onDeleted: () => _removeHistoryTerm(term),
                         onPressed: () {
                           _controller.text = term;
                           _onQueryChanged(term);
@@ -218,7 +235,7 @@ class _SearchPageState extends State<SearchPage> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'Search your library',
+                  l10n.tr('searchYourLibrary'),
                   style: TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w600,
@@ -257,7 +274,7 @@ class _SearchPageState extends State<SearchPage> {
         if (isEmpty) {
           return Center(
             child: Text(
-              'No matches for "${_controller.text.trim()}"',
+              '${l10n.tr('noMatchesFor')} "${_controller.text.trim()}"',
               style: TextStyle(
                 fontSize: 15,
                 color: colorScheme.onSurface.withValues(alpha: 0.6),
@@ -266,11 +283,96 @@ class _SearchPageState extends State<SearchPage> {
           );
         }
 
+        final filterChips = <(_SearchFilter, String)>[
+          (_SearchFilter.all, l10n.tr('all')),
+          if (result.songs.isNotEmpty)
+            (_SearchFilter.songs, '${l10n.tr('songs')} (${result.songs.length})'),
+          if (result.albums.isNotEmpty)
+            (
+              _SearchFilter.albums,
+              '${l10n.tr('albums')} (${result.albums.length})',
+            ),
+          if (result.artists.isNotEmpty)
+            (
+              _SearchFilter.artists,
+              '${l10n.tr('artists')} (${result.artists.length})',
+            ),
+          if (result.genres.isNotEmpty)
+            (
+              _SearchFilter.genres,
+              '${l10n.tr('genres')} (${result.genres.length})',
+            ),
+        ];
+
+        final activeFilter = filterChips.any((c) => c.$1 == _filter)
+            ? _filter
+            : _SearchFilter.all;
+        final showSongs =
+            result.songs.isNotEmpty &&
+            (activeFilter == _SearchFilter.all ||
+                activeFilter == _SearchFilter.songs);
+        final showAlbums =
+            result.albums.isNotEmpty &&
+            (activeFilter == _SearchFilter.all ||
+                activeFilter == _SearchFilter.albums);
+        final showArtists =
+            result.artists.isNotEmpty &&
+            (activeFilter == _SearchFilter.all ||
+                activeFilter == _SearchFilter.artists);
+        final showGenres =
+            result.genres.isNotEmpty &&
+            (activeFilter == _SearchFilter.all ||
+                activeFilter == _SearchFilter.genres);
+
         return CustomScrollView(
           physics: const BouncingScrollPhysics(),
           slivers: [
-            if (result.songs.isNotEmpty) ...[
-              _sectionHeader(context, 'Songs'),
+            if (filterChips.length > 2)
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 40,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 2,
+                    ),
+                    itemCount: filterChips.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (context, index) {
+                      final (filter, label) = filterChips[index];
+                      final selected = filter == activeFilter;
+                      return ChoiceChip(
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        showCheckmark: false,
+                        selected: selected,
+                        label: Text(label),
+                        selectedColor: colorScheme.primary,
+                        backgroundColor: colorScheme.surfaceContainerHighest
+                            .withValues(alpha: 0.45),
+                        side: BorderSide.none,
+                        labelStyle: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: selected
+                              ? colorScheme.onPrimary
+                              : colorScheme.onSurface,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        onSelected: (_) {
+                          HapticFeedback.selectionClick();
+                          setState(() => _filter = filter);
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ),
+            if (showSongs) ...[
+              _sectionHeader(context, l10n.tr('songs')),
               SliverFixedExtentList(
                 itemExtent: AppSizing.songListExtent,
                 delegate: SliverChildBuilderDelegate(
@@ -285,8 +387,8 @@ class _SearchPageState extends State<SearchPage> {
                 ),
               ),
             ],
-            if (result.albums.isNotEmpty) ...[
-              _sectionHeader(context, 'Albums'),
+            if (showAlbums) ...[
+              _sectionHeader(context, l10n.tr('albums')),
               SliverList.builder(
                 itemCount: result.albums.length,
                 itemBuilder: (context, index) {
@@ -320,8 +422,8 @@ class _SearchPageState extends State<SearchPage> {
                 },
               ),
             ],
-            if (result.artists.isNotEmpty) ...[
-              _sectionHeader(context, 'Artists'),
+            if (showArtists) ...[
+              _sectionHeader(context, l10n.tr('artists')),
               SliverList.builder(
                 itemCount: result.artists.length,
                 itemBuilder: (context, index) {
@@ -346,7 +448,7 @@ class _SearchPageState extends State<SearchPage> {
                       style: const TextStyle(fontSize: 14),
                     ),
                     subtitle: Text(
-                      '${artist.numberOfTracks ?? 0} ${AppLocalizations.of(context).tr((artist.numberOfTracks ?? 0) == 1 ? 'songSingular' : 'songPlural')}',
+                      '${artist.numberOfTracks ?? 0} ${l10n.tr((artist.numberOfTracks ?? 0) == 1 ? 'songSingular' : 'songPlural')}',
                       style: const TextStyle(fontSize: 12),
                     ),
                     onTap: () => Navigator.of(
@@ -356,7 +458,7 @@ class _SearchPageState extends State<SearchPage> {
                 },
               ),
             ],
-            if (result.genres.isNotEmpty) ...[
+            if (showGenres) ...[
               _sectionHeader(
                 context,
                 AppLocalizations.of(context).tr('genres'),

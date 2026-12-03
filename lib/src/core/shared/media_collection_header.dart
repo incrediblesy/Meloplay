@@ -24,12 +24,14 @@ String formatTotalRuntime(List<SongModel> songs) {
   return '$hours hr $mins min';
 }
 
-/// Builds a subtle palette-tinted top gradient matching `PlayerPage` for
-/// collection detail screens (`AlbumPage`, `ArtistPage`).
+/// Builds a subtle palette-tinted top gradient shared by `PlayerPage` and
+/// collection detail screens (`AlbumPage`, `ArtistPage`, `GenrePage`, etc.).
 LinearGradient buildCollectionAmbientGradient(
   BuildContext context,
-  Color? ambientColor,
-) {
+  Color? ambientColor, {
+  double darkMidStop = 0.38,
+  double lightMidStop = 0.36,
+}) {
   if (ambientColor == null) {
     return ThemeColors.gradient(context);
   }
@@ -45,7 +47,7 @@ LinearGradient buildCollectionAmbientGradient(
     return LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
-      stops: const [0.0, 0.38, 1.0],
+      stops: [0.0, darkMidStop, 1.0],
       colors: [topTint, base, bottom],
     );
   }
@@ -56,7 +58,7 @@ LinearGradient buildCollectionAmbientGradient(
   return LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
-    stops: const [0.0, 0.36, 1.0],
+    stops: [0.0, lightMidStop, 1.0],
     colors: [topTint, const Color(0xFFFAFAFC), const Color(0xFFFFFFFF)],
   );
 }

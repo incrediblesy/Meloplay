@@ -5,9 +5,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/helpers/artwork_color_extractor.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:meloplay/src/core/shared/media_collection_header.dart';
 import 'package:meloplay/src/core/shared/seek_bar.dart';
 import 'package:meloplay/src/core/theme/design_tokens.dart';
-import 'package:meloplay/src/core/theme/theme_colors.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/features/player/presentation/widgets/player_ambient_glow.dart';
 import 'package:meloplay/src/features/player/presentation/widgets/player_artwork_stage.dart';
@@ -51,36 +51,11 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   LinearGradient _buildBackgroundGradient(BuildContext context) {
-    if (_ambientColor == null) {
-      return ThemeColors.gradient(context);
-    }
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isAmoled = ThemeColors.isAmoled(context);
-    if (isDark) {
-      final base = isAmoled ? const Color(0xFF000000) : const Color(0xFF0B0B10);
-      final bottom = isAmoled
-          ? const Color(0xFF000000)
-          : const Color(0xFF08080C);
-      final topTint = Color.alphaBlend(
-        _ambientColor!.withValues(alpha: isAmoled ? 0.24 : 0.36),
-        isAmoled ? const Color(0xFF050508) : const Color(0xFF0E0E14),
-      );
-      return LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        stops: const [0.0, 0.48, 1.0],
-        colors: [topTint, base, bottom],
-      );
-    }
-    final topTint = Color.alphaBlend(
-      _ambientColor!.withValues(alpha: 0.16),
-      const Color(0xFFF6F7FB),
-    );
-    return LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      stops: const [0.0, 0.45, 1.0],
-      colors: [topTint, const Color(0xFFFAFAFC), const Color(0xFFFFFFFF)],
+    return buildCollectionAmbientGradient(
+      context,
+      _ambientColor,
+      darkMidStop: 0.48,
+      lightMidStop: 0.45,
     );
   }
 

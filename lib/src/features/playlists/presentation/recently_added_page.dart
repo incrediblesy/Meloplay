@@ -3,12 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/shared/empty_state_view.dart';
-import 'package:meloplay/src/core/shared/play_shuffle_bar.dart';
-import 'package:meloplay/src/core/shared/player_bottom_app_bar.dart';
-import 'package:meloplay/src/core/shared/song_list_tile.dart';
-import 'package:meloplay/src/core/shared/themed_scaffold.dart';
-import 'package:meloplay/src/core/theme/design_tokens.dart';
+import 'package:meloplay/src/core/shared/smart_collection_scaffold.dart';
 import 'package:meloplay/src/features/home/data/repositories/home_repository.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
@@ -55,70 +50,17 @@ class _RecentlyAddedPageState extends State<RecentlyAddedPage> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
 
-    return ThemedScaffold(
+    return SmartCollectionScaffold(
       title: l10n.tr('recentlyAdded'),
-      extendBody: true,
-      bottomNavigationBar: const PlayerBottomAppBar(),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : _songs.isEmpty
-          ? EmptyStateView(
-              icon: Icons.new_releases_rounded,
-              title: l10n.tr('noRecentlyAdded'),
-              subtitle: l10n.tr('recentlyAddedSub'),
-            )
-          : RefreshIndicator(
-              onRefresh: _loadRecentlyAdded,
-              child: CustomScrollView(
-                physics: const BouncingScrollPhysics(
-                  parent: AlwaysScrollableScrollPhysics(),
-                ),
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.md,
-                        AppSpacing.sm,
-                        AppSpacing.md,
-                        AppSpacing.smMd,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${_songs.length} ${l10n.tr(_songs.length == 1 ? 'songSingular' : 'songPlural')}',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              color: colorScheme.onSurface.withValues(
-                                alpha: 0.65,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.smMd),
-                          PlayShuffleBar(songs: _songs),
-                        ],
-                      ),
-                    ),
-                  ),
-                  SliverFixedExtentList(
-                    itemExtent: AppSizing.songListExtent,
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) => RepaintBoundary(
-                        child: SongListTile(song: _songs[index], songs: _songs),
-                      ),
-                      childCount: _songs.length,
-                      addAutomaticKeepAlives: false,
-                    ),
-                  ),
-                  const SliverToBoxAdapter(
-                    child: SizedBox(height: AppSizing.bottomBarClearance),
-                  ),
-                ],
-              ),
-            ),
+      icon: Icons.new_releases_rounded,
+      accentColor: const Color(0xFF6366F1),
+      songs: _songs,
+      isLoading: _isLoading,
+      emptyTitle: l10n.tr('noRecentlyAdded'),
+      emptySubtitle: l10n.tr('recentlyAddedSub'),
+      onRefresh: _loadRecentlyAdded,
     );
   }
 }

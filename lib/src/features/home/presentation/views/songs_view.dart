@@ -10,6 +10,7 @@ import 'package:meloplay/src/core/services/hive_box.dart';
 import 'package:meloplay/src/core/shared/app_bottom_sheet.dart';
 import 'package:meloplay/src/core/shared/app_dialog.dart';
 import 'package:meloplay/src/core/shared/empty_state_view.dart';
+import 'package:meloplay/src/core/shared/library_section_bar.dart';
 import 'package:meloplay/src/core/shared/song_list_tile.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/features/home/presentation/widgets/alphabet_scrubber.dart';
@@ -505,45 +506,13 @@ class _SongsViewState extends State<SongsView>
           ),
         ),
         const SizedBox(width: 8),
-        Material(
-          color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.48),
-          borderRadius: BorderRadius.circular(18),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(18),
-            onTap: () {
-              HapticFeedback.selectionClick();
-              showSortSongsSheet(context);
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    isDescending
-                        ? Icons.arrow_downward_rounded
-                        : Icons.arrow_upward_rounded,
-                    size: 14,
-                    color: colorScheme.primary,
-                  ),
-                  const SizedBox(width: 4),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 112),
-                    child: Text(
-                      sortLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: colorScheme.onSurface.withValues(alpha: 0.85),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+        SortPillButton(
+          label: sortLabel,
+          icon: isDescending
+              ? Icons.arrow_downward_rounded
+              : Icons.arrow_upward_rounded,
+          maxLabelWidth: 112,
+          onTap: () => showSortSongsSheet(context),
         ),
         const SizedBox(width: 6),
         Tooltip(

@@ -16,10 +16,12 @@ class SeekBar extends StatefulWidget {
 
 class _SeekBarState extends State<SeekBar> {
   double? _dragValueMs;
+  bool _showRemaining = false;
 
   String _format(Duration d) {
-    final mins = d.inMinutes.toString().padLeft(2, '0');
-    final secs = (d.inSeconds % 60).toString().padLeft(2, '0');
+    final safe = d.isNegative ? Duration.zero : d;
+    final mins = safe.inMinutes.toString().padLeft(2, '0');
+    final secs = (safe.inSeconds % 60).toString().padLeft(2, '0');
     return '$mins:$secs';
   }
 
@@ -38,11 +40,13 @@ class _SeekBarState extends State<SeekBar> {
         final currentMs = _dragValueMs ?? position.inMilliseconds.toDouble();
         final valueMs = maxMs > 0 ? currentMs.clamp(0.0, maxMs) : 0.0;
         final displayPos = Duration(milliseconds: valueMs.round());
+        final isDragging = _dragValueMs != null;
+        final remaining = duration - displayPos;
 
         return Column(
           children: [
             AnimatedOpacity(
-              opacity: _dragValueMs != null ? 1.0 : 0.0,
+              opacity: isDragging ? 1.0 : 0.0,
               duration: const Duration(milliseconds: 140),
               child: Container(
                 margin: const EdgeInsets.only(bottom: 4),
@@ -67,8 +71,10 @@ class _SeekBarState extends State<SeekBar> {
             ),
             SliderTheme(
               data: SliderTheme.of(context).copyWith(
-                trackHeight: 4,
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+                trackHeight: isDragging ? 5 : 4,
+                thumbShape: RoundSliderThumbShape(
+                  enabledThumbRadius: isDragging ? 8.5 : 7,
+                ),
                 overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
               ),
               child: Slider(
@@ -103,22 +109,42 @@ class _SeekBarState extends State<SeekBar> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    _format(displayPos),
+                  AnimatedDefaultTextStyle(
+                    duration: const Duration(milliseconds: 140),
                     style: TextStyle(
                       fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: isDragging
+                          ? FontWeight.w700
+                          : FontWeight.w600,
                       fontFeatures: const [FontFeature.tabularFigures()],
-                      color: colorScheme.onSurface.withValues(alpha: 0.65),
+                      color: isDragging
+                          ? colorScheme.primary
+                          : colorScheme.onSurface.withValues(alpha: 0.65),
                     ),
+                    child: Text(_format(displayPos)),
                   ),
-                  Text(
-                    _format(duration),
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                      color: colorScheme.onSurface.withValues(alpha: 0.65),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _showRemaining = !_showRemaining);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 2,
+                      ),
+                      child: Text(
+                        _showRemaining
+                            ? '-${_format(remaining)}'
+                            : _format(duration),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: colorScheme.onSurface.withValues(alpha: 0.65),
+                        ),
+                      ),
                     ),
                   ),
                 ],

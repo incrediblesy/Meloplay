@@ -33,8 +33,24 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage>
     with SingleTickerProviderStateMixin {
   late final TabController _libraryTabController;
+  final List<ScrollController> _libraryScrollControllers = List.generate(
+    5,
+    (_) => ScrollController(),
+  );
+  final ScrollController _playlistsScrollController = ScrollController();
   StreamSubscription<void>? _mediaChangesSub;
   int _selectedNavIndex = 0;
+
+  void _scrollToTop(ScrollController controller) {
+    if (!controller.hasClients || controller.offset <= 0) return;
+    unawaited(
+      controller.animateTo(
+        0,
+        duration: const Duration(milliseconds: 340),
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -64,6 +80,10 @@ class _HomePageState extends State<HomePage>
   void dispose() {
     unawaited(_mediaChangesSub?.cancel());
     _libraryTabController.dispose();
+    for (final controller in _libraryScrollControllers) {
+      controller.dispose();
+    }
+    _playlistsScrollController.dispose();
     super.dispose();
   }
 
@@ -135,6 +155,16 @@ class _HomePageState extends State<HomePage>
             child: NavigationBar(
               selectedIndex: _selectedNavIndex,
               onDestinationSelected: (index) {
+                if (index == _selectedNavIndex) {
+                  if (index == 0) {
+                    _scrollToTop(
+                      _libraryScrollControllers[_libraryTabController.index],
+                    );
+                  } else if (index == 1) {
+                    _scrollToTop(_playlistsScrollController);
+                  }
+                  return;
+                }
                 setState(() => _selectedNavIndex = index);
               },
               backgroundColor: Colors.transparent,
@@ -197,6 +227,12 @@ class _HomePageState extends State<HomePage>
           ),
           TabBar(
             controller: _libraryTabController,
+            onTap: (index) {
+              if (!_libraryTabController.indexIsChanging &&
+                  index == _libraryTabController.index) {
+                _scrollToTop(_libraryScrollControllers[index]);
+              }
+            },
             isScrollable: true,
             tabAlignment: TabAlignment.start,
             padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -236,12 +272,12 @@ class _HomePageState extends State<HomePage>
                 }
                 return TabBarView(
                   controller: _libraryTabController,
-                  children: const [
-                    SongsView(),
-                    AlbumsView(),
-                    ArtistsView(),
-                    GenresView(),
-                    FoldersView(),
+                  children: [
+                    SongsView(scrollController: _libraryScrollControllers[0]),
+                    AlbumsView(scrollController: _libraryScrollControllers[1]),
+                    ArtistsView(scrollController: _libraryScrollControllers[2]),
+                    GenresView(scrollController: _libraryScrollControllers[3]),
+                    FoldersView(scrollController: _libraryScrollControllers[4]),
                   ],
                 );
               },
@@ -279,7 +315,9 @@ class _HomePageState extends State<HomePage>
               if (!permState.isGranted) {
                 return _buildPermissionPrompt(context);
               }
-              return const PlaylistsView();
+              return PlaylistsView(
+                scrollController: _playlistsScrollController,
+              );
             },
           ),
         ),

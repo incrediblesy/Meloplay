@@ -18,6 +18,7 @@ class _FakeMusicPlayer implements MusicPlayer {
   final speedController = StreamController<double>.broadcast();
 
   int initCount = 0;
+  int stopCount = 0;
   List<SongModel> currentQueue = [];
   int? songIndex;
   double currentSpeed = 1.0;
@@ -62,7 +63,10 @@ class _FakeMusicPlayer implements MusicPlayer {
   }
 
   @override
-  Future<void> stop() async {}
+  Future<void> stop() async {
+    stopCount++;
+    playingState = false;
+  }
 
   @override
   MediaItem getMediaItemFromSong(SongModel song) {
@@ -219,13 +223,48 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       expect(bloc.state.isSleepTimerActive, true);
+      expect(bloc.state.sleepAtEndOfTrack, false);
       expect(bloc.state.sleepTimerRemaining, const Duration(minutes: 5));
 
       bloc.add(CancelSleepTimer());
       await Future<void>.delayed(Duration.zero);
 
       expect(bloc.state.isSleepTimerActive, false);
+      expect(bloc.state.sleepTimerRemaining, isNull);
     });
+
+    test(
+      'StartSleepTimerEndOfTrack stops playback when track index advances',
+      () async {
+        final songs = [_song(1, 'Track One'), _song(2, 'Track Two')];
+        bloc.add(PlayerInit());
+        await Future<void>.delayed(Duration.zero);
+
+        bloc.add(
+          PlayerLoadPlaylist(
+            mediaItem: player.getMediaItemFromSong(songs.first),
+            playlist: songs,
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        bloc.add(const StartSleepTimerEndOfTrack());
+        await Future<void>.delayed(Duration.zero);
+
+        expect(bloc.state.isSleepTimerActive, true);
+        expect(bloc.state.sleepAtEndOfTrack, true);
+        expect(bloc.state.sleepTimerRemaining, isNull);
+
+        // Advancing to the next track triggers stop and clears sleep timer.
+        player.indexController.add(1);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(bloc.state.currentIndex, 1);
+        expect(bloc.state.isSleepTimerActive, false);
+        expect(bloc.state.sleepAtEndOfTrack, false);
+        expect(player.stopCount, 1);
+      },
+    );
 
     test('PlayerInit hydrates restored playlist and PlayerSetSpeed updates speed', () async {
       final songs = [_song(10, 'Restored Track'), _song(11, 'Second Track')];

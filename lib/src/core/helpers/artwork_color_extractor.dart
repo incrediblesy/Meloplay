@@ -10,27 +10,36 @@ import 'package:meloplay/src/core/media/media_library.dart';
 class ArtworkColorExtractor {
   ArtworkColorExtractor._();
 
-  static final Map<int, Color?> _cache = {};
+  static final Map<String, Color?> _cache = {};
 
-  static Color? peek(int songId) => _cache[songId];
+  static String _key(int id, ArtworkKind kind) => '${kind.name}:$id';
 
-  static Future<Color?> extractForSong(int songId) async {
-    if (_cache.containsKey(songId)) {
-      return _cache[songId];
+  static Color? peek(int songId) => _cache[_key(songId, ArtworkKind.audio)];
+
+  static Color? peekArtwork(int id, ArtworkKind kind) =>
+      _cache[_key(id, kind)];
+
+  static Future<Color?> extractForSong(int songId) =>
+      extractForArtwork(songId, ArtworkKind.audio);
+
+  static Future<Color?> extractForArtwork(int id, ArtworkKind kind) async {
+    final key = _key(id, kind);
+    if (_cache.containsKey(key)) {
+      return _cache[key];
     }
 
     final bytes = await ArtworkMemoryCache.load(
-      id: songId,
-      type: ArtworkKind.audio,
+      id: id,
+      type: kind,
       size: 96,
     );
     if (bytes == null || bytes.isEmpty) {
-      _cache[songId] = null;
+      _cache[key] = null;
       return null;
     }
 
     final color = await _extractFromBytes(bytes);
-    _cache[songId] = color;
+    _cache[key] = color;
     return color;
   }
 

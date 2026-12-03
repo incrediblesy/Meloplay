@@ -5,12 +5,17 @@ import 'package:meloplay/src/core/router/app_router.dart';
 import 'package:meloplay/src/core/shared/cached_artwork.dart';
 import 'package:meloplay/src/core/shared/collection_actions.dart';
 import 'package:meloplay/src/core/shared/empty_state_view.dart';
+import 'package:meloplay/src/core/shared/library_section_bar.dart';
 import 'package:meloplay/src/core/shared/quick_play_button.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
+enum _ArtistSort { nameAZ, mostTracks, nameZA }
+
 class ArtistsView extends StatefulWidget {
-  const ArtistsView({super.key});
+  const ArtistsView({super.key, this.scrollController});
+
+  final ScrollController? scrollController;
 
   @override
   State<ArtistsView> createState() => _ArtistsViewState();
@@ -21,6 +26,15 @@ class _ArtistsViewState extends State<ArtistsView>
   @override
   bool get wantKeepAlive => true;
 
+  _ArtistSort _sort = _ArtistSort.nameAZ;
+  bool _isGridView = true;
+
+  String _sortLabel(AppLocalizations l10n) => switch (_sort) {
+    _ArtistSort.nameAZ => l10n.tr('sortNameAZ'),
+    _ArtistSort.nameZA => l10n.tr('sortNameZA'),
+    _ArtistSort.mostTracks => l10n.tr('sortMostTracks'),
+  };
+
   @override
   void initState() {
     super.initState();
@@ -28,6 +42,53 @@ class _ArtistsViewState extends State<ArtistsView>
     if (bloc.state.artists.isEmpty) {
       bloc.add(GetArtistsEvent());
     }
+  }
+
+  List<ArtistModel> _sortedArtists(List<ArtistModel> artists) {
+    final list = List<ArtistModel>.from(artists);
+    switch (_sort) {
+      case _ArtistSort.nameAZ:
+        list.sort(
+          (a, b) => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()),
+        );
+      case _ArtistSort.nameZA:
+        list.sort(
+          (a, b) => b.artist.toLowerCase().compareTo(a.artist.toLowerCase()),
+        );
+      case _ArtistSort.mostTracks:
+        list.sort(
+          (a, b) =>
+              (b.numberOfTracks ?? 0).compareTo(a.numberOfTracks ?? 0),
+        );
+    }
+    return list;
+  }
+
+  void _openSortSheet(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    showCollectionSortSheet<_ArtistSort>(
+      context: context,
+      title: l10n.tr('sortBy'),
+      current: _sort,
+      options: [
+        CollectionSortOption(
+          value: _ArtistSort.nameAZ,
+          label: l10n.tr('sortNameAZ'),
+          icon: Icons.sort_by_alpha_rounded,
+        ),
+        CollectionSortOption(
+          value: _ArtistSort.nameZA,
+          label: l10n.tr('sortNameZA'),
+          icon: Icons.sort_by_alpha_rounded,
+        ),
+        CollectionSortOption(
+          value: _ArtistSort.mostTracks,
+          label: l10n.tr('sortMostTracks'),
+          icon: Icons.format_list_numbered_rounded,
+        ),
+      ],
+      onSelected: (value) => setState(() => _sort = value),
+    );
   }
 
   @override
@@ -41,14 +102,18 @@ class _ArtistsViewState extends State<ArtistsView>
           return const Center(child: CircularProgressIndicator());
         }
 
+        final l10n = AppLocalizations.of(context);
         if (state.artists.isEmpty) {
-          final l10n = AppLocalizations.of(context);
           return EmptyStateView(
             icon: Icons.person_outline_rounded,
             title: l10n.tr('noArtists'),
             subtitle: l10n.tr('pullToRefresh'),
           );
         }
+
+        final artists = _sortedArtists(state.artists);
+        final summary =
+            '${artists.length} ${artists.length == 1 ? l10n.tr('artistSingular') : l10n.tr('artists').toLowerCase()}';
 
         return RefreshIndicator(
           onRefresh: () async {
@@ -64,22 +129,55 @@ class _ArtistsViewState extends State<ArtistsView>
                   ? 3
                   : 2;
 
-              return GridView.builder(
+              return CustomScrollView(
+                controller: widget.scrollController,
                 scrollCacheExtent: const ScrollCacheExtent.pixels(500),
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                addAutomaticKeepAlives: false,
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: crossAxisCount,
-                  crossAxisSpacing: 16,
-                  mainAxisSpacing: 20,
-                  childAspectRatio: 0.80,
-                ),
-                itemCount: state.artists.length,
-                itemBuilder: (context, index) {
-                  final artist = state.artists[index];
-                  return RepaintBoundary(child: _ArtistCard(artist: artist));
-                },
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: LibrarySectionBar(
+                      summary: summary,
+                      sortLabel: _sortLabel(l10n),
+                      onSort: () => _openSortSheet(context),
+                      isGridView: _isGridView,
+                      onToggleView: () =>
+                          setState(() => _isGridView = !_isGridView),
+                    ),
+                  ),
+                  if (_isGridView)
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                      sliver: SliverGrid(
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: crossAxisCount,
+                          crossAxisSpacing: 16,
+                          mainAxisSpacing: 20,
+                          childAspectRatio: 0.80,
+                        ),
+                        delegate: SliverChildBuilderDelegate(
+                          (context, index) => RepaintBoundary(
+                            child: _ArtistCard(artist: artists[index]),
+                          ),
+                          childCount: artists.length,
+                          addAutomaticKeepAlives: false,
+                        ),
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+                      sliver: SliverFixedExtentList(
+                        itemExtent: 70,
+                        delegate: SliverChildBuilderDelegate(
+                          (context, index) => RepaintBoundary(
+                            child: _ArtistListTile(artist: artists[index]),
+                          ),
+                          childCount: artists.length,
+                          addAutomaticKeepAlives: false,
+                        ),
+                      ),
+                    ),
+                ],
               );
             },
           ),
@@ -87,6 +185,20 @@ class _ArtistsViewState extends State<ArtistsView>
       },
     );
   }
+}
+
+String _artistSubtitle(ArtistModel artist, AppLocalizations l10n) {
+  final tracks = artist.numberOfTracks ?? 0;
+  final albums = artist.numberOfAlbums ?? 0;
+  final trackText =
+      '$tracks ${l10n.tr(tracks == 1 ? 'songSingular' : 'songPlural')}';
+  if (albums > 0) {
+    final albumLabel = albums == 1
+        ? l10n.tr('albumSingular')
+        : l10n.tr('albums').toLowerCase();
+    return '$albums $albumLabel • $trackText';
+  }
+  return trackText;
 }
 
 class _ArtistCard extends StatelessWidget {
@@ -99,9 +211,7 @@ class _ArtistCard extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final l10n = AppLocalizations.of(context);
-    final trackCount = artist.numberOfTracks ?? 0;
-    final countLabel =
-        '$trackCount ${l10n.tr(trackCount == 1 ? 'songSingular' : 'songPlural')}';
+    final countLabel = _artistSubtitle(artist, l10n);
 
     Future<List<SongModel>> fetchSongs() =>
         context.read<HomeBloc>().repository.getSongsByArtist(artist.id);
@@ -127,6 +237,11 @@ class _ArtistCard extends StatelessWidget {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
+                    border: Border.all(
+                      color: colorScheme.onSurface.withValues(
+                        alpha: isDark ? 0.14 : 0.08,
+                      ),
+                    ),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withValues(
@@ -188,6 +303,104 @@ class _ArtistCard extends StatelessWidget {
                 fontSize: 12,
                 color: colorScheme.onSurface.withValues(alpha: 0.58),
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ArtistListTile extends StatelessWidget {
+  const _ArtistListTile({required this.artist});
+
+  final ArtistModel artist;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final l10n = AppLocalizations.of(context);
+    final subtitle = _artistSubtitle(artist, l10n);
+
+    Future<List<SongModel>> fetchSongs() =>
+        context.read<HomeBloc>().repository.getSongsByArtist(artist.id);
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => Navigator.of(
+        context,
+      ).pushNamed(AppRouter.artistRoute, arguments: artist),
+      onLongPress: () => showCollectionActionsSheet(
+        context: context,
+        title: artist.artist,
+        subtitle: subtitle,
+        fetchSongs: fetchSongs,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        child: Row(
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: colorScheme.onSurface.withValues(
+                    alpha: isDark ? 0.14 : 0.08,
+                  ),
+                ),
+              ),
+              child: Hero(
+                tag: 'artist_art_${artist.id}',
+                child: ClipOval(
+                  child: CachedArtwork(
+                    id: artist.id,
+                    type: ArtworkKind.artist,
+                    size: 52,
+                    decodeSize: 160,
+                    borderRadius: 0,
+                    placeholderIcon: Icons.person_rounded,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    artist.artist,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: colorScheme.onSurface,
+                      letterSpacing: -0.15,
+                    ),
+                  ),
+                  const SizedBox(height: 2.5),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: colorScheme.onSurface.withValues(alpha: 0.58),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            QuickPlayButton(
+              iconSize: 18,
+              padding: const EdgeInsets.all(6),
+              onTap: () => playCollection(context, fetchSongs),
             ),
           ],
         ),

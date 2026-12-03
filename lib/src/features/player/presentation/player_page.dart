@@ -186,7 +186,11 @@ class _PlayerPageState extends State<PlayerPage> {
   Widget _buildPortraitLayout(MediaItem mediaItem, SongModel? songModel) {
     return Column(
       children: [
-        PlayerTopHeader(mediaItem: mediaItem, showLyrics: _showLyrics),
+        PlayerTopHeader(
+          mediaItem: mediaItem,
+          songModel: songModel,
+          showLyrics: _showLyrics,
+        ),
         Expanded(
           child: PlayerArtworkStage(
             mediaItem: mediaItem,
@@ -235,7 +239,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 onToggleLyrics: () =>
                     setState(() => _showLyrics = !_showLyrics),
               ),
-              if (!_showLyrics) const PlayerUpNextPill(),
+              const PlayerUpNextPill(),
             ],
           ),
         ),
@@ -248,6 +252,7 @@ class _PlayerPageState extends State<PlayerPage> {
       children: [
         PlayerTopHeader(
           mediaItem: mediaItem,
+          songModel: songModel,
           showLyrics: _showLyrics,
           compact: true,
         ),

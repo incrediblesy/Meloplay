@@ -20,20 +20,85 @@ import 'package:meloplay/src/core/shared/track_info_sheet.dart';
 import 'package:meloplay/src/core/shared/up_next_sheet.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';
 import 'package:meloplay/src/features/config/bloc/equalizer/equalizer_cubit.dart';
+import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/features/player/presentation/widgets/playback_speed_sheet.dart';
 import 'package:meloplay/src/features/player/presentation/widgets/player_dock_action.dart';
 import 'package:meloplay/src/features/playlists/bloc/song/song_bloc.dart';
 
+void _openAlbumFromPlayer(
+  BuildContext context,
+  MediaItem mediaItem,
+  SongModel? songModel,
+) {
+  final albumId = songModel?.albumId;
+  final albumTitle = songModel?.album ?? mediaItem.album;
+  if (albumId == null ||
+      albumId <= 0 ||
+      albumTitle == null ||
+      albumTitle.isEmpty) {
+    return;
+  }
+  HapticFeedback.selectionClick();
+  final homeAlbums = context.read<HomeBloc>().state.albums;
+  AlbumModel? matched;
+  for (final album in homeAlbums) {
+    if (album.id == albumId) {
+      matched = album;
+      break;
+    }
+  }
+  final target =
+      matched ??
+      AlbumModel({
+        '_id': albumId,
+        'album': albumTitle,
+        'artist': songModel?.artist ?? mediaItem.artist,
+        'artist_id': songModel?.artistId,
+        'numsongs': 0,
+      });
+  Navigator.of(context).pushNamed(AppRouter.albumRoute, arguments: target);
+}
+
+void _openArtistFromPlayer(
+  BuildContext context,
+  MediaItem mediaItem,
+  SongModel? songModel,
+) {
+  final artistId = songModel?.artistId;
+  final artistName = songModel?.artist ?? mediaItem.artist;
+  if (artistId == null ||
+      artistId <= 0 ||
+      artistName == null ||
+      artistName.isEmpty ||
+      artistName == '<unknown>') {
+    return;
+  }
+  HapticFeedback.selectionClick();
+  final homeArtists = context.read<HomeBloc>().state.artists;
+  ArtistModel? matched;
+  for (final artist in homeArtists) {
+    if (artist.id == artistId) {
+      matched = artist;
+      break;
+    }
+  }
+  final target =
+      matched ?? ArtistModel({'_id': artistId, 'artist': artistName});
+  Navigator.of(context).pushNamed(AppRouter.artistRoute, arguments: target);
+}
+
 class PlayerTopHeader extends StatelessWidget {
   const PlayerTopHeader({
     super.key,
     required this.mediaItem,
+    required this.songModel,
     required this.showLyrics,
     this.compact = false,
   });
 
   final MediaItem mediaItem;
+  final SongModel? songModel;
   final bool showLyrics;
   final bool compact;
 
@@ -88,15 +153,29 @@ class PlayerTopHeader extends StatelessWidget {
                           ),
                           if (mediaItem.artist != null &&
                               mediaItem.artist!.isNotEmpty)
-                            MarqueeText(
-                              mediaItem.artist!,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: colorScheme.onSurface.withValues(
-                                  alpha: 0.62,
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => _openArtistFromPlayer(
+                                context,
+                                mediaItem,
+                                songModel,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 1,
                                 ),
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
+                                child: MarqueeText(
+                                  mediaItem.artist!,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: colorScheme.onSurface.withValues(
+                                      alpha: 0.62,
+                                    ),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
                               ),
                             ),
                         ]
@@ -114,15 +193,29 @@ class PlayerTopHeader extends StatelessWidget {
                           ),
                           if (mediaItem.album != null &&
                               mediaItem.album!.isNotEmpty)
-                            MarqueeText(
-                              mediaItem.album!,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: colorScheme.onSurface.withValues(
-                                  alpha: 0.85,
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => _openAlbumFromPlayer(
+                                context,
+                                mediaItem,
+                                songModel,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 1,
                                 ),
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
+                                child: MarqueeText(
+                                  mediaItem.album!,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: colorScheme.onSurface.withValues(
+                                      alpha: 0.85,
+                                    ),
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
                               ),
                             ),
                         ],
@@ -197,12 +290,22 @@ class PlayerTrackHeader extends StatelessWidget {
                 Row(
                   children: [
                     Flexible(
-                      child: MarqueeText(
-                        mediaItem.artist ?? 'Unknown Artist',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w500,
-                          color: colorScheme.onSurface.withValues(alpha: 0.64),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _openArtistFromPlayer(
+                          context,
+                          mediaItem,
+                          songModel,
+                        ),
+                        child: MarqueeText(
+                          mediaItem.artist ?? 'Unknown Artist',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w500,
+                            color: colorScheme.onSurface.withValues(
+                              alpha: 0.64,
+                            ),
+                          ),
                         ),
                       ),
                     ),

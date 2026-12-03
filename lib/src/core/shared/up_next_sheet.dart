@@ -9,11 +9,35 @@ import 'package:meloplay/src/core/shared/app_dialog.dart';
 import 'package:meloplay/src/core/shared/cached_artwork.dart';
 import 'package:meloplay/src/core/shared/empty_state_view.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
+import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
+
+/// Prompts the user for a playlist name and saves [songs] as a new playlist.
+Future<void> showSaveQueueAsPlaylistDialog(
+  BuildContext context,
+  List<SongModel> songs,
+) async {
+  if (songs.isEmpty) return;
+  final l10n = AppLocalizations.of(context);
+  final name = await showAppTextInputDialog(
+    context: context,
+    title: l10n.tr('saveAsPlaylist'),
+    hintText: l10n.tr('playlistName'),
+    confirmLabel: l10n.tr('save'),
+    cancelLabel: l10n.tr('cancel'),
+  );
+  if (name == null || name.isEmpty || !context.mounted) return;
+  final createdId = await context
+      .read<PlaylistsCubit>()
+      .createPlaylistWithSongs(name, songs);
+  if (!context.mounted || createdId == null) return;
+  AppSnackBar.show(context, '${l10n.tr('savedPlaylist')} "$name"');
+}
 
 /// Opens an in-place "Up Next" queue bottom sheet from Now Playing.
 Future<void> showUpNextSheet(BuildContext context) {
-  final queueLen = context.read<PlayerBloc>().state.playlist.length;
+  final queue = context.read<PlayerBloc>().state.playlist;
+  final queueLen = queue.length;
   final l10n = AppLocalizations.of(context);
   return showAppBottomSheet<void>(
     context: context,
@@ -21,21 +45,38 @@ Future<void> showUpNextSheet(BuildContext context) {
     subtitle:
         '$queueLen ${l10n.tr(queueLen == 1 ? 'songSingular' : 'songPlural')}',
     trailing: queueLen > 0
-        ? TextButton(
-            onPressed: () async {
-              final confirmed = await showAppConfirmDialog(
-                context: context,
-                title: l10n.tr('clearQueue'),
-                message: l10n.tr('clearQueueMsg'),
-                confirmLabel: l10n.tr('clear'),
-                isDestructive: true,
-              );
-              if (!confirmed || !context.mounted) return;
-              context.read<PlayerBloc>().add(const PlayerClearQueue());
-              Navigator.of(context).pop();
-              AppSnackBar.show(context, l10n.tr('queueEmpty'));
-            },
-            child: Text(l10n.tr('clear')),
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.playlist_add_rounded, size: 22),
+                tooltip: l10n.tr('saveAsPlaylist'),
+                visualDensity: VisualDensity.compact,
+                onPressed: () {
+                  final currentQueue = context
+                      .read<PlayerBloc>()
+                      .state
+                      .playlist;
+                  showSaveQueueAsPlaylistDialog(context, currentQueue);
+                },
+              ),
+              TextButton(
+                onPressed: () async {
+                  final confirmed = await showAppConfirmDialog(
+                    context: context,
+                    title: l10n.tr('clearQueue'),
+                    message: l10n.tr('clearQueueMsg'),
+                    confirmLabel: l10n.tr('clear'),
+                    isDestructive: true,
+                  );
+                  if (!confirmed || !context.mounted) return;
+                  context.read<PlayerBloc>().add(const PlayerClearQueue());
+                  Navigator.of(context).pop();
+                  AppSnackBar.show(context, l10n.tr('queueEmpty'));
+                },
+                child: Text(l10n.tr('clear')),
+              ),
+            ],
           )
         : null,
     contentPadding: const EdgeInsets.fromLTRB(8, 0, 8, 12),

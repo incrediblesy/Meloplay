@@ -7,6 +7,7 @@ import 'package:meloplay/src/core/shared/empty_state_view.dart';
 import 'package:meloplay/src/core/shared/player_bottom_app_bar.dart';
 import 'package:meloplay/src/core/shared/song_list_tile.dart';
 import 'package:meloplay/src/core/shared/themed_scaffold.dart';
+import 'package:meloplay/src/core/shared/up_next_sheet.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 
 class QueuePage extends StatefulWidget {
@@ -73,12 +74,19 @@ class _QueuePageState extends State<QueuePage> {
           extendBody: true,
           bottomNavigationBar: const PlayerBottomAppBar(),
           actions: [
-            if (playlist.isNotEmpty)
+            if (playlist.isNotEmpty) ...[
+              IconButton(
+                icon: const Icon(Icons.playlist_add_rounded),
+                onPressed: () =>
+                    showSaveQueueAsPlaylistDialog(context, playlist),
+                tooltip: l10n.tr('saveAsPlaylist'),
+              ),
               IconButton(
                 icon: const Icon(Icons.clear_all_rounded),
                 onPressed: () => _showClearQueueDialog(context),
                 tooltip: l10n.tr('clearQueue'),
               ),
+            ],
           ],
           body: playlist.isEmpty
               ? EmptyStateView(

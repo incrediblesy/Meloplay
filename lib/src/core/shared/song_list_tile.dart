@@ -229,10 +229,17 @@ class _SongListTileState extends State<SongListTile> {
 
   Widget _buildLeading(bool isCurrent) {
     final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return SizedBox(
+    return Container(
       width: 48,
       height: 48,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: colorScheme.onSurface.withValues(alpha: isDark ? 0.12 : 0.08),
+        ),
+      ),
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -242,12 +249,12 @@ class _SongListTileState extends State<SongListTile> {
             fallbackAudioId: widget.song.id,
             size: 48,
             decodeSize: 128,
-            borderRadius: 10,
+            borderRadius: 9,
           ),
           if (isCurrent)
             DecoratedBox(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(9),
                 color: Colors.black.withValues(alpha: 0.52),
               ),
               child: Center(
@@ -285,14 +292,30 @@ class _SongListTileState extends State<SongListTile> {
 
   Widget _buildSubtitle() {
     final artist = widget.song.artist ?? 'Unknown';
-    final duration = widget.song.duration ?? 0;
     return Text(
-      '$artist • ${duration.toHms()}',
+      artist,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
         fontSize: 12.5,
         color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+      ),
+    );
+  }
+
+  Widget _buildDurationLabel(BuildContext context) {
+    final duration = widget.song.duration ?? 0;
+    if (duration <= 0) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(left: 8),
+      child: Text(
+        duration.toHms(),
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          fontFeatures: const [FontFeature.tabularFigures()],
+          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5),
+        ),
       ),
     );
   }
@@ -322,19 +345,27 @@ class _SongListTileState extends State<SongListTile> {
         activeColor: Theme.of(context).colorScheme.primary,
       );
     }
-    return IconButton(
-      icon: Icon(
-        Icons.more_vert_rounded,
-        size: 20,
-        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.65),
-      ),
-      visualDensity: VisualDensity.compact,
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-      onPressed: () {
-        HapticFeedback.selectionClick();
-        _showSongActionsSheet(context);
-      },
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _buildDurationLabel(context),
+        IconButton(
+          icon: Icon(
+            Icons.more_vert_rounded,
+            size: 20,
+            color: Theme.of(
+              context,
+            ).colorScheme.onSurface.withValues(alpha: 0.65),
+          ),
+          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+          onPressed: () {
+            HapticFeedback.selectionClick();
+            _showSongActionsSheet(context);
+          },
+        ),
+      ],
     );
   }
 

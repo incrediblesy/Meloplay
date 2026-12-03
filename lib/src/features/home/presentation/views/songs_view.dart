@@ -5,6 +5,8 @@ import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/extensions/song_model_extensions.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/services/app_storage.dart';
+import 'package:meloplay/src/core/services/hive_box.dart';
 import 'package:meloplay/src/core/shared/app_bottom_sheet.dart';
 import 'package:meloplay/src/core/shared/app_dialog.dart';
 import 'package:meloplay/src/core/shared/empty_state_view.dart';
@@ -18,7 +20,9 @@ import 'package:meloplay/src/features/playlists/data/repositories/song_repositor
 import 'package:meloplay/src/core/media/media_library.dart';
 
 class SongsView extends StatefulWidget {
-  const SongsView({super.key});
+  const SongsView({super.key, this.scrollController});
+
+  final ScrollController? scrollController;
 
   @override
   State<SongsView> createState() => _SongsViewState();
@@ -32,7 +36,9 @@ class _SongsViewState extends State<SongsView>
   static const double _itemExtent = 68;
   static const double _headerApproxHeight = 52;
 
-  final ScrollController _scrollController = ScrollController();
+  ScrollController? _ownedScrollController;
+  ScrollController get _scrollController =>
+      widget.scrollController ?? (_ownedScrollController ??= ScrollController());
   final Set<int> _selectedIds = {};
   bool _isSelectionMode = false;
   String? _activeLetter;
@@ -51,7 +57,7 @@ class _SongsViewState extends State<SongsView>
 
   @override
   void dispose() {
-    _scrollController.dispose();
+    _ownedScrollController?.dispose();
     super.dispose();
   }
 
@@ -70,6 +76,25 @@ class _SongsViewState extends State<SongsView>
       if (!_selectedIds.add(songId)) {
         _selectedIds.remove(songId);
       }
+    });
+  }
+
+  void _playSelectedNext(List<SongModel> allSongs) {
+    final selected = allSongs.where((s) => _selectedIds.contains(s.id)).toList();
+    if (selected.isEmpty) return;
+
+    final bloc = context.read<PlayerBloc>();
+    for (final song in selected.reversed) {
+      bloc.add(PlayerAddToQueueNext(song));
+    }
+    final l10n = AppLocalizations.of(context);
+    AppSnackBar.show(
+      context,
+      '${selected.length} ${l10n.tr(selected.length == 1 ? 'songSingular' : 'songPlural')} • ${l10n.tr('playNext')}',
+    );
+    setState(() {
+      _isSelectionMode = false;
+      _selectedIds.clear();
     });
   }
 
@@ -307,119 +332,164 @@ class _SongsViewState extends State<SongsView>
         final showScrubber =
             songs.length >= 20 && !_isSelectionMode && isSortedByTitle;
 
-        return Stack(
-          children: [
-            RefreshIndicator(
-              onRefresh: () async {
-                context.read<HomeBloc>().add(GetSongsEvent());
-              },
-              child: CustomScrollView(
-                controller: _scrollController,
-                scrollCacheExtent: const ScrollCacheExtent.pixels(600),
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  const SliverToBoxAdapter(child: SizedBox(height: 4)),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
-                      child: _isSelectionMode
-                          ? _buildSelectionBar(songs, colorScheme)
-                          : _buildHeaderRow(songs, colorScheme),
-                    ),
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final isWide = constraints.maxWidth >= 720;
+            final showWideScrubber = showScrubber && !isWide;
+
+            Widget buildSongItem(BuildContext context, int index) {
+              final song = songs[index];
+              return RepaintBoundary(
+                child: GestureDetector(
+                  onLongPress: _isSelectionMode
+                      ? null
+                      : () => _toggleSelectionMode(initialSongId: song.id),
+                  child: SongListTile(
+                    song: song,
+                    songs: songs,
+                    isSelectionMode: _isSelectionMode,
+                    isSelected: _selectedIds.contains(song.id),
+                    onSelectionChanged: (_) => _toggleSongSelection(song.id),
                   ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 4)),
-                  SliverFixedExtentList(
-                    itemExtent: _itemExtent,
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) {
-                        final song = songs[index];
-                        return RepaintBoundary(
-                          child: GestureDetector(
-                            onLongPress: _isSelectionMode
-                                ? null
-                                : () => _toggleSelectionMode(
-                                    initialSongId: song.id,
-                                  ),
-                            child: SongListTile(
-                              song: song,
-                              songs: songs,
-                              isSelectionMode: _isSelectionMode,
-                              isSelected: _selectedIds.contains(song.id),
-                              onSelectionChanged: (_) =>
-                                  _toggleSongSelection(song.id),
+                ),
+              );
+            }
+
+            return Stack(
+              children: [
+                RefreshIndicator(
+                  onRefresh: () async {
+                    context.read<HomeBloc>().add(GetSongsEvent());
+                  },
+                  child: CustomScrollView(
+                    controller: _scrollController,
+                    scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      const SliverToBoxAdapter(child: SizedBox(height: 4)),
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
+                          child: _isSelectionMode
+                              ? _buildSelectionBar(songs, colorScheme)
+                              : _buildHeaderRow(
+                                  songs,
+                                  state.sortType,
+                                  colorScheme,
+                                ),
+                        ),
+                      ),
+                      const SliverToBoxAdapter(child: SizedBox(height: 4)),
+                      if (isWide)
+                        SliverPadding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          sliver: SliverGrid(
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 2,
+                                  mainAxisExtent: _itemExtent,
+                                  crossAxisSpacing: 8,
+                                ),
+                            delegate: SliverChildBuilderDelegate(
+                              buildSongItem,
+                              childCount: songs.length,
+                              addAutomaticKeepAlives: false,
+                              addRepaintBoundaries: true,
                             ),
                           ),
-                        );
+                        )
+                      else
+                        SliverFixedExtentList(
+                          itemExtent: _itemExtent,
+                          delegate: SliverChildBuilderDelegate(
+                            buildSongItem,
+                            childCount: songs.length,
+                            addAutomaticKeepAlives: false,
+                            addRepaintBoundaries: true,
+                          ),
+                        ),
+                      const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                    ],
+                  ),
+                ),
+                if (showWideScrubber)
+                  Positioned(
+                    right: 2,
+                    top: 52,
+                    bottom: 16,
+                    child: AlphabetScrubber(
+                      activeLetter: _activeLetter,
+                      onLetterChanged: (letter) {
+                        if (letter != null && letter != _activeLetter) {
+                          HapticFeedback.selectionClick();
+                          _jumpToLetter(letter, songs);
+                        }
+                        setState(() => _activeLetter = letter);
                       },
-                      childCount: songs.length,
-                      addAutomaticKeepAlives: false,
-                      addRepaintBoundaries: true,
                     ),
                   ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 24)),
-                ],
-              ),
-            ),
-            if (showScrubber)
-              Positioned(
-                right: 2,
-                top: 52,
-                bottom: 16,
-                child: AlphabetScrubber(
-                  activeLetter: _activeLetter,
-                  onLetterChanged: (letter) {
-                    if (letter != null && letter != _activeLetter) {
-                      HapticFeedback.selectionClick();
-                      _jumpToLetter(letter, songs);
-                    }
-                    setState(() => _activeLetter = letter);
-                  },
-                ),
-              ),
-            Center(
-              child: IgnorePointer(
-                child: AnimatedScale(
-                  scale: _activeLetter != null ? 1.0 : 0.65,
-                  duration: const Duration(milliseconds: 140),
-                  curve: Curves.easeOutBack,
-                  child: AnimatedOpacity(
-                    opacity: _activeLetter != null ? 1.0 : 0.0,
-                    duration: const Duration(milliseconds: 120),
-                    child: Container(
-                      width: 68,
-                      height: 68,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: colorScheme.primary,
-                        borderRadius: BorderRadius.circular(20),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.35),
-                            blurRadius: 16,
+                Center(
+                  child: IgnorePointer(
+                    child: AnimatedScale(
+                      scale: _activeLetter != null ? 1.0 : 0.65,
+                      duration: const Duration(milliseconds: 140),
+                      curve: Curves.easeOutBack,
+                      child: AnimatedOpacity(
+                        opacity: _activeLetter != null ? 1.0 : 0.0,
+                        duration: const Duration(milliseconds: 120),
+                        child: Container(
+                          width: 68,
+                          height: 68,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: colorScheme.primary,
+                            borderRadius: BorderRadius.circular(20),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.35),
+                                blurRadius: 16,
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                      child: Text(
-                        _activeLetter ?? '',
-                        style: TextStyle(
-                          fontSize: 30,
-                          fontWeight: FontWeight.w800,
-                          color: colorScheme.onPrimary,
+                          child: Text(
+                            _activeLetter ?? '',
+                            style: TextStyle(
+                              fontSize: 30,
+                              fontWeight: FontWeight.w800,
+                              color: colorScheme.onPrimary,
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
-          ],
+              ],
+            );
+          },
         );
       },
     );
   }
 
-  Widget _buildHeaderRow(List<SongModel> songs, ColorScheme colorScheme) {
+  Widget _buildHeaderRow(
+    List<SongModel> songs,
+    int sortType,
+    ColorScheme colorScheme,
+  ) {
     final l10n = AppLocalizations.of(context);
+    final field = sortType >= 0 && sortType < SongSortField.values.length
+        ? SongSortField.values[sortType]
+        : SongSortField.title;
+    final sortLabel = songSortFieldLabel(field, l10n);
+    final isDescending =
+        sl.isRegistered<AppStorage>() &&
+        sl<AppStorage>().getValue<int>(
+              HiveBox.songOrderTypeKey,
+              defaultValue: SortOrder.ascending.index,
+            ) ==
+            SortOrder.descending.index;
+
     return Row(
       children: [
         Expanded(
@@ -434,46 +504,107 @@ class _SongsViewState extends State<SongsView>
             ),
           ),
         ),
-        IconButton(
-          onPressed: () {
-            HapticFeedback.selectionClick();
-            context.read<PlayerBloc>().add(const PlayerSetShuffle(false));
-            context.read<PlayerBloc>().add(
-              PlayerLoadPlaylist(
-                mediaItem: songs.first.toMediaItem(),
-                playlist: songs,
+        const SizedBox(width: 8),
+        Material(
+          color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.48),
+          borderRadius: BorderRadius.circular(18),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () {
+              HapticFeedback.selectionClick();
+              showSortSongsSheet(context);
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    isDescending
+                        ? Icons.arrow_downward_rounded
+                        : Icons.arrow_upward_rounded,
+                    size: 14,
+                    color: colorScheme.primary,
+                  ),
+                  const SizedBox(width: 4),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 112),
+                    child: Text(
+                      sortLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: colorScheme.onSurface.withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            );
-          },
-          icon: Icon(
-            Icons.play_arrow_rounded,
-            size: 22,
-            color: colorScheme.primary,
+            ),
           ),
-          tooltip: l10n.tr('playAll'),
-          visualDensity: VisualDensity.compact,
         ),
-        IconButton(
-          onPressed: () {
-            HapticFeedback.selectionClick();
-            final idx = DateTime.now().millisecondsSinceEpoch % songs.length;
-            context.read<PlayerBloc>().add(const PlayerSetShuffle(true));
-            context.read<PlayerBloc>().add(
-              PlayerLoadPlaylist(
-                mediaItem: songs[idx].toMediaItem(),
-                playlist: songs,
+        const SizedBox(width: 6),
+        Tooltip(
+          message: l10n.tr('playAll'),
+          child: Material(
+            color: colorScheme.primary.withValues(alpha: 0.14),
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                context.read<PlayerBloc>().add(const PlayerSetShuffle(false));
+                context.read<PlayerBloc>().add(
+                  PlayerLoadPlaylist(
+                    mediaItem: songs.first.toMediaItem(),
+                    playlist: songs,
+                  ),
+                );
+              },
+              child: SizedBox(
+                width: 32,
+                height: 32,
+                child: Icon(
+                  Icons.play_arrow_rounded,
+                  size: 19,
+                  color: colorScheme.primary,
+                ),
               ),
-            );
-          },
-          icon: const Icon(Icons.shuffle_rounded, size: 20),
-          tooltip: l10n.tr('shuffle'),
-          visualDensity: VisualDensity.compact,
+            ),
+          ),
         ),
-        IconButton(
-          onPressed: () => showSortSongsSheet(context),
-          icon: const Icon(Icons.sort_rounded, size: 20),
-          tooltip: l10n.tr('sortSongs'),
-          visualDensity: VisualDensity.compact,
+        const SizedBox(width: 6),
+        Tooltip(
+          message: l10n.tr('shuffle'),
+          child: Material(
+            color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.48),
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                final idx = DateTime.now().millisecondsSinceEpoch % songs.length;
+                context.read<PlayerBloc>().add(const PlayerSetShuffle(true));
+                context.read<PlayerBloc>().add(
+                  PlayerLoadPlaylist(
+                    mediaItem: songs[idx].toMediaItem(),
+                    playlist: songs,
+                  ),
+                );
+              },
+              child: SizedBox(
+                width: 32,
+                height: 32,
+                child: Icon(
+                  Icons.shuffle_rounded,
+                  size: 16,
+                  color: colorScheme.onSurface.withValues(alpha: 0.82),
+                ),
+              ),
+            ),
+          ),
         ),
       ],
     );
@@ -482,34 +613,61 @@ class _SongsViewState extends State<SongsView>
   Widget _buildSelectionBar(List<SongModel> songs, ColorScheme colorScheme) {
     final allSelected = _selectedIds.length == songs.length;
     final l10n = AppLocalizations.of(context);
+    final hasSelection = _selectedIds.isNotEmpty;
+
+    Widget actionBtn({
+      required IconData icon,
+      required String tooltip,
+      required VoidCallback? onPressed,
+      Color? color,
+    }) {
+      return IconButton(
+        onPressed: onPressed,
+        icon: Icon(icon, size: 20, color: color),
+        tooltip: tooltip,
+        visualDensity: VisualDensity.compact,
+        padding: const EdgeInsets.all(6),
+        constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+      );
+    }
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: colorScheme.primary.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: colorScheme.primary.withValues(alpha: 0.24),
+        ),
       ),
       child: Row(
         children: [
-          IconButton(
-            onPressed: _toggleSelectionMode,
-            icon: const Icon(Icons.close_rounded, size: 20),
+          actionBtn(
+            icon: Icons.close_rounded,
             tooltip: l10n.tr('cancel'),
-            visualDensity: VisualDensity.compact,
+            onPressed: _toggleSelectionMode,
           ),
+          const SizedBox(width: 2),
           Expanded(
             child: Text(
               '${_selectedIds.length} ${l10n.tr('selected')}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 14.5,
+                fontSize: 13.5,
                 fontWeight: FontWeight.w700,
                 color: colorScheme.onSurface,
               ),
             ),
           ),
           TextButton(
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(0, 32),
+            ),
             onPressed: () {
+              HapticFeedback.selectionClick();
               setState(() {
                 if (allSelected) {
                   _selectedIds.clear();
@@ -518,35 +676,32 @@ class _SongsViewState extends State<SongsView>
                 }
               });
             },
-            child: Text(allSelected ? l10n.tr('none') : l10n.tr('all')),
-          ),
-          IconButton(
-            onPressed: _selectedIds.isEmpty
-                ? null
-                : () => _addSelectedToPlaylist(songs),
-            icon: const Icon(Icons.playlist_add_rounded, size: 22),
-            tooltip: l10n.tr('addToPlaylist'),
-            visualDensity: VisualDensity.compact,
-          ),
-          IconButton(
-            onPressed: _selectedIds.isEmpty
-                ? null
-                : () => _addSelectedToQueue(songs),
-            icon: const Icon(Icons.queue_music_rounded, size: 21),
-            tooltip: l10n.tr('addToQueue'),
-            visualDensity: VisualDensity.compact,
-          ),
-          IconButton(
-            onPressed: _selectedIds.isEmpty
-                ? null
-                : () => _deleteSelectedSongs(songs),
-            icon: Icon(
-              Icons.delete_outline_rounded,
-              size: 21,
-              color: _selectedIds.isEmpty ? null : colorScheme.error,
+            child: Text(
+              allSelected ? l10n.tr('none') : l10n.tr('all'),
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
             ),
-            tooltip: AppLocalizations.of(context).tr('delete'),
-            visualDensity: VisualDensity.compact,
+          ),
+          actionBtn(
+            icon: Icons.queue_play_next_rounded,
+            tooltip: l10n.tr('playNext'),
+            onPressed: hasSelection ? () => _playSelectedNext(songs) : null,
+          ),
+          actionBtn(
+            icon: Icons.queue_music_rounded,
+            tooltip: l10n.tr('addToQueue'),
+            onPressed: hasSelection ? () => _addSelectedToQueue(songs) : null,
+          ),
+          actionBtn(
+            icon: Icons.playlist_add_rounded,
+            tooltip: l10n.tr('addToPlaylist'),
+            onPressed:
+                hasSelection ? () => _addSelectedToPlaylist(songs) : null,
+          ),
+          actionBtn(
+            icon: Icons.delete_outline_rounded,
+            tooltip: l10n.tr('delete'),
+            color: hasSelection ? colorScheme.error : null,
+            onPressed: hasSelection ? () => _deleteSelectedSongs(songs) : null,
           ),
         ],
       ),

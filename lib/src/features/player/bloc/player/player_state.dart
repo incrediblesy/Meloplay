@@ -17,6 +17,7 @@ class PlayerState extends Equatable {
   // sleep timer fields
   final Duration? sleepTimerRemaining;
   final bool isSleepTimerActive;
+  final bool sleepAtEndOfTrack;
 
   const PlayerState({
     this.playlist = const [],
@@ -35,6 +36,7 @@ class PlayerState extends Equatable {
     // sleep timer defaults
     this.sleepTimerRemaining,
     this.isSleepTimerActive = false,
+    this.sleepAtEndOfTrack = false,
   });
 
   PlayerState copyWith({
@@ -53,7 +55,9 @@ class PlayerState extends Equatable {
     String? errorMessage,
     bool clearError = false,
     Duration? sleepTimerRemaining,
+    bool clearSleepTimerRemaining = false,
     bool? isSleepTimerActive,
+    bool? sleepAtEndOfTrack,
   }) {
     return PlayerState(
       playlist: playlist ?? this.playlist,
@@ -68,8 +72,11 @@ class PlayerState extends Equatable {
       skipSilence: skipSilence ?? this.skipSilence,
       isLoading: isLoading ?? this.isLoading,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
-      sleepTimerRemaining: sleepTimerRemaining ?? this.sleepTimerRemaining,
+      sleepTimerRemaining: clearSleepTimerRemaining
+          ? null
+          : (sleepTimerRemaining ?? this.sleepTimerRemaining),
       isSleepTimerActive: isSleepTimerActive ?? this.isSleepTimerActive,
+      sleepAtEndOfTrack: sleepAtEndOfTrack ?? this.sleepAtEndOfTrack,
     );
   }
 
@@ -89,5 +96,6 @@ class PlayerState extends Equatable {
     errorMessage,
     sleepTimerRemaining,
     isSleepTimerActive,
+    sleepAtEndOfTrack,
   ];
 }

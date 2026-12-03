@@ -39,6 +39,26 @@ class PlaylistsCubit extends Cubit<PlaylistsState> {
     }
   }
 
+  Future<int?> createPlaylistWithSongs(
+    String name,
+    List<SongModel> songs,
+  ) async {
+    try {
+      emit(PlaylistsLoading());
+      final playlistId = await _dbService.createPlaylist(name);
+      for (final song in songs) {
+        await _dbService.addToPlaylist(playlistId, song);
+      }
+      await queryPlaylists();
+      return playlistId;
+    } catch (e) {
+      emit(
+        PlaylistsError(message: 'Failed to create playlist: ${e.toString()}'),
+      );
+      return null;
+    }
+  }
+
   Future<void> queryPlaylistSongs(int playlistId) async {
     try {
       emit(PlaylistsLoading());

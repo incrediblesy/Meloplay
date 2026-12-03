@@ -13,7 +13,9 @@ import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.d
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
 
 class PlaylistsView extends StatefulWidget {
-  const PlaylistsView({super.key});
+  const PlaylistsView({super.key, this.scrollController});
+
+  final ScrollController? scrollController;
 
   @override
   State<PlaylistsView> createState() => _PlaylistsViewState();
@@ -39,6 +41,7 @@ class _PlaylistsViewState extends State<PlaylistsView> {
     return RefreshIndicator(
       onRefresh: () async => _loadPlaylists(),
       child: CustomScrollView(
+        controller: widget.scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverPadding(

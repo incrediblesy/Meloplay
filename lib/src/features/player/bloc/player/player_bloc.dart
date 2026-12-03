@@ -116,6 +116,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     });
     on<PlayerSetSkipSilence>(_onSetSkipSilence);
     on<StartSleepTimer>(_onStartSleepTimer);
+    on<StartSleepTimerEndOfTrack>(_onStartSleepTimerEndOfTrack);
     on<CancelSleepTimer>(_onCancelSleepTimer);
     on<UpdateSleepTimer>(_onUpdateSleepTimer);
   }
@@ -368,10 +369,18 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       return;
     }
 
+    final shouldStopForSleep = state.sleepAtEndOfTrack;
+    if (shouldStopForSleep) {
+      unawaited(_player.stop());
+    }
+
     emit(
       state.copyWith(
         currentIndex: resolvedIndex,
         currentSong: _player.getMediaItemFromSong(resolvedSong),
+        isSleepTimerActive: shouldStopForSleep ? false : null,
+        sleepAtEndOfTrack: shouldStopForSleep ? false : null,
+        clearSleepTimerRemaining: shouldStopForSleep,
       ),
     );
   }
@@ -388,6 +397,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       state.copyWith(
         sleepTimerRemaining: event.duration,
         isSleepTimerActive: true,
+        sleepAtEndOfTrack: false,
       ),
     );
 
@@ -410,11 +420,33 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     });
   }
 
+  void _onStartSleepTimerEndOfTrack(
+    StartSleepTimerEndOfTrack event,
+    Emitter<PlayerState> emit,
+  ) {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+
+    emit(
+      state.copyWith(
+        clearSleepTimerRemaining: true,
+        isSleepTimerActive: true,
+        sleepAtEndOfTrack: true,
+      ),
+    );
+  }
+
   void _onCancelSleepTimer(CancelSleepTimer event, Emitter<PlayerState> emit) {
     _sleepTimer?.cancel();
     _sleepTimer = null;
 
-    emit(state.copyWith(sleepTimerRemaining: null, isSleepTimerActive: false));
+    emit(
+      state.copyWith(
+        clearSleepTimerRemaining: true,
+        isSleepTimerActive: false,
+        sleepAtEndOfTrack: false,
+      ),
+    );
   }
 
   void _onUpdateSleepTimer(UpdateSleepTimer event, Emitter<PlayerState> emit) {

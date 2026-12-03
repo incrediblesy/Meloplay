@@ -1,7 +1,7 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/di/service_locator.dart';
-import 'package:meloplay/src/core/extensions/string_extensions.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/services/app_storage.dart';
 import 'package:meloplay/src/core/services/hive_box.dart';
@@ -9,6 +9,29 @@ import 'package:meloplay/src/core/shared/app_bottom_sheet.dart';
 import 'package:meloplay/src/core/shared/app_segmented_button.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
+
+/// Returns the localized display label for a [SongSortField].
+String songSortFieldLabel(SongSortField field, AppLocalizations l10n) =>
+    switch (field) {
+      SongSortField.title => l10n.tr('sortFieldTitle'),
+      SongSortField.artist => l10n.tr('sortFieldArtist'),
+      SongSortField.album => l10n.tr('sortFieldAlbum'),
+      SongSortField.duration => l10n.tr('sortFieldDuration'),
+      SongSortField.dateAdded => l10n.tr('sortFieldDateAdded'),
+      SongSortField.size => l10n.tr('sortFieldSize'),
+      SongSortField.displayName => l10n.tr('sortFieldFileName'),
+    };
+
+/// Returns the icon associated with a [SongSortField].
+IconData songSortFieldIcon(SongSortField field) => switch (field) {
+  SongSortField.title => Icons.title_rounded,
+  SongSortField.artist => Icons.person_outline_rounded,
+  SongSortField.album => Icons.album_outlined,
+  SongSortField.duration => Icons.schedule_rounded,
+  SongSortField.dateAdded => Icons.calendar_today_rounded,
+  SongSortField.size => Icons.data_usage_rounded,
+  SongSortField.displayName => Icons.description_outlined,
+};
 
 /// Opens the Sort Songs sheet using the shared [showAppBottomSheet] chrome.
 Future<void> showSortSongsSheet(BuildContext context) {
@@ -66,20 +89,27 @@ class _SortBottomSheetState extends State<SortBottomSheet> {
         ),
         const SizedBox(height: 8),
         Wrap(
-          spacing: 6,
-          runSpacing: 6,
+          spacing: 8,
+          runSpacing: 8,
           children: SongSortField.values.map((sortType) {
             final selected = _currentSortType == sortType.index;
-            final label = sortType.name.capitalize().replaceAll('_', ' ');
+            final label = songSortFieldLabel(sortType, l10n);
             return ChoiceChip(
               visualDensity: VisualDensity.compact,
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              avatar: Icon(
+                songSortFieldIcon(sortType),
+                size: 15,
+                color: selected
+                    ? colorScheme.onPrimary
+                    : colorScheme.onSurface.withValues(alpha: 0.72),
+              ),
               label: Text(label),
               selected: selected,
               showCheckmark: false,
               selectedColor: colorScheme.primary,
               backgroundColor: colorScheme.surfaceContainerHighest.withValues(
-                alpha: 0.45,
+                alpha: 0.48,
               ),
               side: BorderSide.none,
               labelStyle: TextStyle(
@@ -88,10 +118,12 @@ class _SortBottomSheetState extends State<SortBottomSheet> {
                 color: selected ? colorScheme.onPrimary : colorScheme.onSurface,
               ),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(11),
+                borderRadius: BorderRadius.circular(12),
               ),
-              onSelected: (_) =>
-                  setState(() => _currentSortType = sortType.index),
+              onSelected: (_) {
+                HapticFeedback.selectionClick();
+                setState(() => _currentSortType = sortType.index);
+              },
             );
           }).toList(),
         ),

@@ -2,12 +2,16 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/router/app_router.dart';
+import 'package:meloplay/src/core/shared/cached_artwork.dart';
 import 'package:meloplay/src/core/shared/collection_actions.dart';
 import 'package:meloplay/src/core/shared/empty_state_view.dart';
+import 'package:meloplay/src/core/shared/library_section_bar.dart';
 import 'package:meloplay/src/core/shared/quick_play_button.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
+
+enum _FolderSort { nameAZ, nameZA, mostTracks }
 
 class FolderGroup {
   const FolderGroup({
@@ -52,11 +56,75 @@ String _formatFolderPath(String rawPath) {
   return stripped.isEmpty ? 'Internal Storage' : stripped;
 }
 
-class FoldersView extends StatelessWidget {
-  const FoldersView({super.key});
+class FoldersView extends StatefulWidget {
+  const FoldersView({super.key, this.scrollController});
+
+  final ScrollController? scrollController;
+
+  @override
+  State<FoldersView> createState() => _FoldersViewState();
+}
+
+class _FoldersViewState extends State<FoldersView>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  _FolderSort _sort = _FolderSort.nameAZ;
+
+  String _sortLabel(AppLocalizations l10n) => switch (_sort) {
+    _FolderSort.nameAZ => l10n.tr('sortNameAZ'),
+    _FolderSort.nameZA => l10n.tr('sortNameZA'),
+    _FolderSort.mostTracks => l10n.tr('sortMostTracks'),
+  };
+
+  List<FolderGroup> _sortedFolders(List<FolderGroup> folders) {
+    final list = List<FolderGroup>.from(folders);
+    switch (_sort) {
+      case _FolderSort.nameAZ:
+        list.sort(
+          (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+        );
+      case _FolderSort.nameZA:
+        list.sort(
+          (a, b) => b.name.toLowerCase().compareTo(a.name.toLowerCase()),
+        );
+      case _FolderSort.mostTracks:
+        list.sort((a, b) => b.songs.length.compareTo(a.songs.length));
+    }
+    return list;
+  }
+
+  void _openSortSheet(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    showCollectionSortSheet<_FolderSort>(
+      context: context,
+      title: l10n.tr('sortBy'),
+      current: _sort,
+      options: [
+        CollectionSortOption(
+          value: _FolderSort.nameAZ,
+          label: l10n.tr('sortNameAZ'),
+          icon: Icons.sort_by_alpha_rounded,
+        ),
+        CollectionSortOption(
+          value: _FolderSort.nameZA,
+          label: l10n.tr('sortNameZA'),
+          icon: Icons.sort_by_alpha_rounded,
+        ),
+        CollectionSortOption(
+          value: _FolderSort.mostTracks,
+          label: l10n.tr('sortMostTracks'),
+          icon: Icons.format_list_numbered_rounded,
+        ),
+      ],
+      onSelected: (value) => setState(() => _sort = value),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final colorScheme = Theme.of(context).colorScheme;
 
     return BlocBuilder<HomeBloc, HomeState>(
@@ -67,9 +135,9 @@ class FoldersView extends StatelessWidget {
           return const Center(child: CircularProgressIndicator());
         }
 
-        final folders = groupSongsByFolder(state.songs);
+        final l10n = AppLocalizations.of(context);
+        final folders = _sortedFolders(groupSongsByFolder(state.songs));
         if (folders.isEmpty) {
-          final l10n = AppLocalizations.of(context);
           return EmptyStateView(
             icon: Icons.folder_open_rounded,
             title: l10n.tr('noFolders'),
@@ -77,105 +145,171 @@ class FoldersView extends StatelessWidget {
           );
         }
 
+        final summary =
+            '${folders.length} ${folders.length == 1 ? l10n.tr('folderSingular') : l10n.tr('folders').toLowerCase()}';
+
         return RefreshIndicator(
           onRefresh: () async {
             context.read<HomeBloc>().add(GetSongsEvent());
           },
-          child: ListView.separated(
+          child: CustomScrollView(
+            controller: widget.scrollController,
             physics: const BouncingScrollPhysics(
               parent: AlwaysScrollableScrollPhysics(),
             ),
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-            itemCount: folders.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 10),
-            itemBuilder: (context, index) {
-              final folder = folders[index];
-              return Material(
-                color: ThemeColors.cardSurface(context),
-                borderRadius: BorderRadius.circular(16),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: () => Navigator.of(
-                    context,
-                  ).pushNamed(AppRouter.folderRoute, arguments: folder),
-                  onLongPress: () => showCollectionActionsSheet(
-                    context: context,
-                    title: folder.name,
-                    subtitle:
-                        '${folder.songs.length} ${folder.songs.length == 1 ? 'song' : 'songs'}',
-                    fetchSongs: () async => folder.songs,
-                  ),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
+            slivers: [
+              SliverToBoxAdapter(
+                child: LibrarySectionBar(
+                  summary: summary,
+                  sortLabel: _sortLabel(l10n),
+                  onSort: () => _openSortSheet(context),
+                ),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                sliver: SliverList.separated(
+                  itemCount: folders.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    final folder = folders[index];
+                    final songCountText =
+                        '${folder.songs.length} ${l10n.tr(folder.songs.length == 1 ? 'songSingular' : 'songPlural')}';
+                    return Material(
+                      color: ThemeColors.cardSurface(context),
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: ThemeColors.borderColor(context),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: colorScheme.primary.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(13),
-                          ),
-                          child: Icon(
-                            Icons.folder_rounded,
-                            color: colorScheme.primary,
-                            size: 25,
-                          ),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => Navigator.of(
+                          context,
+                        ).pushNamed(AppRouter.folderRoute, arguments: folder),
+                        onLongPress: () => showCollectionActionsSheet(
+                          context: context,
+                          title: folder.name,
+                          subtitle: songCountText,
+                          fetchSongs: () async => folder.songs,
                         ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: ThemeColors.borderColor(context),
+                            ),
+                          ),
+                          child: Row(
                             children: [
-                              Text(
-                                folder.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                  color: colorScheme.onSurface,
+                              SizedBox(
+                                width: 50,
+                                height: 50,
+                                child: Stack(
+                                  children: [
+                                    if (folder.songs.isNotEmpty)
+                                      CachedArtwork(
+                                        id: folder.songs.first.albumId ?? 0,
+                                        type: ArtworkKind.album,
+                                        fallbackAudioId: folder.songs.first.id,
+                                        size: 48,
+                                        decodeSize: 128,
+                                        borderRadius: 12,
+                                        placeholderIcon: Icons.folder_rounded,
+                                      )
+                                    else
+                                      Container(
+                                        width: 48,
+                                        height: 48,
+                                        decoration: BoxDecoration(
+                                          color: colorScheme.primary.withValues(
+                                            alpha: 0.14,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                        ),
+                                        child: Icon(
+                                          Icons.folder_rounded,
+                                          color: colorScheme.primary,
+                                          size: 24,
+                                        ),
+                                      ),
+                                    Positioned(
+                                      right: 0,
+                                      bottom: 0,
+                                      child: Container(
+                                        width: 20,
+                                        height: 20,
+                                        decoration: BoxDecoration(
+                                          color: colorScheme.primaryContainer,
+                                          borderRadius: BorderRadius.circular(
+                                            6,
+                                          ),
+                                          border: Border.all(
+                                            color: ThemeColors.cardSurface(
+                                              context,
+                                            ),
+                                            width: 1.5,
+                                          ),
+                                        ),
+                                        child: Icon(
+                                          Icons.folder_rounded,
+                                          size: 11,
+                                          color: colorScheme.onPrimaryContainer,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${folder.songs.length} ${folder.songs.length == 1 ? 'song' : 'songs'} • ${_formatFolderPath(folder.path)}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: colorScheme.onSurface.withValues(
-                                    alpha: 0.58,
-                                  ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      folder.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600,
+                                        color: colorScheme.onSurface,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '$songCountText • ${_formatFolderPath(folder.path)}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: colorScheme.onSurface.withValues(
+                                          alpha: 0.58,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              QuickPlayButton(
+                                iconSize: 18,
+                                padding: const EdgeInsets.all(6),
+                                onTap: () => playCollection(
+                                  context,
+                                  () async => folder.songs,
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        QuickPlayButton(
-                          iconSize: 18,
-                          padding: const EdgeInsets.all(6),
-                          onTap: () => playCollection(
-                            context,
-                            () async => folder.songs,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                      ),
+                    );
+                  },
                 ),
-              );
-            },
+              ),
+            ],
           ),
         );
       },

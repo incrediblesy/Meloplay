@@ -218,6 +218,10 @@ class StartSleepTimer extends PlayerEvent {
   const StartSleepTimer(this.duration);
 }
 
+class StartSleepTimerEndOfTrack extends PlayerEvent {
+  const StartSleepTimerEndOfTrack();
+}
+
 class CancelSleepTimer extends PlayerEvent {}
 
 class UpdateSleepTimer extends PlayerEvent {

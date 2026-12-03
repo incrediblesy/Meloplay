@@ -13,13 +13,21 @@ class SleepTimerIndicator extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     return BlocBuilder<PlayerBloc, PlayerState>(
       builder: (context, state) {
-        if (!state.isSleepTimerActive || state.sleepTimerRemaining == null) {
+        if (!state.isSleepTimerActive ||
+            (!state.sleepAtEndOfTrack && state.sleepTimerRemaining == null)) {
           return const SizedBox.shrink();
         }
 
-        final remaining = state.sleepTimerRemaining!;
-        final minutes = remaining.inMinutes;
-        final seconds = remaining.inSeconds.remainder(60);
+        final String label;
+        if (state.sleepAtEndOfTrack) {
+          label = '${l10n.tr('sleepTimer')}: ${l10n.tr('endOfTrack')}';
+        } else {
+          final remaining = state.sleepTimerRemaining!;
+          final minutes = remaining.inMinutes;
+          final seconds = remaining.inSeconds.remainder(60);
+          label =
+              '${l10n.tr('sleepTimer')}: ${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+        }
 
         return Container(
           margin: const EdgeInsets.only(top: 12),
@@ -34,7 +42,7 @@ class SleepTimerIndicator extends StatelessWidget {
               Icon(Icons.bedtime_rounded, size: 15, color: colorScheme.primary),
               const SizedBox(width: 8),
               Text(
-                '${l10n.tr('sleepTimer')}: ${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}',
+                label,
                 style: TextStyle(
                   fontSize: 12.5,
                   fontFeatures: const [FontFeature.tabularFigures()],

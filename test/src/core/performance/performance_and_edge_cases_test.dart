@@ -36,7 +36,8 @@ void main() {
         return SongModel({
           '_id': i + 1,
           'title': 'Song $i',
-          '_data': '${sep}storage${sep}Music${sep}Folder_$folderIdx${sep}track_$i.mp3',
+          '_data':
+              '${sep}storage${sep}Music${sep}Folder_$folderIdx${sep}track_$i.mp3',
         });
       });
 
@@ -45,44 +46,44 @@ void main() {
       sw.stop();
 
       expect(groups.length, 200);
-      expect(
-        groups.fold<int>(0, (sum, g) => sum + g.songs.length),
-        10000,
-      );
+      expect(groups.fold<int>(0, (sum, g) => sum + g.songs.length), 10000);
       expect(sw.elapsedMilliseconds, lessThan(1000));
     });
 
-    test('LrcParser handles 2,000-line multi-timestamp LRC quickly and accurately', () {
-      final buffer = StringBuffer();
-      for (var i = 1999; i >= 0; i--) {
-        final min = (i ~/ 60).toString().padLeft(2, '0');
-        final sec = (i % 60).toString().padLeft(2, '0');
-        buffer.writeln('[$min:$sec.50] Line $i');
-      }
-      buffer.writeln('[invalid] should be ignored');
-      buffer.writeln('');
+    test(
+      'LrcParser handles 2,000-line multi-timestamp LRC quickly and accurately',
+      () {
+        final buffer = StringBuffer();
+        for (var i = 1999; i >= 0; i--) {
+          final min = (i ~/ 60).toString().padLeft(2, '0');
+          final sec = (i % 60).toString().padLeft(2, '0');
+          buffer.writeln('[$min:$sec.50] Line $i');
+        }
+        buffer.writeln('[invalid] should be ignored');
+        buffer.writeln('');
 
-      final sw = Stopwatch()..start();
-      final lines = LrcParser.parse(buffer.toString());
-      final idxStart = LrcParser.activeLineIndex(lines, Duration.zero);
-      final idxMid = LrcParser.activeLineIndex(
-        lines,
-        const Duration(minutes: 16, seconds: 40, milliseconds: 500),
-      );
-      final idxEnd = LrcParser.activeLineIndex(
-        lines,
-        const Duration(hours: 2),
-      );
-      sw.stop();
+        final sw = Stopwatch()..start();
+        final lines = LrcParser.parse(buffer.toString());
+        final idxStart = LrcParser.activeLineIndex(lines, Duration.zero);
+        final idxMid = LrcParser.activeLineIndex(
+          lines,
+          const Duration(minutes: 16, seconds: 40, milliseconds: 500),
+        );
+        final idxEnd = LrcParser.activeLineIndex(
+          lines,
+          const Duration(hours: 2),
+        );
+        sw.stop();
 
-      expect(lines.length, 2000);
-      expect(lines.first.text, 'Line 0');
-      expect(lines.last.text, 'Line 1999');
-      expect(idxStart, -1);
-      expect(idxMid, 1000);
-      expect(idxEnd, 1999);
-      expect(sw.elapsedMilliseconds, lessThan(500));
-    });
+        expect(lines.length, 2000);
+        expect(lines.first.text, 'Line 0');
+        expect(lines.last.text, 'Line 1999');
+        expect(idxStart, -1);
+        expect(idxMid, 1000);
+        expect(idxEnd, 1999);
+        expect(sw.elapsedMilliseconds, lessThan(500));
+      },
+    );
 
     test('M3uHelper encodes and parses 5,000 tracks within budget', () {
       final songs = List<SongModel>.generate(

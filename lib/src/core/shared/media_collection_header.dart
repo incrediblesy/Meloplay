@@ -5,7 +5,61 @@ import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/shared/cached_artwork.dart';
 import 'package:meloplay/src/core/shared/marquee_text.dart';
 import 'package:meloplay/src/core/shared/play_shuffle_bar.dart';
+import 'package:meloplay/src/core/theme/theme_colors.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
+
+/// Formats total runtime across [songs] as a concise label (e.g. `42 min`, `1 hr 12 min`).
+String formatTotalRuntime(List<SongModel> songs) {
+  final totalMs = songs.fold<int>(0, (sum, s) => sum + (s.duration ?? 0));
+  if (totalMs <= 0) return '';
+  final totalMinutes = (totalMs / 60000).round();
+  if (totalMinutes < 1) {
+    final secs = (totalMs / 1000).round();
+    return '${secs}s';
+  }
+  final hours = totalMinutes ~/ 60;
+  final mins = totalMinutes % 60;
+  if (hours == 0) return '$mins min';
+  if (mins == 0) return '$hours hr';
+  return '$hours hr $mins min';
+}
+
+/// Builds a subtle palette-tinted top gradient matching `PlayerPage` for
+/// collection detail screens (`AlbumPage`, `ArtistPage`).
+LinearGradient buildCollectionAmbientGradient(
+  BuildContext context,
+  Color? ambientColor,
+) {
+  if (ambientColor == null) {
+    return ThemeColors.gradient(context);
+  }
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  final isAmoled = ThemeColors.isAmoled(context);
+  if (isDark) {
+    final base = isAmoled ? const Color(0xFF000000) : const Color(0xFF0B0B10);
+    final bottom = isAmoled ? const Color(0xFF000000) : const Color(0xFF08080C);
+    final topTint = Color.alphaBlend(
+      ambientColor.withValues(alpha: isAmoled ? 0.22 : 0.34),
+      isAmoled ? const Color(0xFF050508) : const Color(0xFF0E0E14),
+    );
+    return LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      stops: const [0.0, 0.38, 1.0],
+      colors: [topTint, base, bottom],
+    );
+  }
+  final topTint = Color.alphaBlend(
+    ambientColor.withValues(alpha: 0.16),
+    const Color(0xFFF6F7FB),
+  );
+  return LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    stops: const [0.0, 0.36, 1.0],
+    colors: [topTint, const Color(0xFFFAFAFC), const Color(0xFFFFFFFF)],
+  );
+}
 
 /// Shared hero header for Album, Artist, and collection detail screens.
 class MediaCollectionHeader extends StatelessWidget {
@@ -20,6 +74,7 @@ class MediaCollectionHeader extends StatelessWidget {
     this.artworkSize = 172,
     this.isCircular = false,
     this.placeholderIcon = Icons.album_rounded,
+    this.ambientColor,
   });
 
   final int id;
@@ -31,6 +86,7 @@ class MediaCollectionHeader extends StatelessWidget {
   final double artworkSize;
   final bool isCircular;
   final IconData placeholderIcon;
+  final Color? ambientColor;
 
   @override
   Widget build(BuildContext context) {
@@ -61,8 +117,12 @@ class MediaCollectionHeader extends StatelessWidget {
         borderRadius: isCircular ? null : BorderRadius.circular(radius),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.14),
-            blurRadius: 24,
+            color: (ambientColor ?? Colors.black).withValues(
+              alpha: ambientColor != null
+                  ? (isDark ? 0.38 : 0.24)
+                  : (isDark ? 0.45 : 0.14),
+            ),
+            blurRadius: 28,
             offset: const Offset(0, 12),
           ),
         ],

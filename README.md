@@ -4,14 +4,14 @@ A clean, fast, offline-first local music player for Android built with Flutter a
 
 ## Highlights
 
-- **Smooth Audio Playback** — Powered by `just_audio` and `audio_service` with fade-in/fade-out transitions, gapless/queue playback, smart back-button restart threshold vs. swipe-to-previous, playback speed control, shuffle, repeat modes, and monochrome notification/lock-screen controls (with scoped-storage-safe album artwork caching and Android Scoped Storage track deletion).
-- **Native Android MediaStore Engine** — Zero third-party query plugins: custom background-threaded Kotlin `MediaLibraryPlugin` querying `MediaStore.Audio.*` and `ContentResolver.loadThumbnail` directly for fast, reliable library scans on Android 7–16.
-- **Rich Library Browsing** — Browse by **Songs** (with A–Z fast scrubber and inline Play All / Shuffle / Sort controls), **Albums** (track-numbered & ordered), **Artists**, **Genres**, **Folders**, and **Playlists**, plus multi-field sorting and live search across tracks, artists, albums, and genres.
-- **Playlists & Smart Collections** — Create, rename, and delete playlists; bulk-select songs via long-press; import and export `.m3u` playlists; and explore **Liked Songs**, **Recently Played**, **Most Played** (with play-count-weighted listening insights), and **Recently Added**.
+- **Smooth Audio Playback & Revamped Player** — Powered by `just_audio` and `audio_service` with fade-in/fade-out transitions, gapless/queue playback, live horizontal swipe-to-skip artwork, audio quality badge (`FLAC • 1024 kbps`), tap-to-open Album/Artist, SeekBar remaining-time toggle, playback speed control, shuffle, repeat modes, and monochrome notification/lock-screen controls.
+- **Native Android MediaStore Engine** — Zero third-party query plugins: custom background-threaded Kotlin `MediaLibraryPlugin` querying `MediaStore.Audio.*` (including `year`, `bitrate`, `mimeType`, `albumArtist`, `discNumber`), `ContentResolver.loadThumbnail`, Scoped Storage track deletion, and live `ContentObserver` auto-refresh on Android 7–16.
+- **Rich Library Browsing & Unified Collection Headers** — Browse **Songs** (adaptive 2-column layout on wide screens, A–Z fast scrubber, active sort pill with direction, bulk multi-select with Play Next / Queue / Playlist / Delete), **Albums** & **Artists** (Grid ↔ List toggle, sorting), **Genres**, **Folders** (artwork thumbnails), and **Playlists**, plus **Search** with category filter pills & recent search history, tap-active-tab scroll-to-top, and palette-tinted ambient collapsing headers across every collection screen.
+- **Playlists & Smart Collections** — Create, rename, and delete playlists; save the current queue as a playlist in one tap; import/export `.m3u` playlists; and explore **Liked Songs**, **Recently Played**, **Most Played** (with play-count-weighted listening insights), and **Recently Added**.
 - **Material You Home Screen Widget** — Compact 4×1 / 4×2 home screen widget with dynamic Material You theming, rounded artwork, and instant media-button playback controls that work even when the app is backgrounded.
-- **In-Player Queue & Metadata** — Flicker-free reorderable **Up Next** bottom sheet (auto-scrolling to the active track), full queue management, and a detailed **Track Details** sheet.
+- **In-Player Queue & Metadata** — Flicker-free reorderable **Up Next** bottom sheet (auto-scrolling to the active track) with one-tap Save as Playlist, full queue management, and a detailed **Track Details** sheet.
 - **Immersive Synced & Online Lyrics** — In-player lyrics view over the ambient artwork gradient with live line highlighting, tap-to-seek, offline-first `.lrc` sidecar + Hive caching, and automatic **LRCLIB** online lyrics lookup (synced, plain, and instrumental).
-- **5-Band Equalizer & Sleep Timer** — Built-in Android audio equalizer with presets, custom bands (including idle-state persistence), and a configurable sleep timer.
+- **5-Band Equalizer & Sleep Timer** — Built-in Android audio equalizer with presets, live glowing dock state, custom bands (including idle-state persistence), and a sleep timer with **End of track** + duration presets.
 - **Material 3, Material You & Alternate App Icons** — Light, Dark, System, **Pure Black (AMOLED)**, and **Material You** wallpaper dynamic colors (`dynamic_color`), locally bundled `Inter` typography (zero cold-start font fetches), vector adaptive icons (with Android 13+ monochrome themed icon), and switchable alternate launcher icons (**Violet**, **Midnight**, **Emerald**, **Sunset**).
 - **High-Refresh-Rate Performance** — Android 90/120Hz display mode support, concurrency-throttled LRU artwork caching, persistent tab state (`IndexedStack` + `AutomaticKeepAliveClientMixin`), and `InheritedModel`-based `CurrentSongScope` for jank-free scrolling.
 - **Multi-Language Localization & In-App Updates** — Full UI localization in **English**, **Русский**, **O‘zbekcha**, and **Español** (verified by `tool/l10n_audit.dart` + automated key-parity tests), plus GitHub Releases in-app update checks.
@@ -72,9 +72,10 @@ lib/src/
 │   └── theme/       # Design tokens (AppSpacing, AppRadius, AppSizing), AppThemeData, ThemeColors
 └── features/
     ├── config/      # Settings, Themes & App Icons, Equalizer, Scan & Folder Blacklist, LocaleCubit, ThemeBloc
-    ├── home/        # Home, Search, Library tabs (Songs, Albums, Artists, Genres, Folders, Playlists)
+    ├── home/        # Home, Library tabs (Songs, Albums, Artists, Genres, Folders, Playlists) & detail pages
     ├── player/      # Full-screen Player, Immersive Lyrics, Queue, PlayerBloc
-    └── playlists/   # Favorites, Recents, Most Played, Recently Added, Playlist Details, Manage Playlist
+    ├── playlists/   # Favorites, Recents, Most Played, Recently Added, Playlist Details, Manage Playlist
+    └── search/      # Dedicated SearchBloc, SearchRepository, and SearchPage with category filters & history
 ```
 
 ---

@@ -17,7 +17,7 @@ Follow these conventions whenever adding or refactoring code in `lib/src/`.
 - **No UI calls in services/repositories**: Never call `AppSnackBar`, `ScaffoldMessenger`, `Navigator`, or `BuildContext` APIs from services or repositories. Return typed results/failures or emit state so the UI layer handles feedback.
 
 ## 2. Feature Folder Structure
-Organize each feature under `lib/src/features/<feature>/` (`config`, `home`, `player`, `playlists`):
+Organize each feature under `lib/src/features/<feature>/` (`config`, `home`, `player`, `playlists`, `search`):
 ```text
 <feature>/
 ├── bloc/           # BLoCs or Cubits + immutable Equatable states

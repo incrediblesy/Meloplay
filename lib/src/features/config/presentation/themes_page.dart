@@ -142,14 +142,52 @@ class ThemesPage extends StatelessWidget {
                   ),
                 ),
               ),
+              const SizedBox(height: AppSpacing.sm),
+              Material(
+                color: ThemeColors.cardSurface(context),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.card),
+                  side: BorderSide(color: ThemeColors.borderColor(context)),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: SwitchListTile(
+                  dense: true,
+                  value: state.useArtworkColor,
+                  onChanged: (value) => context.read<ThemeBloc>().add(
+                    ToggleArtworkColor(value),
+                  ),
+                  secondary: Icon(
+                    Icons.palette_outlined,
+                    size: AppSizing.iconMd,
+                    color: colorScheme.primary,
+                  ),
+                  title: Text(
+                    l10n.tr('followNowPlaying'),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    l10n.tr('followNowPlayingSub'),
+                    style: TextStyle(
+                      fontSize: AppSizing.caption,
+                      color: colorScheme.onSurface.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ),
+              ),
               const SizedBox(height: 18),
               _sectionLabel(l10n.tr('accentColor'), colorScheme),
               const SizedBox(height: AppSpacing.sm),
               IgnorePointer(
-                ignoring: state.useDynamicColor,
+                ignoring: state.useDynamicColor || state.useArtworkColor,
                 child: AnimatedOpacity(
                   duration: const Duration(milliseconds: 220),
-                  opacity: state.useDynamicColor ? 0.42 : 1.0,
+                  opacity:
+                      (state.useDynamicColor || state.useArtworkColor)
+                          ? 0.42
+                          : 1.0,
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       final crossAxisCount = constraints.maxWidth >= 600

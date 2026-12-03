@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/helpers/artwork_color_extractor.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/router/app_router.dart';
 import 'package:meloplay/src/core/shared/current_song_scope.dart';
@@ -25,6 +26,26 @@ class MyApp extends StatefulWidget {
 class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   ColorScheme? _lightDynamic;
   ColorScheme? _darkDynamic;
+  int? _lastArtworkSongId;
+
+  void _syncArtworkAccent(String? songIdRaw) {
+    final songId = songIdRaw != null ? int.tryParse(songIdRaw) : null;
+    if (songId == null || songId == _lastArtworkSongId) return;
+    _lastArtworkSongId = songId;
+
+    final cached = ArtworkColorExtractor.peek(songId);
+    if (cached != null) {
+      context.read<ThemeBloc>().add(UpdateArtworkColor(cached));
+      return;
+    }
+
+    unawaited(
+      ArtworkColorExtractor.extractForSong(songId).then((color) {
+        if (!mounted || _lastArtworkSongId != songId) return;
+        context.read<ThemeBloc>().add(UpdateArtworkColor(color));
+      }),
+    );
+  }
 
   @override
   void initState() {
@@ -75,44 +96,70 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       builder: (context, locale) {
         return BlocBuilder<ThemeBloc, ThemeState>(
           builder: (context, state) {
-            final accent = AppAccents.byName(state.accentName);
-            return MaterialApp(
-              debugShowCheckedModeBanner: false,
-              title: 'Meloplay',
-              locale: locale,
-              supportedLocales: AppLocalizations.supportedLocales,
-              localizationsDelegates: const [
-                AppLocalizations.delegate,
-                GlobalMaterialLocalizations.delegate,
-                GlobalWidgetsLocalizations.delegate,
-                AppLocalizations.fallbackCupertinoDelegate,
-              ],
-              themeMode: state.themeMode,
-              theme: AppThemeData.build(
-                accent: accent,
-                brightness: Brightness.light,
-                dynamicColorScheme: state.useDynamicColor
-                    ? _lightDynamic
-                    : null,
-              ),
-              darkTheme: AppThemeData.build(
-                accent: accent,
-                brightness: Brightness.dark,
-                amoledBlack: state.amoledBlack,
-                dynamicColorScheme: state.useDynamicColor ? _darkDynamic : null,
-              ),
-              builder: (context, child) {
-                return BlocSelector<PlayerBloc, PlayerState, String?>(
-                  selector: (playerState) => playerState.currentSong?.id,
-                  builder: (context, currentSongId) {
-                    return CurrentSongScope(
-                      currentSongId: currentSongId,
-                      child: child ?? const SizedBox.shrink(),
-                    );
-                  },
-                );
+            final baseAccent = AppAccents.byName(state.accentName);
+            final effectiveAccent =
+                state.useArtworkColor && state.artworkSeedColor != null
+                ? AppAccent(
+                    name: 'Artwork',
+                    seedColor: state.artworkSeedColor!,
+                  )
+                : baseAccent;
+
+            return BlocListener<PlayerBloc, PlayerState>(
+              listenWhen: (prev, curr) =>
+                  prev.currentSong?.id != curr.currentSong?.id,
+              listener: (context, playerState) {
+                if (state.useArtworkColor) {
+                  _syncArtworkAccent(playerState.currentSong?.id);
+                }
               },
-              onGenerateRoute: AppRouter.generateRoute,
+              child: MaterialApp(
+                debugShowCheckedModeBanner: false,
+                title: 'Meloplay',
+                locale: locale,
+                supportedLocales: AppLocalizations.supportedLocales,
+                localizationsDelegates: const [
+                  AppLocalizations.delegate,
+                  GlobalMaterialLocalizations.delegate,
+                  GlobalWidgetsLocalizations.delegate,
+                  AppLocalizations.fallbackCupertinoDelegate,
+                ],
+                themeMode: state.themeMode,
+                theme: AppThemeData.build(
+                  accent: effectiveAccent,
+                  brightness: Brightness.light,
+                  dynamicColorScheme: state.useDynamicColor
+                      ? _lightDynamic
+                      : null,
+                ),
+                darkTheme: AppThemeData.build(
+                  accent: effectiveAccent,
+                  brightness: Brightness.dark,
+                  amoledBlack: state.amoledBlack,
+                  dynamicColorScheme: state.useDynamicColor
+                      ? _darkDynamic
+                      : null,
+                ),
+                builder: (context, child) {
+                  return BlocSelector<PlayerBloc, PlayerState, String?>(
+                    selector: (playerState) => playerState.currentSong?.id,
+                    builder: (context, currentSongId) {
+                      if (!state.useArtworkColor) {
+                        _lastArtworkSongId = null;
+                      } else if (currentSongId != null) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted) _syncArtworkAccent(currentSongId);
+                        });
+                      }
+                      return CurrentSongScope(
+                        currentSongId: currentSongId,
+                        child: child ?? const SizedBox.shrink(),
+                      );
+                    },
+                  );
+                },
+                onGenerateRoute: AppRouter.generateRoute,
+              ),
             );
           },
         );

@@ -28,6 +28,10 @@ class AppAccents {
     name: 'Emerald',
     seedColor: Color(0xFF10B981),
   );
+  static const AppAccent sunset = AppAccent(
+    name: 'Sunset',
+    seedColor: Color(0xFFF97316),
+  );
   static const AppAccent amber = AppAccent(
     name: 'Amber',
     seedColor: Color(0xFFF59E0B),
@@ -61,6 +65,7 @@ class AppAccents {
     violet,
     ocean,
     emerald,
+    sunset,
     amber,
     rose,
     crimson,
@@ -76,7 +81,8 @@ class AppAccents {
       'Purple' => violet.name,
       'Blue' => ocean.name,
       'Green' => emerald.name,
-      'Orange' || 'Yellow' => amber.name,
+      'Orange' => sunset.name,
+      'Yellow' => amber.name,
       'Pink' => rose.name,
       'Red' => crimson.name,
       'Teal' => cyan.name,

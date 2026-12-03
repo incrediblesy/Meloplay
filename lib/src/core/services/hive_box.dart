@@ -5,6 +5,7 @@ class HiveBox {
   static const String themeModeKey = 'themeMode';
   static const String amoledBlackKey = 'amoledBlack';
   static const String dynamicColorKey = 'dynamicColor';
+  static const String artworkColorKey = 'artworkColor';
   static const String localeKey = 'locale';
 
   static const String favoriteSongsKey = 'favoriteSongs';

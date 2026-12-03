@@ -2,7 +2,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/theme/app_accent.dart';
 import 'package:meloplay/src/core/theme/design_tokens.dart';
-import 'package:meloplay/src/core/theme/themes.dart';
 
 class AppThemeData {
   const AppThemeData._();
@@ -14,11 +13,16 @@ class AppThemeData {
     ColorScheme? dynamicColorScheme,
   }) {
     final isDark = brightness == Brightness.dark;
+    final isMonochrome =
+        dynamicColorScheme == null && accent == AppAccents.monochrome;
     final colorScheme =
         dynamicColorScheme ??
         ColorScheme.fromSeed(
           seedColor: accent.seedColor,
           brightness: brightness,
+          dynamicSchemeVariant: isMonochrome
+              ? DynamicSchemeVariant.monochrome
+              : DynamicSchemeVariant.fidelity,
         );
 
     final ext = MeloplayThemeExtension.fromAccent(
@@ -29,10 +33,20 @@ class AppThemeData {
     );
 
     final scaffoldBg = isDark
-        ? (amoledBlack ? const Color(0xFF000000) : const Color(0xFF0B0B10))
-        : const Color(0xFFFAFAFC);
+        ? (amoledBlack
+              ? const Color(0xFF000000)
+              : (isMonochrome
+                    ? const Color(0xFF0C0C0C)
+                    : const Color(0xFF0B0B10)))
+        : (isMonochrome ? const Color(0xFFFAFAFA) : const Color(0xFFFAFAFC));
     final sheetSurface = isDark
-        ? (amoledBlack ? const Color(0xFF0E0E13) : const Color(0xFF15151E))
+        ? (amoledBlack
+              ? (isMonochrome
+                    ? const Color(0xFF0D0D0D)
+                    : const Color(0xFF0E0E13))
+              : (isMonochrome
+                    ? const Color(0xFF161616)
+                    : const Color(0xFF15151E)))
         : const Color(0xFFFFFFFF);
     final sliderInactive = isDark
         ? Colors.white.withValues(alpha: 0.18)
@@ -133,16 +147,9 @@ class AppThemeData {
     );
   }
 
-  /// Legacy compatibility wrapper.
+  /// Default dark theme helper.
   static ThemeData getTheme() => build(
     accent: AppAccents.violet,
     brightness: Brightness.dark,
-  );
-
-  /// Legacy compatibility wrapper.
-  static ThemeData fromTheme(AbstractThemeColor theme) => build(
-    accent: AppAccents.byName(theme.themeName),
-    brightness: theme.brightness,
-    amoledBlack: theme.themeName == BlackTheme.name,
   );
 }

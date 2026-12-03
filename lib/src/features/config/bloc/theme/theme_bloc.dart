@@ -30,7 +30,38 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
 
     on<ToggleDynamicColor>((event, emit) async {
       await _storage.setValue(HiveBox.dynamicColorKey, event.enabled);
-      emit(state.copyWith(useDynamicColor: event.enabled));
+      if (event.enabled && state.useArtworkColor) {
+        await _storage.setValue(HiveBox.artworkColorKey, false);
+      }
+      emit(
+        state.copyWith(
+          useDynamicColor: event.enabled,
+          useArtworkColor: event.enabled ? false : null,
+        ),
+      );
+    });
+
+    on<ToggleArtworkColor>((event, emit) async {
+      await _storage.setValue(HiveBox.artworkColorKey, event.enabled);
+      if (event.enabled && state.useDynamicColor) {
+        await _storage.setValue(HiveBox.dynamicColorKey, false);
+      }
+      emit(
+        state.copyWith(
+          useArtworkColor: event.enabled,
+          useDynamicColor: event.enabled ? false : null,
+        ),
+      );
+    });
+
+    on<UpdateArtworkColor>((event, emit) {
+      if (event.color == state.artworkSeedColor) return;
+      emit(
+        state.copyWith(
+          artworkSeedColor: event.color,
+          clearArtworkSeedColor: event.color == null,
+        ),
+      );
     });
 
     on<ChangeTheme>((event, emit) async {
@@ -89,11 +120,17 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
       defaultValue: false,
     );
 
+    final useArtworkColor = storage.getValue<bool>(
+      HiveBox.artworkColorKey,
+      defaultValue: false,
+    );
+
     return ThemeState(
       accentName: accent.name,
       themeMode: mode,
       amoledBlack: amoled,
       useDynamicColor: useDynamicColor,
+      useArtworkColor: useArtworkColor && !useDynamicColor,
     );
   }
 }

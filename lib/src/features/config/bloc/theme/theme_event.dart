@@ -23,6 +23,16 @@ final class ToggleDynamicColor extends ThemeEvent {
   final bool enabled;
 }
 
+final class ToggleArtworkColor extends ThemeEvent {
+  ToggleArtworkColor(this.enabled);
+  final bool enabled;
+}
+
+final class UpdateArtworkColor extends ThemeEvent {
+  UpdateArtworkColor(this.color);
+  final Color? color;
+}
+
 /// Legacy event kept for backwards compatibility.
 final class ChangeTheme extends ThemeEvent {
   ChangeTheme(this.theme);

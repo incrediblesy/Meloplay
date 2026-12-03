@@ -3,18 +3,33 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/theme/app_accent.dart';
 import 'package:meloplay/src/core/theme/app_theme_data.dart';
 import 'package:meloplay/src/core/theme/design_tokens.dart';
-import 'package:meloplay/src/core/theme/themes.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Themes & AppThemeData', () {
     test('AppAccents resolves curated accents and legacy theme names', () {
-      expect(AppAccents.values.length, 10);
+      expect(AppAccents.values.length, 11);
       expect(AppAccents.byName('Unknown'), AppAccents.violet);
       expect(AppAccents.byName('Purple'), AppAccents.violet);
       expect(AppAccents.byName('Blue'), AppAccents.ocean);
       expect(AppAccents.byName('Green'), AppAccents.emerald);
+      expect(AppAccents.byName('Orange'), AppAccents.sunset);
+    });
+
+    test('Monochrome uses true grayscale neutral scheme', () {
+      final dark = AppThemeData.build(
+        accent: AppAccents.monochrome,
+        brightness: Brightness.dark,
+      );
+      final light = AppThemeData.build(
+        accent: AppAccents.monochrome,
+        brightness: Brightness.light,
+      );
+      expect(dark.colorScheme.primary.r, closeTo(dark.colorScheme.primary.g, 0.01));
+      expect(dark.colorScheme.primary.g, closeTo(dark.colorScheme.primary.b, 0.01));
+      expect(light.colorScheme.primary.r, closeTo(light.colorScheme.primary.g, 0.01));
+      expect(light.colorScheme.primary.g, closeTo(light.colorScheme.primary.b, 0.01));
     });
 
     test('AppThemeData.build works for every accent in light, dark, and AMOLED', () {
@@ -58,7 +73,6 @@ void main() {
       final mid = a.lerp(b, 0.5);
       expect(mid, isA<MeloplayThemeExtension>());
       expect(mid.primaryColor, isNot(a.primaryColor));
-      expect(Themes.getThemeByName(WhiteTheme.name), isA<WhiteTheme>());
     });
   });
 }

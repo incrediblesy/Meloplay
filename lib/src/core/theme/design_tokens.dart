@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/theme/app_accent.dart';
-import 'package:meloplay/src/core/theme/themes.dart';
 
 /// Consistent spacing scale across Meloplay.
 class AppSpacing {
@@ -104,28 +103,36 @@ class MeloplayThemeExtension extends ThemeExtension<MeloplayThemeExtension> {
     bool amoledBlack = false,
   }) {
     final isDark = brightness == Brightness.dark;
+    final isMonochrome = accent == AppAccents.monochrome;
 
     if (!isDark) {
-      final topTint = Color.alphaBlend(
-        colorScheme.primary.withValues(alpha: 0.08),
-        const Color(0xFFF6F7FB),
-      );
+      final baseBg = isMonochrome
+          ? const Color(0xFFFAFAFA)
+          : const Color(0xFFFAFAFC);
+      final topTint = isMonochrome
+          ? const Color(0xFFF3F3F3)
+          : Color.alphaBlend(
+              colorScheme.primary.withValues(alpha: 0.08),
+              const Color(0xFFF6F7FB),
+            );
       return MeloplayThemeExtension(
-        primaryColor: const Color(0xFFFAFAFC),
+        primaryColor: baseBg,
         secondaryColor: colorScheme.primary,
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           stops: const [0.0, 0.34, 1.0],
-          colors: [topTint, const Color(0xFFFAFAFC), const Color(0xFFFFFFFF)],
+          colors: [topTint, baseBg, const Color(0xFFFFFFFF)],
         ),
         surfaceColor: Colors.black.withValues(alpha: 0.035),
         surfaceHoverColor: Colors.black.withValues(alpha: 0.06),
         cardSurface: Colors.black.withValues(alpha: 0.035),
-        miniPlayerSurface: Color.alphaBlend(
-          colorScheme.primary.withValues(alpha: 0.04),
-          const Color(0xFFFDFDFF),
-        ),
+        miniPlayerSurface: isMonochrome
+            ? const Color(0xFFF7F7F7)
+            : Color.alphaBlend(
+                colorScheme.primary.withValues(alpha: 0.04),
+                const Color(0xFFFDFDFF),
+              ),
         navBarSurface: const Color(0xFFFFFFFF),
         borderColor: Colors.black.withValues(alpha: 0.08),
         dividerColor: Colors.black.withValues(alpha: 0.08),
@@ -139,17 +146,19 @@ class MeloplayThemeExtension extends ThemeExtension<MeloplayThemeExtension> {
 
     final baseSurface = amoledBlack
         ? const Color(0xFF000000)
-        : const Color(0xFF0B0B10);
+        : (isMonochrome ? const Color(0xFF0C0C0C) : const Color(0xFF0B0B10));
     final bottomSurface = amoledBlack
         ? const Color(0xFF000000)
-        : const Color(0xFF08080C);
-    final topTint = Color.alphaBlend(
-      colorScheme.primary.withValues(alpha: amoledBlack ? 0.12 : 0.18),
-      amoledBlack ? const Color(0xFF050508) : const Color(0xFF101018),
-    );
+        : (isMonochrome ? const Color(0xFF080808) : const Color(0xFF08080C));
+    final topTint = isMonochrome
+        ? (amoledBlack ? const Color(0xFF000000) : const Color(0xFF161616))
+        : Color.alphaBlend(
+            colorScheme.primary.withValues(alpha: amoledBlack ? 0.06 : 0.16),
+            amoledBlack ? const Color(0xFF020204) : const Color(0xFF101018),
+          );
     final elevatedBase = amoledBlack
-        ? const Color(0xFF0A0A0E)
-        : const Color(0xFF12121A);
+        ? (isMonochrome ? const Color(0xFF0B0B0B) : const Color(0xFF0A0A0E))
+        : (isMonochrome ? const Color(0xFF141414) : const Color(0xFF12121A));
 
     return MeloplayThemeExtension(
       primaryColor: baseSurface,
@@ -163,10 +172,12 @@ class MeloplayThemeExtension extends ThemeExtension<MeloplayThemeExtension> {
       surfaceColor: Colors.white.withValues(alpha: amoledBlack ? 0.045 : 0.05),
       surfaceHoverColor: Colors.white.withValues(alpha: 0.10),
       cardSurface: Colors.white.withValues(alpha: amoledBlack ? 0.045 : 0.05),
-      miniPlayerSurface: Color.alphaBlend(
-        colorScheme.primary.withValues(alpha: amoledBlack ? 0.05 : 0.06),
-        elevatedBase,
-      ),
+      miniPlayerSurface: isMonochrome
+          ? elevatedBase
+          : Color.alphaBlend(
+              colorScheme.primary.withValues(alpha: amoledBlack ? 0.04 : 0.06),
+              elevatedBase,
+            ),
       navBarSurface: amoledBlack
           ? const Color(0xFF000000)
           : const Color(0xFF0E0E14),
@@ -177,17 +188,6 @@ class MeloplayThemeExtension extends ThemeExtension<MeloplayThemeExtension> {
       overlayColor: colorScheme.primary.withValues(alpha: 0.16),
       textColor: Colors.white.withValues(alpha: 0.90),
       amoledBlack: amoledBlack,
-    );
-  }
-
-  /// Backwards-compatible factory for legacy [AbstractThemeColor] instances.
-  factory MeloplayThemeExtension.fromTheme(AbstractThemeColor theme) {
-    final accent = AppAccents.byName(theme.themeName);
-    return MeloplayThemeExtension.fromAccent(
-      accent: accent,
-      brightness: theme.brightness,
-      colorScheme: theme.colorScheme,
-      amoledBlack: theme.themeName == BlackTheme.name,
     );
   }
 

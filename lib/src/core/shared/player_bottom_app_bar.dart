@@ -2,7 +2,6 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/core/helpers/artwork_color_extractor.dart';
 import 'package:meloplay/src/core/helpers/show_player_sheet.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/router/app_router.dart';
@@ -21,37 +20,13 @@ class PlayerBottomAppBar extends StatefulWidget {
 }
 
 class _PlayerBottomAppBarState extends State<PlayerBottomAppBar> {
-  int? _lastColorSongId;
-  Color? _artworkAccent;
   double _swipeOffsetX = 0;
-
-  void _resolveArtworkAccent(int songId) {
-    if (_lastColorSongId == songId) return;
-    _lastColorSongId = songId;
-    final cached = ArtworkColorExtractor.peek(songId);
-    if (cached != null) {
-      _artworkAccent = cached;
-      return;
-    }
-    ArtworkColorExtractor.extractForSong(songId).then((color) {
-      if (!mounted || _lastColorSongId != songId) return;
-      if (color != _artworkAccent) {
-        setState(() => _artworkAccent = color);
-      }
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
     return BlocSelector<PlayerBloc, PlayerState, MediaItem?>(
       selector: (state) => state.currentSong,
       builder: (context, mediaItem) {
-        if (mediaItem != null) {
-          final songId = int.tryParse(mediaItem.id);
-          if (songId != null) {
-            _resolveArtworkAccent(songId);
-          }
-        }
         return AnimatedSwitcher(
           duration: const Duration(milliseconds: 280),
           switchInCurve: Curves.easeOutCubic,
@@ -77,14 +52,8 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar> {
   Widget _buildBar(BuildContext context, MediaItem mediaItem) {
     final colorScheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final baseSurface = ThemeColors.miniPlayerSurface(context);
-    final accent = _artworkAccent ?? colorScheme.primary;
-    final barColor = _artworkAccent != null
-        ? Color.alphaBlend(
-            _artworkAccent!.withValues(alpha: isDark ? 0.10 : 0.06),
-            baseSurface,
-          )
-        : baseSurface;
+    final barColor = ThemeColors.miniPlayerSurface(context);
+    final accent = colorScheme.primary;
 
     final artworkWidget = CachedArtwork(
       id: int.tryParse(mediaItem.id) ?? 0,

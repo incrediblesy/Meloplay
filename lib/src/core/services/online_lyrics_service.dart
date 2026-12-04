@@ -44,7 +44,7 @@ class OnlineLyricsService {
   final Duration _timeout;
 
   static const String _userAgent =
-      'Meloplay/2.2.1 (https://github.com/incrediblesy/Meloplay)';
+      'Meloplay/2.2.2 (https://github.com/incrediblesy/Meloplay)';
 
   static final RegExp _noiseBrackets = RegExp(
     r'[\(\[\{][^)\]\}]*(official|video|audio|lyric|lyrics|visualizer|hd|hq|4k|remaster|kbps|flac|mp3|explicit|clean|version)[^)\]\}]*[\)\]\}]',

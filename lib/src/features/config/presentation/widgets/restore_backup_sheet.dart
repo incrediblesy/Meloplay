@@ -21,6 +21,7 @@ class RestoreBackupSheetContent extends StatefulWidget {
 
 class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
   final TextEditingController _controller = TextEditingController();
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -29,9 +30,11 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
   }
 
   Future<void> _restore() async {
+    if (_isLoading) return;
     final input = _controller.text.trim();
     if (input.isEmpty) return;
 
+    setState(() => _isLoading = true);
     try {
       String rawJson = input;
       if (!input.startsWith('{')) {
@@ -64,7 +67,10 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
       if (parent.mounted) {
         AppSnackBar.show(
           parent,
-          'Restored ${summary.playlistsCount} playlists & ${summary.favoritesCount} favorites',
+          AppLocalizations.of(parent).tr('restoredBackupSummary', {
+            'playlists': summary.playlistsCount,
+            'favorites': summary.favoritesCount,
+          }),
         );
       }
     } catch (e) {
@@ -74,6 +80,10 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
           '${AppLocalizations.of(context).tr('invalidBackup')}: $e',
           isError: true,
         );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
       }
     }
   }
@@ -97,7 +107,7 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
         ),
         const SizedBox(height: 14),
         FilledButton.icon(
-          onPressed: _restore,
+          onPressed: _isLoading ? null : _restore,
           icon: const Icon(Icons.restore_rounded),
           label: Text(AppLocalizations.of(context).tr('restore')),
         ),

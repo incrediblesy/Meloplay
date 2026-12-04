@@ -16,6 +16,7 @@ class BackupPayload {
     required this.playCounts,
     required this.settings,
     required this.playlists,
+    this.trackMetadata = const {},
   });
 
   final int version;
@@ -24,6 +25,7 @@ class BackupPayload {
   final Map<String, int> playCounts;
   final Map<String, dynamic> settings;
   final List<BackupPlaylist> playlists;
+  final Map<String, Map<String, dynamic>> trackMetadata;
 
   Map<String, dynamic> toJson() => {
     'version': version,
@@ -32,16 +34,37 @@ class BackupPayload {
     'playCounts': playCounts,
     'settings': settings,
     'playlists': playlists.map((p) => p.toJson()).toList(),
+    if (trackMetadata.isNotEmpty) 'trackMetadata': trackMetadata,
   };
 
   factory BackupPayload.fromJson(Map<String, dynamic> json) {
+    final rawVersion = json['version'];
+    if (rawVersion != null && rawVersion is! num) {
+      throw const FormatException('Invalid backup version');
+    }
+    final version = (rawVersion as num?)?.toInt() ?? 1;
+    if (version < 1 || version > BackupService.currentVersion) {
+      throw FormatException('Unsupported backup version: $version');
+    }
+
     final rawFavorites = json['favoriteIds'] as List<dynamic>? ?? const [];
     final rawCounts = json['playCounts'] as Map<String, dynamic>? ?? const {};
     final rawSettings = json['settings'] as Map<String, dynamic>? ?? const {};
     final rawPlaylists = json['playlists'] as List<dynamic>? ?? const [];
+    final rawMetadata =
+        json['trackMetadata'] as Map<String, dynamic>? ?? const {};
+
+    final trackMetadata = <String, Map<String, dynamic>>{};
+    for (final entry in rawMetadata.entries) {
+      if (entry.value is Map<dynamic, dynamic>) {
+        trackMetadata[entry.key] = Map<String, dynamic>.from(
+          entry.value as Map<dynamic, dynamic>,
+        );
+      }
+    }
 
     return BackupPayload(
-      version: (json['version'] as num?)?.toInt() ?? 1,
+      version: version,
       exportedAt: json['exportedAt'] as String? ?? '',
       favoriteIds: rawFavorites.map((e) => e.toString()).toList(),
       playCounts: rawCounts.map(
@@ -52,6 +75,7 @@ class BackupPayload {
           .whereType<Map<String, dynamic>>()
           .map(BackupPlaylist.fromJson)
           .toList(),
+      trackMetadata: trackMetadata,
     );
   }
 }
@@ -69,7 +93,7 @@ class BackupPlaylist {
     return BackupPlaylist(
       name: (json['name'] as String? ?? '').trim(),
       songs: rawSongs
-          .whereType<Map>()
+          .whereType<Map<dynamic, dynamic>>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList(),
     );
@@ -89,14 +113,49 @@ class BackupRestoreSummary {
 }
 
 class BackupService {
-  BackupService({AppStorage? storage, PlaylistDB? playlistDb})
-    : _storage = storage ?? sl<AppStorage>(),
-      _playlistDb = playlistDb ?? PlaylistDB();
+  BackupService({
+    AppStorage? storage,
+    PlaylistDB? playlistDb,
+    Future<List<SongModel>> Function()? loadLibrarySongs,
+  }) : _storage = storage ?? sl<AppStorage>(),
+       _playlistDb = playlistDb ?? PlaylistDB(),
+       _loadLibrarySongs = loadLibrarySongs ?? _defaultLoadLibrarySongs;
 
   final AppStorage _storage;
   final PlaylistDB _playlistDb;
+  final Future<List<SongModel>> Function() _loadLibrarySongs;
+
+  static Future<List<SongModel>> _defaultLoadLibrarySongs() =>
+      MediaLibrary().querySongs();
+
+  Future<List<SongModel>> _safeLoadLibrarySongs() async {
+    try {
+      return await _loadLibrarySongs();
+    } catch (_) {
+      return const <SongModel>[];
+    }
+  }
+
+  static String _baseNameLower(String path) =>
+      path.split(RegExp(r'[/\\]')).last.toLowerCase();
 
   static const int currentVersion = 1;
+
+  static const Set<String> allowedSettingsKeys = {
+    HiveBox.themeKey,
+    HiveBox.themeModeKey,
+    HiveBox.amoledBlackKey,
+    HiveBox.dynamicColorKey,
+    HiveBox.artworkColorKey,
+    HiveBox.localeKey,
+    HiveBox.minSongDurationKey,
+    HiveBox.minSongSizeKey,
+    HiveBox.excludedFoldersKey,
+    HiveBox.skipSilenceKey,
+    HiveBox.equalizerEnabledKey,
+    HiveBox.equalizerBandsKey,
+    HiveBox.equalizerPresetKey,
+  };
 
   static String encodeBackup(BackupPayload payload) =>
       const JsonEncoder.withIndent('  ').convert(payload.toJson());
@@ -130,36 +189,8 @@ class BackupService {
     );
 
     final settings = <String, dynamic>{
-      HiveBox.themeKey: _storage.getNullable<dynamic>(HiveBox.themeKey),
-      HiveBox.themeModeKey: _storage.getNullable<dynamic>(HiveBox.themeModeKey),
-      HiveBox.amoledBlackKey: _storage.getNullable<dynamic>(
-        HiveBox.amoledBlackKey,
-      ),
-      HiveBox.dynamicColorKey: _storage.getNullable<dynamic>(
-        HiveBox.dynamicColorKey,
-      ),
-      HiveBox.localeKey: _storage.getNullable<dynamic>(HiveBox.localeKey),
-      HiveBox.minSongDurationKey: _storage.getNullable<dynamic>(
-        HiveBox.minSongDurationKey,
-      ),
-      HiveBox.minSongSizeKey: _storage.getNullable<dynamic>(
-        HiveBox.minSongSizeKey,
-      ),
-      HiveBox.excludedFoldersKey: _storage.getNullable<dynamic>(
-        HiveBox.excludedFoldersKey,
-      ),
-      HiveBox.skipSilenceKey: _storage.getNullable<dynamic>(
-        HiveBox.skipSilenceKey,
-      ),
-      HiveBox.equalizerEnabledKey: _storage.getNullable<dynamic>(
-        HiveBox.equalizerEnabledKey,
-      ),
-      HiveBox.equalizerBandsKey: _storage.getNullable<dynamic>(
-        HiveBox.equalizerBandsKey,
-      ),
-      HiveBox.equalizerPresetKey: _storage.getNullable<dynamic>(
-        HiveBox.equalizerPresetKey,
-      ),
+      for (final key in allowedSettingsKeys)
+        key: _storage.getNullable<dynamic>(key),
     }..removeWhere((_, value) => value == null);
 
     final playlists = await _playlistDb.getPlaylists();
@@ -174,6 +205,22 @@ class BackupService {
       );
     }
 
+    final trackMetadata = <String, Map<String, dynamic>>{};
+    final trackedIds = <String>{...favoriteIds, ...playCounts.keys};
+    if (trackedIds.isNotEmpty) {
+      final librarySongs = await _safeLoadLibrarySongs();
+      for (final song in librarySongs) {
+        final key = song.id.toString();
+        if (trackedIds.contains(key)) {
+          trackMetadata[key] = {
+            'title': song.title,
+            'artist': song.artist ?? '',
+            'fileName': _baseNameLower(song.data),
+          };
+        }
+      }
+    }
+
     final payload = BackupPayload(
       version: currentVersion,
       exportedAt: DateTime.now().toIso8601String(),
@@ -181,6 +228,7 @@ class BackupService {
       playCounts: playCounts,
       settings: settings,
       playlists: backupPlaylists,
+      trackMetadata: trackMetadata,
     );
 
     return encodeBackup(payload);
@@ -197,57 +245,194 @@ class BackupService {
     final payload = decodeBackup(rawJson);
     await _playlistDb.init();
 
-    if (payload.favoriteIds.isNotEmpty) {
-      await _storage.setValue(HiveBox.favoriteSongsKey, payload.favoriteIds);
-    }
-
-    if (payload.playCounts.isNotEmpty) {
-      await _storage.setValue(HiveBox.playCountsKey, payload.playCounts);
-    }
-
-    const allowedSettingsKeys = {
-      HiveBox.themeKey,
-      HiveBox.themeModeKey,
-      HiveBox.amoledBlackKey,
-      HiveBox.dynamicColorKey,
-      HiveBox.localeKey,
-      HiveBox.minSongDurationKey,
-      HiveBox.minSongSizeKey,
-      HiveBox.excludedFoldersKey,
-      HiveBox.skipSilenceKey,
-      HiveBox.equalizerEnabledKey,
-      HiveBox.equalizerBandsKey,
-      HiveBox.equalizerPresetKey,
-    };
-    for (final entry in payload.settings.entries) {
-      if (allowedSettingsKeys.contains(entry.key)) {
-        await _storage.setValue(entry.key, entry.value);
+    final previousStorage = <String, dynamic>{};
+    void snapshotKey(String key) {
+      if (!previousStorage.containsKey(key)) {
+        previousStorage[key] = _storage.getNullable<dynamic>(key);
       }
     }
 
-    final existing = await _playlistDb.getPlaylists();
-    final existingNames = existing.map((p) => p.playlist.toLowerCase()).toSet();
+    final librarySongs = await _safeLoadLibrarySongs();
+    final remapper = _CrossDeviceSongMatcher(
+      librarySongs: librarySongs,
+      metadata: payload.trackMetadata,
+    );
+
+    final resolvedFavorites = remapper.remapFavoriteIds(payload.favoriteIds);
+    final resolvedPlayCounts = remapper.remapPlayCounts(payload.playCounts);
+
+    final createdPlaylistIds = <int>[];
     int restoredPlaylists = 0;
 
-    for (final playlist in payload.playlists) {
-      if (playlist.name.isEmpty ||
-          existingNames.contains(playlist.name.toLowerCase())) {
-        continue;
+    try {
+      if (resolvedFavorites.isNotEmpty) {
+        snapshotKey(HiveBox.favoriteSongsKey);
+        await _storage.setValue(HiveBox.favoriteSongsKey, resolvedFavorites);
       }
-      final id = await _playlistDb.createPlaylist(playlist.name);
-      if (id > 0) {
-        existingNames.add(playlist.name.toLowerCase());
-        for (final songMap in playlist.songs) {
-          await _playlistDb.addToPlaylist(id, SongModel(songMap));
+
+      if (resolvedPlayCounts.isNotEmpty) {
+        snapshotKey(HiveBox.playCountsKey);
+        await _storage.setValue(HiveBox.playCountsKey, resolvedPlayCounts);
+      }
+
+      for (final entry in payload.settings.entries) {
+        if (allowedSettingsKeys.contains(entry.key)) {
+          snapshotKey(entry.key);
+          await _storage.setValue(entry.key, entry.value);
         }
-        restoredPlaylists++;
       }
+
+      final existing = await _playlistDb.getPlaylists();
+      final existingNames = existing
+          .map((p) => p.playlist.toLowerCase())
+          .toSet();
+
+      for (final playlist in payload.playlists) {
+        if (playlist.name.isEmpty ||
+            existingNames.contains(playlist.name.toLowerCase())) {
+          continue;
+        }
+        final id = await _playlistDb.createPlaylist(playlist.name);
+        if (id > 0) {
+          createdPlaylistIds.add(id);
+          existingNames.add(playlist.name.toLowerCase());
+          for (final songMap in playlist.songs) {
+            await _playlistDb.addToPlaylist(
+              id,
+              remapper.resolvePlaylistSong(songMap),
+            );
+          }
+          restoredPlaylists++;
+        }
+      }
+    } catch (_) {
+      for (final entry in previousStorage.entries) {
+        if (entry.value == null) {
+          await _storage.deleteValue(entry.key);
+        } else {
+          await _storage.setValue(entry.key, entry.value);
+        }
+      }
+      for (final id in createdPlaylistIds) {
+        await _playlistDb.deletePlaylist(id);
+      }
+      rethrow;
     }
 
     return BackupRestoreSummary(
-      favoritesCount: payload.favoriteIds.length,
+      favoritesCount: resolvedFavorites.length,
       playlistsCount: restoredPlaylists,
-      playCountsCount: payload.playCounts.length,
+      playCountsCount: resolvedPlayCounts.length,
     );
+  }
+}
+
+class _CrossDeviceSongMatcher {
+  _CrossDeviceSongMatcher({
+    required List<SongModel> librarySongs,
+    required this.metadata,
+  }) : _byId = {for (final s in librarySongs) s.id.toString(): s},
+       _byFileName = _groupByFileName(librarySongs),
+       _byTitleArtist = _groupByTitleArtist(librarySongs);
+
+  final Map<String, Map<String, dynamic>> metadata;
+  final Map<String, SongModel> _byId;
+  final Map<String, List<SongModel>> _byFileName;
+  final Map<String, List<SongModel>> _byTitleArtist;
+
+  static Map<String, List<SongModel>> _groupByFileName(List<SongModel> songs) {
+    final map = <String, List<SongModel>>{};
+    for (final song in songs) {
+      final name = BackupService._baseNameLower(song.data);
+      if (name.isNotEmpty) {
+        map.putIfAbsent(name, () => []).add(song);
+      }
+    }
+    return map;
+  }
+
+  static Map<String, List<SongModel>> _groupByTitleArtist(
+    List<SongModel> songs,
+  ) {
+    final map = <String, List<SongModel>>{};
+    for (final song in songs) {
+      final key = _titleArtistKey(song.title, song.artist ?? '');
+      if (key != '|') {
+        map.putIfAbsent(key, () => []).add(song);
+      }
+    }
+    return map;
+  }
+
+  static String _titleArtistKey(String title, String artist) =>
+      '${title.trim().toLowerCase()}|${artist.trim().toLowerCase()}';
+
+  SongModel? _matchByMeta({
+    required String fileName,
+    required String title,
+    required String artist,
+  }) {
+    if (fileName.isNotEmpty) {
+      final candidates = _byFileName[fileName];
+      if (candidates != null && candidates.length == 1) {
+        return candidates.first;
+      }
+    }
+    final key = _titleArtistKey(title, artist);
+    if (key != '|') {
+      final candidates = _byTitleArtist[key];
+      if (candidates != null && candidates.length == 1) {
+        return candidates.first;
+      }
+    }
+    return null;
+  }
+
+  String resolveId(String originalId) {
+    if (_byId.isEmpty || _byId.containsKey(originalId)) {
+      return originalId;
+    }
+    final meta = metadata[originalId];
+    if (meta == null) return originalId;
+    final match = _matchByMeta(
+      fileName: (meta['fileName'] as String? ?? '').toLowerCase(),
+      title: meta['title'] as String? ?? '',
+      artist: meta['artist'] as String? ?? '',
+    );
+    return match != null ? match.id.toString() : originalId;
+  }
+
+  List<String> remapFavoriteIds(List<String> ids) {
+    final seen = <String>{};
+    final result = <String>[];
+    for (final id in ids) {
+      final resolved = resolveId(id);
+      if (seen.add(resolved)) {
+        result.add(resolved);
+      }
+    }
+    return result;
+  }
+
+  Map<String, int> remapPlayCounts(Map<String, int> counts) {
+    final result = <String, int>{};
+    counts.forEach((id, count) {
+      final resolved = resolveId(id);
+      result[resolved] = (result[resolved] ?? 0) + count;
+    });
+    return result;
+  }
+
+  SongModel resolvePlaylistSong(Map<String, dynamic> songMap) {
+    final song = SongModel(songMap);
+    if (_byId.isEmpty || _byId.containsKey(song.id.toString())) {
+      return song;
+    }
+    final match = _matchByMeta(
+      fileName: BackupService._baseNameLower(song.data),
+      title: song.title,
+      artist: song.artist ?? '',
+    );
+    return match ?? song;
   }
 }

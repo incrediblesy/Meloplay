@@ -20,20 +20,29 @@ class PermissionState extends Equatable {
 }
 
 class PermissionCubit extends Cubit<PermissionState> {
-  PermissionCubit({required MediaLibrary audioQuery})
-    : _audioQuery = audioQuery,
-      super(const PermissionState());
+  PermissionCubit({
+    required MediaLibrary audioQuery,
+    Future<void> Function()? ensureNotificationPermission,
+  }) : _audioQuery = audioQuery,
+       _ensureNotificationPermission =
+           ensureNotificationPermission ?? _defaultEnsureNotificationPermission,
+       super(const PermissionState());
 
   final MediaLibrary _audioQuery;
+  final Future<void> Function() _ensureNotificationPermission;
+
+  static Future<void> _defaultEnsureNotificationPermission() async {
+    if (await Permission.notification.isDenied) {
+      await Permission.notification.request();
+    }
+  }
 
   Future<void> checkAndRequest({bool retry = false}) async {
     emit(const PermissionState(status: MediaPermissionStatus.checking));
     try {
       final granted = await _audioQuery.checkAndRequest(retryRequest: retry);
       if (granted) {
-        if (await Permission.notification.isDenied) {
-          await Permission.notification.request();
-        }
+        await _ensureNotificationPermission();
         emit(const PermissionState(status: MediaPermissionStatus.granted));
       } else {
         emit(const PermissionState(status: MediaPermissionStatus.denied));

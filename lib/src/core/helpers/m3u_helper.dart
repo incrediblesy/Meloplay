@@ -25,6 +25,39 @@ class M3uHelper {
         .toList();
   }
 
+  /// Matches M3U track paths against [librarySongs] by exact path first, then
+  /// by filename only when the filename is unambiguous in the library.
+  static List<SongModel> matchLibrarySongs(
+    List<String> paths,
+    List<SongModel> librarySongs,
+  ) {
+    final byFullPath = <String, SongModel>{
+      for (final song in librarySongs) song.data: song,
+    };
+    final byFileName = <String, List<SongModel>>{};
+    for (final song in librarySongs) {
+      final fileName = _baseNameLower(song.data);
+      byFileName.putIfAbsent(fileName, () => []).add(song);
+    }
+
+    final matched = <SongModel>[];
+    for (final path in paths) {
+      final exact = byFullPath[path];
+      if (exact != null) {
+        matched.add(exact);
+        continue;
+      }
+      final candidates = byFileName[_baseNameLower(path)];
+      if (candidates != null && candidates.length == 1) {
+        matched.add(candidates.first);
+      }
+    }
+    return matched;
+  }
+
+  static String _baseNameLower(String path) =>
+      path.split(RegExp(r'[/\\]')).last.toLowerCase();
+
   static Future<File> writeTempM3u(String playlistName, List<SongModel> songs) async {
     final safeName = playlistName
         .replaceAll(RegExp(r'[^\w\s-]'), '')

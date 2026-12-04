@@ -15,14 +15,14 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   Timer? _sleepTimer;
   bool _isReorderingQueue = false;
 
-  StreamSubscription? _positionSub;
-  StreamSubscription? _indexSub;
-  StreamSubscription? _playingSub;
-  StreamSubscription? _durationSub;
-  StreamSubscription? _shuffleSub;
-  StreamSubscription? _loopSub;
-  StreamSubscription? _queueSub;
-  StreamSubscription? _speedSub;
+  StreamSubscription<dynamic>? _positionSub;
+  StreamSubscription<dynamic>? _indexSub;
+  StreamSubscription<dynamic>? _playingSub;
+  StreamSubscription<dynamic>? _durationSub;
+  StreamSubscription<dynamic>? _shuffleSub;
+  StreamSubscription<dynamic>? _loopSub;
+  StreamSubscription<dynamic>? _queueSub;
+  StreamSubscription<dynamic>? _speedSub;
 
   PlayerBloc(this._player) : super(const PlayerState()) {
     on<PlayerInit>(_onInit);

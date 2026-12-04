@@ -53,6 +53,7 @@ class MediaLibraryPlugin(
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingDeleteResult: MethodChannel.Result? = null
+    private var pendingDeleteUri: Uri? = null
     private var mediaObserver: ContentObserver? = null
     private var pendingNotifyRunnable: Runnable? = null
 
@@ -224,6 +225,7 @@ class MediaLibraryPlugin(
                 )
                 pendingDeleteResult?.success(false)
                 pendingDeleteResult = result
+                pendingDeleteUri = null
                 activity.startIntentSenderForResult(
                     pendingIntent.intentSender,
                     DELETE_REQUEST_CODE,
@@ -239,6 +241,7 @@ class MediaLibraryPlugin(
                 } catch (e: RecoverableSecurityException) {
                     pendingDeleteResult?.success(false)
                     pendingDeleteResult = result
+                    pendingDeleteUri = uri
                     activity.startIntentSenderForResult(
                         e.userAction.actionIntent.intentSender,
                         DELETE_REQUEST_CODE,
@@ -261,8 +264,19 @@ class MediaLibraryPlugin(
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
         if (requestCode != DELETE_REQUEST_CODE) return false
         val res = pendingDeleteResult
+        val uriToDelete = pendingDeleteUri
         pendingDeleteResult = null
-        res?.success(resultCode == Activity.RESULT_OK)
+        pendingDeleteUri = null
+        if (resultCode == Activity.RESULT_OK && uriToDelete != null) {
+            try {
+                val deleted = activity.contentResolver.delete(uriToDelete, null, null) > 0
+                res?.success(deleted)
+            } catch (e: Exception) {
+                res?.error("DELETE_FAILED", e.message, null)
+            }
+        } else {
+            res?.success(resultCode == Activity.RESULT_OK)
+        }
         return true
     }
 

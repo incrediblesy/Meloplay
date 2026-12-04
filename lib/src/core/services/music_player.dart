@@ -195,9 +195,9 @@ class JustAudioPlayer implements MusicPlayer {
     final newSource = _convertSingleToAudioSource(song);
     if (newSource == null) return;
 
+    await _player.insertAudioSource(insertIndex, newSource);
     _currentPlaylist.insert(insertIndex, song);
     _queueController.add(List.unmodifiable(_currentPlaylist));
-    await _player.insertAudioSource(insertIndex, newSource);
     _syncHandlerQueue();
     await savePlaylist();
   }
@@ -206,9 +206,9 @@ class JustAudioPlayer implements MusicPlayer {
   Future<void> removeFromQueue(int index) async {
     if (index < 0 || index >= _currentPlaylist.length) return;
 
+    await _player.removeAudioSourceAt(index);
     _currentPlaylist.removeAt(index);
     _queueController.add(List.unmodifiable(_currentPlaylist));
-    await _player.removeAudioSourceAt(index);
     _syncHandlerQueue();
     await savePlaylist();
   }
@@ -231,11 +231,10 @@ class JustAudioPlayer implements MusicPlayer {
     if (oldIndex < 0 || oldIndex >= _currentPlaylist.length) return;
     if (newIndex < 0 || newIndex >= _currentPlaylist.length) return;
 
+    await _player.moveAudioSource(oldIndex, newIndex);
     final song = _currentPlaylist.removeAt(oldIndex);
     _currentPlaylist.insert(newIndex, song);
     _queueController.add(List.unmodifiable(_currentPlaylist));
-
-    await _player.moveAudioSource(oldIndex, newIndex);
     _syncHandlerQueue();
     await savePlaylist();
   }

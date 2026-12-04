@@ -9,7 +9,7 @@ description: >-
 # Meloplay Quality & Testing
 
 ## 1. Static Analysis
-- Follow the tightened `analysis_options.yaml` (`flutter_lints` + `always_declare_return_types`, `avoid_dynamic_calls`, `cancel_subscriptions`, `close_sinks`, `prefer_const_constructors`, `prefer_const_declarations`, `prefer_final_locals`, `prefer_single_quotes`, `unawaited_futures`, `use_super_parameters`) with zero warnings or info-level issues in `lib/` and `test/`.
+- Follow the tightened `analysis_options.yaml` (`strict-casts`, `strict-inference`, `strict-raw-types`, `flutter_lints` + `always_declare_return_types`, `avoid_dynamic_calls`, `cancel_subscriptions`, `close_sinks`, `prefer_const_constructors`, `prefer_const_declarations`, `prefer_final_locals`, `prefer_single_quotes`, `unawaited_futures`, `use_super_parameters`) with zero warnings or info-level issues under `flutter analyze --fatal-infos` in `lib/` and `test/`.
 - Avoid `dynamic` where concrete types are known; prefer `final` locals and `const` constructors.
 - For cutting releases, follow the `meloplay-release` skill (SemVer + Conventional Commits + annotated tag).
 
@@ -18,7 +18,8 @@ Mirror `lib/src/` under `test/src/`:
 - **Helpers & Routing**: Unit test `LrcParser`, `M3uHelper`, `OnlineLyricsService` (loopback `HttpServer`), and `AppRouter` argument guards.
 - **Repositories, Services & Performance**: Unit test sorting, filtering, search, queue logic, `SongRepository` (favorites/recents/most-played), `BackupService`, `AppStorage` serialization, and large-library performance budgets (`performance_and_edge_cases_test.dart`).
 - **BLoCs & Cubits**: Test initial state, success transitions, and error/edge-case transitions (`PlayerBloc`, `HomeBloc`, `SearchBloc`, `ThemeBloc`, `LocaleCubit`, `PlaylistsCubit`, `RecentsBloc`, `FavoritesBloc`, `EqualizerCubit`).
-- **Widgets & Localization Parity**: Test shared widgets and pages (`MarqueeText`, `ThemedScaffold`, `MostPlayedPage`) under Material 3 themes, and maintain exact 4-locale key parity (`en`, `ru`, `uz`, `es`) in `locale_cubit_test.dart`.
+- **Architecture & Parity Guardrails**: Maintain UI/layer boundaries (`architecture_guardrails_test.dart`), `HiveBox.backupPreferenceKeys` parity (`backup_service_test.dart`), `ErrorLogger` coverage (`error_logger_test.dart`), and exact 4-locale key parity (`en`, `ru`, `uz`, `es`) in `app_localizations_test.dart` / `locale_cubit_test.dart`.
+- **Widgets**: Test shared widgets and pages (`MarqueeText`, `ThemedScaffold`, `MostPlayedPage`) under Material 3 themes.
 
 ## 3. Localization & Docs Hygiene
 - When adding UI strings, add keys to all supported locales (`en`, `ru`, `uz`, `es`) in `lib/src/core/l10n/app_localizations.dart` and verify no unintended hardcoded strings remain in `lib/src/`.

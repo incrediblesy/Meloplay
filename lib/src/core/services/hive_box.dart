@@ -36,4 +36,21 @@ class HiveBox {
   static const String playlistsBox = 'playlists_box';
   static const String playlistSongsBox = 'playlist_songs_box';
   static const String counterKey = 'playlist_counter';
+
+  /// User-preference keys that must remain synchronized with [BackupService].
+  static const Set<String> backupPreferenceKeys = {
+    themeKey,
+    themeModeKey,
+    amoledBlackKey,
+    dynamicColorKey,
+    artworkColorKey,
+    localeKey,
+    minSongDurationKey,
+    minSongSizeKey,
+    excludedFoldersKey,
+    skipSilenceKey,
+    equalizerEnabledKey,
+    equalizerBandsKey,
+    equalizerPresetKey,
+  };
 }

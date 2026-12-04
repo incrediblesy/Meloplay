@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 import 'package:meloplay/src/core/shared/app_dialog.dart';
 import 'package:meloplay/src/core/shared/smart_collection_scaffold.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
@@ -47,12 +48,12 @@ class _RecentsPageState extends State<RecentsPage> {
       },
       child: BlocBuilder<RecentsBloc, RecentsState>(
         builder: (context, state) {
-          final songs = state is RecentsLoaded ? state.songs : const [];
+          final songs = state is RecentsLoaded ? state.songs : const <SongModel>[];
           return SmartCollectionScaffold(
             title: l10n.tr('recentlyPlayed'),
             icon: Icons.history_rounded,
             accentColor: const Color(0xFFF59E0B),
-            songs: songs.cast(),
+            songs: songs,
             isLoading: state is RecentsLoading,
             emptyTitle: l10n.tr('noListeningHistory'),
             emptySubtitle: l10n.tr('recentsSub'),

@@ -1,16 +1,28 @@
 // lib/src/data/services/playlist_db_service.dart
+import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
 import 'package:meloplay/src/core/services/hive_box.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
 class PlaylistDB {
-  Box? _playlistsBox;
-  Box? _playlistSongsBox;
+  Box<dynamic>? _playlistsBox;
+  Box<dynamic>? _playlistSongsBox;
+  Future<List<SongModel>> Function() _querySongs = () =>
+      MediaLibrary().querySongs();
 
   static final PlaylistDB _instance = PlaylistDB._internal();
   factory PlaylistDB() => _instance;
   PlaylistDB._internal();
+
+  @visibleForTesting
+  PlaylistDB.forTesting({
+    required Box<dynamic> playlistsBox,
+    required Box<dynamic> playlistSongsBox,
+    Future<List<SongModel>> Function()? querySongs,
+  }) : _playlistsBox = playlistsBox,
+       _playlistSongsBox = playlistSongsBox,
+       _querySongs = querySongs ?? (() async => const <SongModel>[]);
 
   bool get isInitialized => _playlistsBox != null && _playlistSongsBox != null;
 
@@ -27,14 +39,14 @@ class PlaylistDB {
     }
   }
 
-  Box get _playlistsBoxInstance {
+  Box<dynamic> get _playlistsBoxInstance {
     if (_playlistsBox == null) {
       throw Exception('PlaylistDBService not initialized. Call init() first.');
     }
     return _playlistsBox!;
   }
 
-  Box get _playlistSongsBoxInstance {
+  Box<dynamic> get _playlistSongsBoxInstance {
     if (_playlistSongsBox == null) {
       throw Exception('PlaylistDBService not initialized. Call init() first.');
     }
@@ -119,10 +131,14 @@ class PlaylistDB {
 
       if ((songIds as List).isEmpty) return [];
 
-      // Get all songs and filter by IDs
-      final allSongs = await MediaLibrary().querySongs();
-      for (var song in allSongs) {
-        if (songIds.contains(song.id)) {
+      // Preserve saved playlist order while indexing allSongs in O(N)
+      final allSongs = await _querySongs();
+      final songsById = <int, SongModel>{
+        for (final song in allSongs) song.id: song,
+      };
+      for (final rawId in songIds) {
+        final song = songsById[rawId];
+        if (song != null) {
           songs.add(song);
         }
       }
@@ -132,13 +148,21 @@ class PlaylistDB {
     }
   }
 
+  List<int> _readSongIds(int playlistId) {
+    final raw = _playlistSongsBoxInstance.get(
+      playlistId.toString(),
+      defaultValue: <int>[],
+    );
+    if (raw is List) {
+      return List<int>.from(raw);
+    }
+    return <int>[];
+  }
+
   Future<void> addToPlaylist(int playlistId, SongModel song) async {
     try {
       final key = playlistId.toString();
-      final List<int> songIds = _playlistSongsBoxInstance.get(
-        key,
-        defaultValue: <int>[],
-      );
+      final songIds = _readSongIds(playlistId);
 
       if (!songIds.contains(song.id)) {
         songIds.add(song.id);
@@ -156,10 +180,7 @@ class PlaylistDB {
   ) async {
     try {
       final key = playlistId.toString();
-      final List<int> songIds = _playlistSongsBoxInstance.get(
-        key,
-        defaultValue: <int>[],
-      );
+      final songIds = _readSongIds(playlistId);
       bool hasChanges = false;
 
       for (final song in songs) {
@@ -181,10 +202,7 @@ class PlaylistDB {
   Future<void> removeFromPlaylist(int playlistId, int songId) async {
     try {
       final key = playlistId.toString();
-      final List<int> songIds = _playlistSongsBoxInstance.get(
-        key,
-        defaultValue: <int>[],
-      );
+      final songIds = _readSongIds(playlistId);
 
       if (songIds.remove(songId)) {
         await _playlistSongsBoxInstance.put(key, songIds);
@@ -201,10 +219,7 @@ class PlaylistDB {
   ) async {
     try {
       final key = playlistId.toString();
-      final List<int> currentSongIds = _playlistSongsBoxInstance.get(
-        key,
-        defaultValue: <int>[],
-      );
+      final currentSongIds = _readSongIds(playlistId);
       bool hasChanges = false;
 
       for (final songId in songIds) {
@@ -269,7 +284,8 @@ class PlaylistDB {
 
   Future<Map<String, dynamic>?> getPlaylistDetails(int playlistId) async {
     try {
-      return _playlistsBoxInstance.get(playlistId);
+      final raw = _playlistsBoxInstance.get(playlistId);
+      return raw is Map ? Map<String, dynamic>.from(raw) : null;
     } catch (e) {
       return null;
     }

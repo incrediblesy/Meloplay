@@ -15,10 +15,11 @@ description: Always-on core engineering, architecture, verification, and release
 ## 2. Mandatory UI & Architecture Boundaries
 - Always import `package:material_ui/material_ui.dart` — **never** `package:flutter/material.dart`.
 - Never call UI APIs (`Navigator`, `AppSnackBar`, `ScaffoldMessenger`, `BuildContext`) from repositories or services.
-- Never block `main()` on `MusicPlayer.init()`; keep startup non-blocking.
+- Never block `main()` on `MusicPlayer.init()`; keep startup non-blocking and install `ErrorLogger.instance.installGlobalHandlers()`.
+- Guard async UI actions (import, restore, delete) with single-flight loading flags and `try/catch` user feedback.
 
 ## 3. Automated Verification Loop
-- After every code change, run `flutter analyze` (**0 issues**) and `flutter test` (**100% passing**) and iterate on any failures before finishing.
+- After every code change, run `flutter analyze --fatal-infos` (**0 issues**) and `flutter test` (**100% passing**) and iterate on any failures before finishing.
 
 ## 4. Git, Conventional Commits & SemVer Governance
 - Use **Conventional Commits**: `feat(<scope>):`, `fix(<scope>):`, `refactor(<scope>):`, `test(<scope>):`, `docs:`, `chore:`, `release:`.

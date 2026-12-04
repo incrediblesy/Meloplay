@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 
 void main() {
@@ -33,6 +34,18 @@ void main() {
           );
         }
       }
+    });
+
+    test('tr interpolates parameters across locales', () {
+      const ru = AppLocalizations(Locale('ru'));
+      expect(
+        ru.tr('restoredBackupSummary', {'playlists': 2, 'favorites': 5}),
+        'Восстановлено плейлистов: 2, избранного: 5',
+      );
+      expect(
+        ru.tr('importedSongsInto', {'count': 3, 'name': 'Mix'}),
+        'Импортировано треков: 3 в «Mix»',
+      );
     });
   });
 }

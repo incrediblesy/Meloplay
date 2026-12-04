@@ -27,7 +27,8 @@ description: >-
 - Centralize all box names and keys in `HiveBox` (no magic string keys in features).
 - Wrap raw Hive reads/writes behind `AppStorage` / `PlaylistDB` / repository methods with safe defaults and corrupt-data guards.
 - Reconcile stored song IDs (favorites, recents, playlists, queue) against current device songs so deleted tracks are pruned cleanly.
-- Keep `BackupService` JSON export/import in sync when adding new persisted preferences or playlist/play-count keys.
+- Keep `HiveBox.backupPreferenceKeys` and `BackupService.allowedSettingsKeys` in sync when adding new persisted preferences; preserve backup `version` validation, atomic rollback on restore failure, and cross-device metadata remapping.
+- Keep `PlaylistDB.getPlaylistSongs` returning tracks in saved `songIds` order.
 
 ## 4. Verification
 - Add or update unit tests mocking `MusicPlayer` / `AppStorage` / repositories to verify queue operations, persistence, and edge cases (empty queue, invalid index, error recovery).

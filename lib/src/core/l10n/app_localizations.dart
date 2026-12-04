@@ -283,6 +283,11 @@ class AppLocalizations {
       'couldNotExportPlaylist': 'Could not export playlist',
       'appIcon': 'App Icon',
       'appIconSub': 'Choose your preferred launcher icon style',
+      'noMatchingLibrarySongs': 'No matching library songs found',
+      'importedSongsInto': 'Imported {count} tracks into "{name}"',
+      'restoredBackupSummary':
+          'Restored {playlists} playlists & {favorites} favorites',
+      'importM3uFailed': 'Failed to import M3U playlist',
     },
     'ru': {
       'library': 'Библиотека',
@@ -528,6 +533,11 @@ class AppLocalizations {
       'couldNotExportPlaylist': 'Не удалось экспортировать плейлист',
       'appIcon': 'Значок приложения',
       'appIconSub': 'Выберите стиль значка на главном экране',
+      'noMatchingLibrarySongs': 'Совпадающих треков в библиотеке не найдено',
+      'importedSongsInto': 'Импортировано треков: {count} в «{name}»',
+      'restoredBackupSummary':
+          'Восстановлено плейлистов: {playlists}, избранного: {favorites}',
+      'importM3uFailed': 'Не удалось импортировать плейлист M3U',
     },
     'uz': {
       'library': 'Kutubxona',
@@ -773,6 +783,11 @@ class AppLocalizations {
       'couldNotExportPlaylist': 'Pleylistni eksport qilib bo‘lmadi',
       'appIcon': 'Ilova belgisi',
       'appIconSub': 'Asosiy ekran belgisi uslubini tanlang',
+      'noMatchingLibrarySongs': 'Kutubxonada mos qo‘shiqlar topilmadi',
+      'importedSongsInto': '{count} ta trek "{name}" pleylistiga import qilindi',
+      'restoredBackupSummary':
+          '{playlists} ta pleylist va {favorites} ta sevimli tiklandi',
+      'importM3uFailed': 'M3U pleylistini import qilib bo‘lmadi',
     },
     'es': {
       'library': 'Biblioteca',
@@ -1018,13 +1033,25 @@ class AppLocalizations {
       'couldNotExportPlaylist': 'No se pudo exportar la lista',
       'appIcon': 'Icono de la app',
       'appIconSub': 'Elige tu estilo de icono preferido',
+      'noMatchingLibrarySongs':
+          'No se encontraron canciones coincidentes en la biblioteca',
+      'importedSongsInto': 'Se importaron {count} pistas en "{name}"',
+      'restoredBackupSummary':
+          'Se restauraron {playlists} listas y {favorites} favoritos',
+      'importM3uFailed': 'No se pudo importar la lista M3U',
     },
   };
 
-  String tr(String key) {
+  String tr(String key, [Map<String, Object?>? params]) {
     final lang =
         _localizedValues[locale.languageCode] ?? _localizedValues['en']!;
-    return lang[key] ?? _localizedValues['en']![key] ?? key;
+    var value = lang[key] ?? _localizedValues['en']![key] ?? key;
+    if (params != null) {
+      params.forEach((paramKey, paramValue) {
+        value = value.replaceAll('{$paramKey}', paramValue.toString());
+      });
+    }
+    return value;
   }
 }
 

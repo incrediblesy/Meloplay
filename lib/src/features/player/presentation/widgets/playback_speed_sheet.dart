@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/shared/app_bottom_sheet.dart';
+import 'package:meloplay/src/core/shared/sheets/app_bottom_sheet.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 
 /// Opens the playback speed selector bottom sheet.

@@ -9,11 +9,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/helpers/artwork_color_extractor.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/router/app_router.dart';
-import 'package:meloplay/src/core/shared/current_song_scope.dart';
+import 'package:meloplay/src/core/shared/player/current_song_scope.dart';
 import 'package:meloplay/src/core/theme/app_accent.dart';
 import 'package:meloplay/src/core/theme/app_theme_data.dart';
 import 'package:meloplay/src/features/config/bloc/locale/locale_cubit.dart';
 import 'package:meloplay/src/features/config/bloc/theme/theme_bloc.dart';
+import 'package:meloplay/src/features/home/bloc/permission/permission_cubit.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 
 class MyApp extends StatefulWidget {
@@ -66,6 +67,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       unawaited(_refreshDynamicPalette());
       try {
         context.read<PlayerBloc>().add(const PlayerSyncState());
+      } catch (_) {}
+      try {
+        final permCubit = context.read<PermissionCubit>();
+        if (permCubit.state.status == MediaPermissionStatus.denied) {
+          unawaited(permCubit.checkAndRequest());
+        }
       } catch (_) {}
     }
   }

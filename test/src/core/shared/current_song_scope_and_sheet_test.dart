@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/core/shared/app_bottom_sheet.dart';
-import 'package:meloplay/src/core/shared/current_song_scope.dart';
+import 'package:meloplay/src/core/shared/sheets/app_bottom_sheet.dart';
+import 'package:meloplay/src/core/shared/player/current_song_scope.dart';
 
 class _TrackingRow extends StatelessWidget {
   const _TrackingRow({required this.songId, required this.onBuild});

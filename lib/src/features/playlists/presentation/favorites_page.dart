@@ -1,7 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/shared/smart_collection_scaffold.dart';
+import 'package:meloplay/src/core/shared/layout/smart_collection_scaffold.dart';
 import 'package:meloplay/src/features/playlists/bloc/favorites/favorites_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/song/song_bloc.dart';
 
@@ -25,7 +25,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
 
     return BlocListener<SongBloc, SongState>(
       listener: (context, state) {
-        if (state is ToggleFavoriteSuccess) {
+        if (state is ToggleFavoriteSuccess || state is DeleteSongSuccess) {
           context.read<FavoritesBloc>().add(FetchFavorites());
         }
       },

@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:meloplay/src/core/services/music_player.dart';
+import 'package:meloplay/src/core/services/audio/music_player.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
@@ -16,6 +16,8 @@ class _ControllableMusicPlayer implements MusicPlayer {
   final indexController = StreamController<int?>.broadcast();
   final queueController = StreamController<List<SongModel>>.broadcast();
   final speedController = StreamController<double>.broadcast();
+  final processingStateController =
+      StreamController<ProcessingState>.broadcast();
 
   Completer<void>? initCompleter;
   List<SongModel> currentQueue = [];
@@ -27,6 +29,7 @@ class _ControllableMusicPlayer implements MusicPlayer {
   bool shuffleState = false;
   LoopMode loopState = LoopMode.off;
   int seekToPreviousCalls = 0;
+  int stopCalls = 0;
   Duration? lastSeekPosition;
 
   @override
@@ -41,6 +44,13 @@ class _ControllableMusicPlayer implements MusicPlayer {
     lastSeekPosition = position;
     posState = position;
     positionController.add(position);
+  }
+
+  @override
+  Future<void> stop() async {
+    stopCalls++;
+    playingState = false;
+    playingController.add(false);
   }
 
   @override
@@ -118,6 +128,10 @@ class _ControllableMusicPlayer implements MusicPlayer {
   Stream<double> get speedStream => speedController.stream;
 
   @override
+  Stream<ProcessingState> get processingStateStream =>
+      processingStateController.stream;
+
+  @override
   Stream<List<SongModel>> get queueStream => queueController.stream;
 
   @override
@@ -160,6 +174,7 @@ class _ControllableMusicPlayer implements MusicPlayer {
     await indexController.close();
     await queueController.close();
     await speedController.close();
+    await processingStateController.close();
   }
 
   @override
@@ -352,6 +367,89 @@ void main() {
         // UI must stay locked on Track B, NOT jump to Track A!
         expect(bloc.state.currentIndex, 1);
         expect(bloc.state.currentSong?.id, '2');
+      },
+    );
+
+    test(
+      'PlayerQueueChanged reconciles currentIndex when removing a song before the active track',
+      () async {
+        final songs = [_song(1, 'A'), _song(2, 'B'), _song(3, 'C')];
+        bloc.add(PlayerInit());
+        await Future<void>.delayed(Duration.zero);
+        bloc.add(
+          PlayerLoadPlaylist(
+            mediaItem: player.getMediaItemFromSong(songs[2]),
+            playlist: songs,
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(bloc.state.currentIndex, 2);
+
+        // Simulate removing index 0 (song A) while playing song C.
+        player.songIndex = 1;
+        await player.removeFromQueue(0);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(bloc.state.playlist.map((s) => s.id).toList(), [2, 3]);
+        expect(bloc.state.currentIndex, 1);
+        expect(bloc.state.currentSong?.id, '3');
+      },
+    );
+
+    test(
+      'ProcessingState.completed with LoopMode.off clears isPlaying and sleepAtEndOfTrack',
+      () async {
+        final songs = [_song(1, 'Last Track')];
+        bloc.add(PlayerInit());
+        await Future<void>.delayed(Duration.zero);
+        bloc.add(
+          PlayerLoadPlaylist(
+            mediaItem: player.getMediaItemFromSong(songs.first),
+            playlist: songs,
+          ),
+        );
+        bloc.add(const StartSleepTimerEndOfTrack());
+        await Future<void>.delayed(Duration.zero);
+        expect(bloc.state.isPlaying, isTrue);
+        expect(bloc.state.sleepAtEndOfTrack, isTrue);
+
+        player.processingStateController.add(ProcessingState.completed);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(bloc.state.isPlaying, isFalse);
+        expect(bloc.state.sleepAtEndOfTrack, isFalse);
+        expect(bloc.state.isSleepTimerActive, isFalse);
+        expect(player.stopCalls, 1);
+      },
+    );
+
+    test(
+      'sleepAtEndOfTrack triggers on LoopMode.one position wrap-around',
+      () async {
+        final songs = [_song(1, 'Looped Track')];
+        bloc.add(PlayerInit());
+        await Future<void>.delayed(Duration.zero);
+        bloc.add(
+          PlayerLoadPlaylist(
+            mediaItem: player.getMediaItemFromSong(songs.first),
+            playlist: songs,
+          ),
+        );
+        bloc.add(const PlayerSetLoopMode(LoopMode.one));
+        bloc.add(const StartSleepTimerEndOfTrack());
+        await Future<void>.delayed(Duration.zero);
+
+        player.positionController.add(const Duration(seconds: 25));
+        await Future<void>.delayed(Duration.zero);
+        expect(bloc.state.sleepAtEndOfTrack, isTrue);
+
+        // Track loops back to 0:00.
+        player.positionController.add(Duration.zero);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(bloc.state.sleepAtEndOfTrack, isFalse);
+        expect(bloc.state.isSleepTimerActive, isFalse);
+        expect(player.stopCalls, 1);
       },
     );
   });

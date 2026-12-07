@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meloplay/src/core/services/backup_service.dart';
-import 'package:meloplay/src/core/services/hive_box.dart';
-import 'package:meloplay/src/core/services/playlist_db.dart';
+import 'package:meloplay/src/core/services/storage/backup_service.dart';
+import 'package:meloplay/src/core/services/storage/hive_box.dart';
+import 'package:meloplay/src/core/services/storage/playlist_db.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
@@ -43,7 +43,10 @@ class _InMemoryPlaylistDB implements PlaylistDB {
   }
 
   @override
-  Future<List<SongModel>> getPlaylistSongs(int playlistId) async {
+  Future<List<SongModel>> getPlaylistSongs(
+    int playlistId, {
+    bool rethrowErrors = false,
+  }) async {
     return List.of(_songs[playlistId] ?? const []);
   }
 
@@ -317,6 +320,76 @@ void main() {
         restoredPlaylists.first.id,
       );
       expect(restoredSongs.single.id, 5001);
+    });
+
+    test('cross-device restore remaps correctly even on MediaStore ID collisions', () async {
+      final deviceASongs = [
+        SongModel({
+          '_id': 10,
+          'title': 'Midnight City',
+          'artist': 'M83',
+          '_data': '/storage/deviceA/midnight.mp3',
+        }),
+      ];
+
+      final sourceStorage = FakeAppStorage();
+      final sourceDb = _InMemoryPlaylistDB();
+      await sourceStorage.setValue(HiveBox.favoriteSongsKey, ['10']);
+      await sourceStorage.setValue(HiveBox.playCountsKey, {'10': 7});
+      final pid = await sourceDb.createPlaylist('Favorites Mix');
+      await sourceDb.addToPlaylist(pid, deviceASongs.first);
+
+      final exporter = BackupService(
+        storage: sourceStorage,
+        playlistDb: sourceDb,
+        loadLibrarySongs: () async => deviceASongs,
+      );
+      final json = await exporter.exportToJson();
+
+      // Device B has a DIFFERENT song at _id 10, while Midnight City is at _id 99.
+      final deviceBSongs = [
+        SongModel({
+          '_id': 10,
+          'title': 'Completely Different Song',
+          'artist': 'Other Artist',
+          '_data': '/sdcard/Music/other.mp3',
+        }),
+        SongModel({
+          '_id': 99,
+          'title': 'Midnight City',
+          'artist': 'M83',
+          '_data': '/sdcard/Music/midnight.mp3',
+        }),
+      ];
+
+      final targetStorage = FakeAppStorage();
+      final targetDb = _InMemoryPlaylistDB();
+      final restorer = BackupService(
+        storage: targetStorage,
+        playlistDb: targetDb,
+        loadLibrarySongs: () async => deviceBSongs,
+      );
+      await restorer.restoreFromJson(json);
+
+      expect(
+        targetStorage.getValue<List<dynamic>>(
+          HiveBox.favoriteSongsKey,
+          defaultValue: const [],
+        ),
+        ['99'],
+      );
+      expect(
+        targetStorage.getValue<Map<dynamic, dynamic>>(
+          HiveBox.playCountsKey,
+          defaultValue: const {},
+        ),
+        {'99': 7},
+      );
+      final restoredPlaylists = await targetDb.getPlaylists();
+      final restoredSongs = await targetDb.getPlaylistSongs(
+        restoredPlaylists.first.id,
+      );
+      expect(restoredSongs.single.id, 99);
     });
 
     test('BackupService.allowedSettingsKeys matches HiveBox.backupPreferenceKeys', () {

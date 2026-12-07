@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/helpers/artwork_color_extractor.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/shared/smart_collection_scaffold.dart';
+import 'package:meloplay/src/core/shared/layout/smart_collection_scaffold.dart';
+import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/features/home/presentation/views/folders_view.dart';
 
 class FolderPage extends StatefulWidget {
@@ -39,27 +42,44 @@ class _FolderPageState extends State<FolderPage> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
+    final normalizedPath = widget.folder.path.replaceAll('\\', '/');
 
-    return SmartCollectionScaffold(
-      title: widget.folder.name,
-      icon: Icons.folder_rounded,
-      emptyIcon: Icons.folder_open_rounded,
-      accentColor: _ambientColor,
-      songs: widget.folder.songs,
-      isLoading: false,
-      emptyTitle: l10n.tr('noSongs'),
-      showHeaderWhenEmpty: true,
-      collapseOffset: 150,
-      headerExtra: Text(
-        widget.folder.path,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          fontSize: 11.5,
-          color: colorScheme.onSurface.withValues(alpha: 0.48),
-        ),
-      ),
+    return BlocBuilder<HomeBloc, HomeState>(
+      buildWhen: (prev, curr) => prev.songs != curr.songs,
+      builder: (context, state) {
+        final songs = state.songs.isNotEmpty
+            ? state.songs.where((s) {
+                if (s.data.isEmpty) return false;
+                final parent = File(s.data).parent.path.replaceAll('\\', '/');
+                return parent == normalizedPath;
+              }).toList()
+            : widget.folder.songs;
+
+        return SmartCollectionScaffold(
+          title: widget.folder.name,
+          icon: Icons.folder_rounded,
+          emptyIcon: Icons.folder_open_rounded,
+          accentColor: _ambientColor,
+          songs: songs,
+          isLoading: false,
+          emptyTitle: l10n.tr('noSongs'),
+          showHeaderWhenEmpty: true,
+          collapseOffset: 150,
+          onRefresh: () async {
+            context.read<HomeBloc>().add(GetSongsEvent());
+          },
+          headerExtra: Text(
+            widget.folder.path,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 11.5,
+              color: colorScheme.onSurface.withValues(alpha: 0.48),
+            ),
+          ),
+        );
+      },
     );
   }
 }

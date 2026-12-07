@@ -1,4 +1,4 @@
-import 'package:meloplay/src/core/services/app_storage.dart';
+import 'package:meloplay/src/core/services/storage/app_storage.dart';
 
 class FakeAppStorage implements AppStorage {
   final Map<String, dynamic> _data = {};

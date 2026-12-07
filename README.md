@@ -6,15 +6,15 @@ A clean, fast, offline-first local music player for Android built with Flutter a
 
 - **Smooth Audio Playback & Revamped Player** — Powered by `just_audio` and `audio_service` with fade-in/fade-out transitions, gapless/queue playback, live horizontal swipe-to-skip artwork, audio quality badge (`FLAC • 1024 kbps`), tap-to-open Album/Artist, SeekBar remaining-time toggle, playback speed control, shuffle, repeat modes, and monochrome notification/lock-screen controls.
 - **Native Android MediaStore Engine** — Zero third-party query plugins: custom background-threaded Kotlin `MediaLibraryPlugin` querying `MediaStore.Audio.*` (including `year`, `bitrate`, `mimeType`, `albumArtist`, `discNumber`), `ContentResolver.loadThumbnail`, Scoped Storage track deletion, and live `ContentObserver` auto-refresh on Android 7–16.
-- **Rich Library Browsing & Unified Collection Headers** — Browse **Songs** (adaptive 2-column layout on wide screens, A–Z fast scrubber, active sort pill with direction, bulk multi-select with Play Next / Queue / Playlist / Delete), **Albums** & **Artists** (Grid ↔ List toggle, sorting), **Genres**, **Folders** (artwork thumbnails), and **Playlists**, plus **Search** with category filter pills & recent search history, tap-active-tab scroll-to-top, and palette-tinted ambient collapsing headers across every collection screen.
-- **Playlists & Smart Collections** — Create, rename, and delete playlists; save the current queue as a playlist in one tap; import/export `.m3u` playlists; and explore **Liked Songs**, **Recently Played**, **Most Played** (with play-count-weighted listening insights), and **Recently Added**.
+- **Rich Library Browsing & Unified Collection Headers** — Browse **Songs** (adaptive 2-column layout on wide screens, A–Z fast scrubber, active sort pill with direction), **Albums** (multi-disc aware sorting & disc badges) & **Artists** (Grid ↔ List toggle, sorting), **Genres**, **Folders** (artwork thumbnails), and **Playlists**, plus **Search** (respecting scan filters & folder blacklist) with category filter pills & recent search history, pinned/floating bulk multi-select (**Play Next / Queue / Playlist / Share / Delete**) across Songs and collection pages, tap-active-tab scroll-to-top, and palette-tinted ambient collapsing headers across every collection screen.
+- **Playlists & Smart Collections** — Create, rename, and delete playlists; save the current queue as a playlist in one tap; import/export `.m3u` & `.m3u8` playlists; and explore **Liked Songs**, **Recently Played**, **Most Played** (with active-listen play tracking & play-count-weighted listening insights), and **Recently Added**.
 - **Material You Home Screen Widget** — Compact 4×1 / 4×2 home screen widget with dynamic Material You theming, rounded artwork, and instant media-button playback controls that work even when the app is backgrounded.
 - **In-Player Queue & Metadata** — Flicker-free reorderable **Up Next** bottom sheet (auto-scrolling to the active track) with one-tap Save as Playlist, full queue management, and a detailed **Track Details** sheet.
 - **Immersive Synced & Online Lyrics** — In-player lyrics view over the ambient artwork gradient with live line highlighting, tap-to-seek, offline-first `.lrc` sidecar + Hive caching, and automatic **LRCLIB** online lyrics lookup (synced, plain, and instrumental).
 - **5-Band Equalizer & Sleep Timer** — Built-in Android audio equalizer with presets, live glowing dock state, custom bands (including idle-state persistence), and a sleep timer with **End of track** + duration presets.
 - **Material 3, Material You & Alternate App Icons** — Light, Dark, System, **Pure Black (AMOLED)**, and **Material You** wallpaper dynamic colors (`dynamic_color`), locally bundled `Inter` typography (zero cold-start font fetches), vector adaptive icons (with Android 13+ monochrome themed icon), and switchable alternate launcher icons (**Violet**, **Midnight**, **Emerald**, **Sunset**).
 - **High-Refresh-Rate Performance** — Android 90/120Hz display mode support, concurrency-throttled LRU artwork caching, persistent tab state (`IndexedStack` + `AutomaticKeepAliveClientMixin`), and `InheritedModel`-based `CurrentSongScope` for jank-free scrolling.
-- **Multi-Language Localization & In-App Updates** — Full UI localization in **English**, **Русский**, **O‘zbekcha**, and **Español** (verified by `tool/l10n_audit.dart` + automated key-parity tests), plus GitHub Releases in-app update checks.
+- **Multi-Language Localization & In-App Updates** — Full UI localization in **English**, **Русский**, **O‘zbekcha**, and **Español** (verified by automated key-parity and hardcoded-string tests), plus GitHub Releases in-app update checks.
 - **Scan Filters, Folder Blacklist & JSON Backup** — Filter out short clips, small files, or noisy folders (e.g., WhatsApp Audio, Voice Recorder), rescan media, and export/restore playlists, favorites, play counts, excluded folders, equalizer, locale, and theme settings as JSON.
 
 ---
@@ -64,11 +64,11 @@ lib/src/
 │   ├── di/          # get_it service locator
 │   ├── extensions/  # SongModel & Duration/int helpers
 │   ├── helpers/     # LRC parser, M3U helper, artwork color extractor, snackbars
-│   ├── l10n/        # AppLocalizations (en, ru, uz, es)
+│   ├── l10n/        # AppLocalizations & per-locale translations (en, ru, uz, es)
 │   ├── media/       # Native Android MediaStore client & models (MediaLibraryPlugin.kt)
 │   ├── router/      # Type-safe AppRouter
-│   ├── services/    # MusicPlayer, MeloplayAudioHandler, OnlineLyricsService, UpdateCheckService, AppIconService, BackupService
-│   ├── shared/      # Reusable Material 3 widgets, CurrentSongScope, sheets, dialogs, and buttons
+│   ├── services/    # audio/ (MusicPlayer, JustAudioPlayer, AudioHandler, PlayCountTracker), storage/ (AppStorage, PlaylistDB, BackupService), OnlineLyricsService, UpdateCheckService
+│   ├── shared/      # layout/, player/, sheets/, songs/ reusable Material 3 widgets & dialogs
 │   └── theme/       # Design tokens (AppSpacing, AppRadius, AppSizing), AppThemeData, ThemeColors
 └── features/
     ├── config/      # Settings, Themes & App Icons, Equalizer, Scan & Folder Blacklist, LocaleCubit, ThemeBloc

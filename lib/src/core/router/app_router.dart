@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/di/service_locator.dart';
-import 'package:meloplay/src/core/shared/themed_scaffold.dart';
+import 'package:meloplay/src/core/shared/layout/themed_scaffold.dart';
 import 'package:meloplay/src/features/config/presentation/equalizer_page.dart';
 import 'package:meloplay/src/features/config/presentation/scan_page.dart';
 import 'package:meloplay/src/features/config/presentation/settings_page.dart';
@@ -58,18 +58,16 @@ class AppRouter {
       reverseTransitionDuration: const Duration(milliseconds: 220),
       pageBuilder: (context, animation, secondaryAnimation) => builder(context),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeInCubic,
-        );
+        final curveTween = CurveTween(curve: Curves.easeOutCubic);
         return FadeTransition(
-          opacity: curved,
+          opacity: animation.drive(curveTween),
           child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0.04, 0),
-              end: Offset.zero,
-            ).animate(curved),
+            position: animation.drive(
+              Tween<Offset>(
+                begin: const Offset(0.04, 0),
+                end: Offset.zero,
+              ).chain(curveTween),
+            ),
             child: child,
           ),
         );

@@ -5,13 +5,17 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/helpers/artwork_color_extractor.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
-import 'package:meloplay/src/core/shared/media_collection_header.dart';
-import 'package:meloplay/src/core/shared/seek_bar.dart';
+import 'package:meloplay/src/core/shared/layout/media_collection_header.dart';
+import 'package:meloplay/src/core/shared/player/seek_bar.dart';
 import 'package:meloplay/src/core/theme/design_tokens.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/features/player/presentation/widgets/player_ambient_glow.dart';
 import 'package:meloplay/src/features/player/presentation/widgets/player_artwork_stage.dart';
-import 'package:meloplay/src/features/player/presentation/widgets/player_chrome_widgets.dart';
+import 'package:meloplay/src/features/player/presentation/widgets/player_controls_row.dart';
+import 'package:meloplay/src/features/player/presentation/widgets/player_top_header.dart';
+import 'package:meloplay/src/features/player/presentation/widgets/player_track_header.dart';
+import 'package:meloplay/src/features/player/presentation/widgets/player_up_next_pill.dart';
+import 'package:meloplay/src/features/player/presentation/widgets/player_utility_dock.dart';
 import 'package:meloplay/src/features/player/presentation/widgets/sleep_timer_indicator.dart';
 
 class PlayerPage extends StatefulWidget {

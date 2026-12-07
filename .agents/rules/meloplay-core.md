@@ -29,3 +29,10 @@ description: Always-on core engineering, architecture, verification, and release
   - `PATCH`: bug fixes, performance/stability improvements, and polish.
   - Always increment `+BUILD` monotonically on every tagged release.
 - **Tagging rule**: Only create and push annotated release tags (`vX.Y.Z`) when explicitly cutting a release (never tag work-in-progress commits; use the `meloplay-release` skill).
+
+## 5. Reliability & Edge-Case Guardrails
+- **Async & UI lifecycle**: Capture `widget.*` fields before `await`, check `if (!mounted) return;` after every `await`, wrap `_load*` methods in `try/catch` so loading spinners never hang, and never mutate `ScrollController` or `ValueNotifier` synchronously during `build`, `didUpdateWidget`, or `LayoutBuilder.builder` (defer via `addPostFrameCallback`).
+- **Route transitions**: Never instantiate `CurvedAnimation` inside `PageRouteBuilder.transitionsBuilder` (leaks status listeners); use `animation.drive(CurveTween(...))` instead.
+- **Shared state & cross-cutting filters**: Scope shared BLoC/Cubit detail states by entity ID (e.g., `playlistId`) or return results directly from async methods. Whenever adding a filter or persisted setting (e.g., folder blacklist, loop/shuffle mode), update every consumer (`SearchRepository`, `MeloplayAudioHandler`, `BackupService`, `ScanPage`) so nothing bypasses it.
+- **Audio player contracts**: Never `await _player.play()` in `just_audio` (it only resolves on pause/stop/complete), handle `ProcessingState.completed` explicitly, and extract pure Dart state machines (like `PlayCountTracker`) out of platform wrappers so edge cases are unit-tested.
+- **Hostile-case testing**: For every new feature or bug fix, add unit/widget tests covering failure and edge cases (rapid skips/taps, `LoopMode.one`, ID collisions, errors thrown, and mid-flight state changes), not just the happy path.

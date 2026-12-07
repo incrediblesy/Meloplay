@@ -2,12 +2,13 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/di/service_locator.dart';
+import 'package:meloplay/src/core/extensions/song_model_extensions.dart';
 import 'package:meloplay/src/core/helpers/artwork_color_extractor.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
-import 'package:meloplay/src/core/shared/media_collection_header.dart';
-import 'package:meloplay/src/core/shared/smart_collection_scaffold.dart';
-import 'package:meloplay/src/core/shared/song_list_tile.dart';
+import 'package:meloplay/src/core/shared/layout/media_collection_header.dart';
+import 'package:meloplay/src/core/shared/layout/smart_collection_scaffold.dart';
+import 'package:meloplay/src/core/shared/songs/song_list_tile.dart';
 import 'package:meloplay/src/features/home/data/repositories/home_repository.dart';
 
 class AlbumPage extends StatefulWidget {
@@ -50,37 +51,35 @@ class _AlbumPageState extends State<AlbumPage> {
   }
 
   Future<void> _loadSongs() async {
-    final repo = widget.repository ?? sl<HomeRepository>();
-    final songs = await repo.getSongsByAlbum(widget.album.id);
-    final sorted = List<SongModel>.from(songs)
-      ..sort((a, b) {
-        final ta = a.track ?? 0;
-        final tb = b.track ?? 0;
-        if (ta > 0 && tb > 0 && ta != tb) return ta.compareTo(tb);
-        if (ta > 0 && tb <= 0) return -1;
-        if (tb > 0 && ta <= 0) return 1;
-        return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+    try {
+      final repo = widget.repository ?? sl<HomeRepository>();
+      final songs = await repo.getSongsByAlbum(widget.album.id);
+      final sorted = sortAlbumTracks(songs);
+      if (!mounted) return;
+      setState(() {
+        _songs = sorted;
+        _isLoading = false;
       });
-    if (!mounted) return;
-    setState(() {
-      _songs = sorted;
-      _isLoading = false;
-    });
-    if (_ambientColor == null && sorted.isNotEmpty) {
-      unawaited(
-        ArtworkColorExtractor.extractForSong(sorted.first.id).then((color) {
-          if (!mounted || color == null || _ambientColor != null) return;
-          setState(() => _ambientColor = color);
-        }),
-      );
+      if (_ambientColor == null && sorted.isNotEmpty) {
+        unawaited(
+          ArtworkColorExtractor.extractForSong(sorted.first.id).then((color) {
+            if (!mounted || color == null || _ambientColor != null) return;
+            setState(() => _ambientColor = color);
+          }),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
     }
   }
 
   int _displayTrackNumber(SongModel song, int index) {
-    final raw = song.track ?? 0;
-    final parsed = raw > 0 ? raw % 1000 : 0;
+    final parsed = song.resolvedTrackNumber;
     return parsed > 0 ? parsed : index + 1;
   }
+
+  int get _discCount => _songs.map((s) => s.resolvedDiscNumber).toSet().length;
 
   int? get _albumYear {
     for (final song in _songs) {
@@ -95,10 +94,13 @@ class _AlbumPageState extends State<AlbumPage> {
     final l10n = AppLocalizations.of(context);
     final count = _isLoading ? widget.album.numOfSongs : _songs.length;
     final year = _albumYear;
+    final discCount = _isLoading ? 1 : _discCount;
+    final isMultiDisc = discCount > 1;
     final runtime = _isLoading ? '' : formatTotalRuntime(_songs);
     final subtitleParts = <String>[
-      widget.album.artist ?? 'Unknown Artist',
+      widget.album.artist ?? l10n.tr('unknown'),
       if (year != null) '$year',
+      if (isMultiDisc) '$discCount ${l10n.tr('discs')}',
       '$count ${l10n.tr(count == 1 ? 'songSingular' : 'songPlural')}',
       if (runtime.isNotEmpty) runtime,
     ];
@@ -128,6 +130,7 @@ class _AlbumPageState extends State<AlbumPage> {
         songs: _songs,
         showAlbumArt: false,
         trackNumber: _displayTrackNumber(song, index),
+        discNumber: isMultiDisc ? song.resolvedDiscNumber : null,
       ),
     );
   }

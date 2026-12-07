@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
-import 'package:meloplay/src/core/shared/marquee_text.dart';
+import 'package:meloplay/src/core/shared/layout/marquee_text.dart';
 import 'package:meloplay/src/core/theme/design_tokens.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';
 
@@ -19,14 +19,17 @@ class ListeningInsightsCard extends StatelessWidget {
 
   int _weightFor(SongModel song) => playCounts[song.id.toString()] ?? 1;
 
-  String _mostPlayedValue(String? Function(SongModel song) selector) {
+  String _mostPlayedValue(
+    String? Function(SongModel song) selector,
+    String fallback,
+  ) {
     final counts = <String, int>{};
     for (final song in songs) {
       final v = selector(song)?.trim();
       if (v == null || v.isEmpty || v == '<unknown>') continue;
       counts[v] = (counts[v] ?? 0) + _weightFor(song);
     }
-    if (counts.isEmpty) return 'Unknown';
+    if (counts.isEmpty) return fallback;
     return counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
   }
 
@@ -46,8 +49,9 @@ class ListeningInsightsCard extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final l10n = AppLocalizations.of(context);
-    final topArtist = _mostPlayedValue((s) => s.artist);
-    final topAlbum = _mostPlayedValue((s) => s.album);
+    final unknownLabel = l10n.tr('unknown');
+    final topArtist = _mostPlayedValue((s) => s.artist, unknownLabel);
+    final topAlbum = _mostPlayedValue((s) => s.album, unknownLabel);
 
     return DecoratedBox(
       decoration: BoxDecoration(

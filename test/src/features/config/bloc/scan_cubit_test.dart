@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meloplay/src/core/services/hive_box.dart';
+import 'package:meloplay/src/core/services/storage/hive_box.dart';
 import 'package:meloplay/src/features/config/bloc/scan/scan_cubit.dart';
 import 'package:meloplay/src/features/home/data/repositories/home_repository.dart';
 import 'package:meloplay/src/core/media/media_library.dart';

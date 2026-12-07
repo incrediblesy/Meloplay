@@ -8,13 +8,13 @@ import 'package:meloplay/src/core/helpers/m3u_helper.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 import 'package:meloplay/src/core/router/app_router.dart';
-import 'package:meloplay/src/core/shared/app_dialog.dart';
-import 'package:meloplay/src/core/shared/cached_artwork.dart';
-import 'package:meloplay/src/core/shared/marquee_text.dart';
-import 'package:meloplay/src/core/shared/media_collection_header.dart';
-import 'package:meloplay/src/core/shared/play_shuffle_bar.dart';
-import 'package:meloplay/src/core/shared/smart_collection_scaffold.dart';
-import 'package:meloplay/src/core/shared/song_list_tile.dart';
+import 'package:meloplay/src/core/shared/sheets/app_dialog.dart';
+import 'package:meloplay/src/core/shared/songs/cached_artwork.dart';
+import 'package:meloplay/src/core/shared/layout/marquee_text.dart';
+import 'package:meloplay/src/core/shared/layout/media_collection_header.dart';
+import 'package:meloplay/src/core/shared/songs/play_shuffle_bar.dart';
+import 'package:meloplay/src/core/shared/layout/smart_collection_scaffold.dart';
+import 'package:meloplay/src/core/shared/songs/song_list_tile.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
 import 'package:share_plus/share_plus.dart';
@@ -67,7 +67,13 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
   Future<void> _openManageSongs() async {
     await Navigator.of(context).pushNamed(
       AppRouter.managePlaylistRoute,
-      arguments: ManagePlaylistArgs(playlist: widget.playlist),
+      arguments: ManagePlaylistArgs(
+        playlist: Playlist(
+          id: widget.playlist.id,
+          playlist: _playlistName,
+          numOfSongs: _songs.length,
+        ),
+      ),
     );
     if (mounted) {
       await context.read<PlaylistsCubit>().queryPlaylistSongs(
@@ -78,6 +84,7 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
 
   Future<void> _showRenameDialog() async {
     final l10n = AppLocalizations.of(context);
+    final previousName = _playlistName;
     final name = await showAppTextInputDialog(
       context: context,
       title: l10n.tr('renamePlaylist'),
@@ -87,22 +94,25 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
     );
     if (name == null || !mounted) return;
     setState(() => _playlistName = name);
-    await context.read<PlaylistsCubit>().renamePlaylist(
+    final ok = await context.read<PlaylistsCubit>().renamePlaylist(
       widget.playlist.id,
       name,
     );
-    if (mounted) {
-      AppSnackBar.show(
-        context,
-        '${AppLocalizations.of(context).tr('renamedTo')} "$name"',
-      );
+    if (!mounted) return;
+    if (!ok) {
+      setState(() => _playlistName = previousName);
+      return;
     }
+    AppSnackBar.show(
+      context,
+      '${AppLocalizations.of(context).tr('renamedTo')} "$name"',
+    );
   }
 
   Future<void> _removeSong(SongModel song) async {
     final cubit = context.read<PlaylistsCubit>();
-    await cubit.removeFromPlaylist(widget.playlist.id, song.id);
-    if (!mounted) return;
+    final ok = await cubit.removeFromPlaylist(widget.playlist.id, song.id);
+    if (!mounted || !ok) return;
     await cubit.queryPlaylistSongs(widget.playlist.id);
     if (mounted) {
       AppSnackBar.show(
@@ -218,7 +228,9 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
 
     return BlocConsumer<PlaylistsCubit, PlaylistsState>(
       listener: (context, state) {
-        if (state is PlaylistsSongsLoaded) {
+        if (state is PlaylistsSongsLoaded &&
+            (state.playlistId == null ||
+                state.playlistId == widget.playlist.id)) {
           _songs = state.songs;
           _resolveAmbientColor(state.songs);
         } else if (state is PlaylistsError) {
@@ -226,7 +238,11 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
         }
       },
       builder: (context, state) {
-        final songs = state is PlaylistsSongsLoaded ? state.songs : _songs;
+        final isMatchingSongs =
+            state is PlaylistsSongsLoaded &&
+            (state.playlistId == null ||
+                state.playlistId == widget.playlist.id);
+        final songs = isMatchingSongs ? state.songs : _songs;
         if (songs.isNotEmpty) {
           _resolveAmbientColor(songs);
         }

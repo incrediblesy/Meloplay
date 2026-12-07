@@ -2,11 +2,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/router/app_router.dart';
-import 'package:meloplay/src/core/shared/cached_artwork.dart';
-import 'package:meloplay/src/core/shared/collection_actions.dart';
-import 'package:meloplay/src/core/shared/empty_state_view.dart';
-import 'package:meloplay/src/core/shared/library_section_bar.dart';
-import 'package:meloplay/src/core/shared/quick_play_button.dart';
+import 'package:meloplay/src/core/shared/songs/cached_artwork.dart';
+import 'package:meloplay/src/core/shared/songs/collection_actions.dart';
+import 'package:meloplay/src/core/shared/layout/empty_state_view.dart';
+import 'package:meloplay/src/core/shared/layout/library_section_bar.dart';
+import 'package:meloplay/src/core/shared/songs/quick_play_button.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
@@ -104,10 +104,23 @@ class _ArtistsViewState extends State<ArtistsView>
 
         final l10n = AppLocalizations.of(context);
         if (state.artists.isEmpty) {
-          return EmptyStateView(
-            icon: Icons.person_outline_rounded,
-            title: l10n.tr('noArtists'),
-            subtitle: l10n.tr('pullToRefresh'),
+          return RefreshIndicator(
+            onRefresh: () async {
+              context.read<HomeBloc>().add(GetArtistsEvent(forceRefresh: true));
+            },
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: EmptyStateView(
+                    icon: Icons.person_outline_rounded,
+                    title: l10n.tr('noArtists'),
+                    subtitle: l10n.tr('pullToRefresh'),
+                  ),
+                ),
+              ),
+            ),
           );
         }
 

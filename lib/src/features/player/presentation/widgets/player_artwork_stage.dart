@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
-import 'package:meloplay/src/core/shared/cached_artwork.dart';
+import 'package:meloplay/src/core/shared/songs/cached_artwork.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/features/player/presentation/widgets/player_lyrics_view.dart';
 

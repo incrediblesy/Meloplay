@@ -3,10 +3,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/services/app_storage.dart';
-import 'package:meloplay/src/core/services/hive_box.dart';
-import 'package:meloplay/src/core/shared/app_bottom_sheet.dart';
-import 'package:meloplay/src/core/shared/app_segmented_button.dart';
+import 'package:meloplay/src/core/services/storage/app_storage.dart';
+import 'package:meloplay/src/core/services/storage/hive_box.dart';
+import 'package:meloplay/src/core/shared/sheets/app_bottom_sheet.dart';
+import 'package:meloplay/src/core/shared/layout/app_segmented_button.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 

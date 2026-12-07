@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/shared/smart_collection_scaffold.dart';
+import 'package:meloplay/src/core/shared/layout/smart_collection_scaffold.dart';
 import 'package:meloplay/src/features/home/data/repositories/home_repository.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 

@@ -3,8 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
-import 'package:meloplay/src/core/shared/app_dialog.dart';
-import 'package:meloplay/src/core/shared/smart_collection_scaffold.dart';
+import 'package:meloplay/src/core/shared/sheets/app_dialog.dart';
+import 'package:meloplay/src/core/shared/layout/smart_collection_scaffold.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/recents/recents_bloc.dart';
 

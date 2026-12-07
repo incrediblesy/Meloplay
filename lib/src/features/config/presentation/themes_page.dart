@@ -1,8 +1,8 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/shared/app_segmented_button.dart';
-import 'package:meloplay/src/core/shared/themed_scaffold.dart';
+import 'package:meloplay/src/core/shared/layout/app_segmented_button.dart';
+import 'package:meloplay/src/core/shared/layout/themed_scaffold.dart';
 import 'package:meloplay/src/core/theme/app_accent.dart';
 import 'package:meloplay/src/core/theme/design_tokens.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';

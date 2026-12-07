@@ -15,8 +15,9 @@ class PlaylistsLoaded extends PlaylistsState {
 
 class PlaylistsSongsLoaded extends PlaylistsState {
   final List<SongModel> songs;
+  final int? playlistId;
 
-  PlaylistsSongsLoaded(this.songs);
+  PlaylistsSongsLoaded(this.songs, {this.playlistId});
 }
 
 class PlaylistsError extends PlaylistsState {

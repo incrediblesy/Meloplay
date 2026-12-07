@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_audio/just_audio.dart' show LoopMode;
+import 'package:just_audio/just_audio.dart' show LoopMode, ProcessingState;
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/extensions/song_model_extensions.dart';
-import 'package:meloplay/src/core/services/music_player.dart';
-import 'package:meloplay/src/core/shared/up_next_sheet.dart';
+import 'package:meloplay/src/core/services/audio/music_player.dart';
+import 'package:meloplay/src/core/shared/sheets/up_next_sheet.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
@@ -25,6 +25,7 @@ class _StubPlayer implements MusicPlayer {
   final _shuffleCtrl = StreamController<bool>.broadcast();
   final _loopCtrl = StreamController<LoopMode>.broadcast();
   final _speedCtrl = StreamController<double>.broadcast();
+  final _processingCtrl = StreamController<ProcessingState>.broadcast();
 
   @override
   List<SongModel> get queue => _queue;
@@ -62,6 +63,8 @@ class _StubPlayer implements MusicPlayer {
   Stream<LoopMode> get loopMode => _loopCtrl.stream;
   @override
   Stream<double> get speedStream => _speedCtrl.stream;
+  @override
+  Stream<ProcessingState> get processingStateStream => _processingCtrl.stream;
 
   @override
   MediaItem getMediaItemFromSong(SongModel song) => song.toMediaItem();
@@ -71,6 +74,7 @@ class _StubPlayer implements MusicPlayer {
   @override
   Future<void> dispose() async {
     await _playingCtrl.close();
+    await _processingCtrl.close();
     await _posCtrl.close();
     await _durCtrl.close();
     await _idxCtrl.close();

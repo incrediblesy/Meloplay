@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
-import 'package:meloplay/src/core/shared/smart_collection_scaffold.dart';
+import 'package:meloplay/src/core/shared/layout/smart_collection_scaffold.dart';
 import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
 import 'package:meloplay/src/features/playlists/presentation/widgets/listening_insights_card.dart';
 
@@ -30,20 +30,25 @@ class _MostPlayedPageState extends State<MostPlayedPage> {
   }
 
   Future<void> _loadMostPlayed() async {
-    final repo = widget.repository ?? sl<SongRepository>();
-    final songs = await repo.getMostPlayedSongs();
-    final counts = <String, int>{
-      for (final song in songs)
-        song.id.toString(): repo.getPlayCount(song.id.toString()),
-    };
-    final total = repo.getTotalPlaysForSongs(songs);
-    if (!mounted) return;
-    setState(() {
-      _songs = songs;
-      _playCounts = counts;
-      _totalPlays = total;
-      _isLoading = false;
-    });
+    try {
+      final repo = widget.repository ?? sl<SongRepository>();
+      final songs = await repo.getMostPlayedSongs();
+      final counts = <String, int>{
+        for (final song in songs)
+          song.id.toString(): repo.getPlayCount(song.id.toString()),
+      };
+      final total = repo.getTotalPlaysForSongs(songs);
+      if (!mounted) return;
+      setState(() {
+        _songs = songs;
+        _playCounts = counts;
+        _totalPlays = total;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+    }
   }
 
   @override

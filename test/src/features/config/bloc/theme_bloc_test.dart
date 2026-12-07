@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/core/services/hive_box.dart';
+import 'package:meloplay/src/core/services/storage/hive_box.dart';
 import 'package:meloplay/src/core/theme/app_accent.dart';
 import 'package:meloplay/src/features/config/bloc/theme/theme_bloc.dart';
 

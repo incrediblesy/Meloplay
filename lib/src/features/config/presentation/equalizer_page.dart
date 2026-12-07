@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/shared/empty_state_view.dart';
-import 'package:meloplay/src/core/shared/themed_scaffold.dart';
+import 'package:meloplay/src/core/shared/layout/empty_state_view.dart';
+import 'package:meloplay/src/core/shared/layout/themed_scaffold.dart';
 import 'package:meloplay/src/core/theme/design_tokens.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';
 import 'package:meloplay/src/features/config/bloc/equalizer/equalizer_cubit.dart';
@@ -118,7 +118,7 @@ class _EqualizerPageState extends State<EqualizerPage> {
 
         // Presets
         Text(
-          'Presets',
+          AppLocalizations.of(context).tr('presets'),
           style: Theme.of(context).textTheme.titleSmall?.copyWith(
             fontWeight: FontWeight.bold,
           ),
@@ -158,7 +158,7 @@ class _EqualizerPageState extends State<EqualizerPage> {
 
         // Frequency Bands
         Text(
-          'Frequency Bands',
+          AppLocalizations.of(context).tr('frequencyBands'),
           style: Theme.of(context).textTheme.titleSmall?.copyWith(
             fontWeight: FontWeight.bold,
           ),

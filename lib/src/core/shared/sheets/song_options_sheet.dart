@@ -1,0 +1,171 @@
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/di/service_locator.dart';
+import 'package:meloplay/src/core/helpers/app_snackbar.dart';
+import 'package:meloplay/src/core/helpers/helpers.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:meloplay/src/core/shared/sheets/add_to_playlist_dialog.dart';
+import 'package:meloplay/src/core/shared/sheets/app_bottom_sheet.dart';
+import 'package:meloplay/src/core/shared/sheets/app_dialog.dart';
+import 'package:meloplay/src/core/shared/sheets/track_info_sheet.dart';
+import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
+import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
+import 'package:meloplay/src/features/playlists/bloc/favorites/favorites_bloc.dart';
+import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
+
+/// Displays the 3-dot options bottom sheet for a [SongModel].
+void showSongOptionsSheet(
+  BuildContext context, {
+  required SongModel song,
+  VoidCallback? onRemoveFromPlaylist,
+}) {
+  final l10n = AppLocalizations.of(context);
+  final colorScheme = Theme.of(context).colorScheme;
+
+  Widget actionTile({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    Color? color,
+  }) {
+    final fg = color ?? colorScheme.onSurface;
+    return ListTile(
+      dense: true,
+      visualDensity: VisualDensity.compact,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
+      minLeadingWidth: 24,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      leading: Icon(icon, size: 19, color: fg),
+      title: Text(
+        label,
+        style: TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+          color: fg,
+        ),
+      ),
+      onTap: onTap,
+    );
+  }
+
+  showAppBottomSheet<void>(
+    context: context,
+    title: song.title,
+    subtitle: song.artist ?? l10n.tr('unknown'),
+    contentPadding: const EdgeInsets.fromLTRB(8, 6, 8, 12),
+    builder: (sheetContext) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (onRemoveFromPlaylist != null)
+          actionTile(
+            icon: Icons.playlist_remove_rounded,
+            label: l10n.tr('removeFromPlaylist'),
+            onTap: () {
+              Navigator.of(sheetContext).pop();
+              onRemoveFromPlaylist();
+            },
+          ),
+        actionTile(
+          icon: Icons.playlist_play_rounded,
+          label: l10n.tr('playNext'),
+          onTap: () {
+            Navigator.of(sheetContext).pop();
+            context.read<PlayerBloc>().add(PlayerAddToQueueNext(song));
+            AppSnackBar.show(
+              context,
+              '${l10n.tr('playingNext')}: ${song.title}',
+            );
+          },
+        ),
+        actionTile(
+          icon: Icons.queue_music_rounded,
+          label: l10n.tr('addToQueue'),
+          onTap: () {
+            Navigator.of(sheetContext).pop();
+            context.read<PlayerBloc>().add(PlayerAddToQueue(song));
+            AppSnackBar.show(
+              context,
+              '${l10n.tr('addedToQueue')}: ${song.title}',
+            );
+          },
+        ),
+        actionTile(
+          icon: Icons.playlist_add_rounded,
+          label: l10n.tr('addToPlaylist'),
+          onTap: () {
+            Navigator.of(sheetContext).pop();
+            showAddToPlaylistSheet(context, song);
+          },
+        ),
+        actionTile(
+          icon: Icons.info_outline_rounded,
+          label: l10n.tr('trackDetails'),
+          onTap: () {
+            Navigator.of(sheetContext).pop();
+            showTrackInfoSheet(context, song);
+          },
+        ),
+        actionTile(
+          icon: Icons.share_rounded,
+          label: l10n.tr('share'),
+          onTap: () {
+            Navigator.of(sheetContext).pop();
+            shareSong(context, song.data, song.title);
+          },
+        ),
+        const Divider(height: 12),
+        actionTile(
+          icon: Icons.delete_outline_rounded,
+          label: l10n.tr('delete'),
+          color: colorScheme.error,
+          onTap: () {
+            Navigator.of(sheetContext).pop();
+            unawaited(_confirmAndDeleteSong(context, song));
+          },
+        ),
+      ],
+    ),
+  );
+}
+
+Future<void> _confirmAndDeleteSong(BuildContext context, SongModel song) async {
+  final l10n = AppLocalizations.of(context);
+  final confirmed = await showAppConfirmDialog(
+    context: context,
+    title: l10n.tr('deleteSongTitle'),
+    message: '${l10n.tr('delete')} "${song.title}"?',
+    confirmLabel: l10n.tr('delete'),
+    isDestructive: true,
+    icon: Icons.delete_outline_rounded,
+  );
+  if (!confirmed || !context.mounted) return;
+
+  try {
+    final deleted = await sl<SongRepository>().deleteSong(song);
+    if (!context.mounted || !deleted) return;
+
+    context.read<PlayerBloc>().add(PlayerRemoveSongById(song.id));
+    try {
+      final homeBloc = context.read<HomeBloc>();
+      homeBloc.add(GetSongsEvent());
+      homeBloc.add(GetAlbumsEvent(forceRefresh: true));
+      homeBloc.add(GetArtistsEvent(forceRefresh: true));
+      homeBloc.add(GetGenresEvent(forceRefresh: true));
+    } catch (_) {}
+    try {
+      context.read<FavoritesBloc>().add(FetchFavorites());
+    } catch (_) {}
+    AppSnackBar.show(context, '${l10n.tr('deleted')} "${song.title}"');
+  } catch (e) {
+    if (context.mounted) {
+      AppSnackBar.show(
+        context,
+        '${l10n.tr('couldNotDeleteSong')}: $e',
+        isError: true,
+      );
+    }
+  }
+}

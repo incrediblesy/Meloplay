@@ -1,10 +1,15 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/services/backup_service.dart';
+import 'package:meloplay/src/core/services/storage/backup_service.dart';
+import 'package:meloplay/src/features/config/bloc/equalizer/equalizer_cubit.dart';
+import 'package:meloplay/src/features/config/bloc/locale/locale_cubit.dart';
+import 'package:meloplay/src/features/config/bloc/theme/theme_bloc.dart';
+import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/favorites/favorites_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
 
@@ -60,6 +65,22 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
         await parent.read<PlaylistsCubit>().queryPlaylists();
         if (parent.mounted) {
           parent.read<FavoritesBloc>().add(FetchFavorites());
+          try {
+            parent.read<ThemeBloc>().add(ReloadTheme());
+          } catch (_) {}
+          try {
+            parent.read<LocaleCubit>().reload();
+          } catch (_) {}
+          try {
+            unawaited(parent.read<EqualizerCubit>().loadEqualizer());
+          } catch (_) {}
+          try {
+            final homeBloc = parent.read<HomeBloc>();
+            homeBloc.add(GetSongsEvent());
+            homeBloc.add(GetAlbumsEvent(forceRefresh: true));
+            homeBloc.add(GetArtistsEvent(forceRefresh: true));
+            homeBloc.add(GetGenresEvent(forceRefresh: true));
+          } catch (_) {}
         }
       }
       if (!mounted) return;

@@ -10,7 +10,7 @@ description: >-
 # Meloplay Audio & Storage Conventions
 
 ## 1. Audio Playback, Queue & Notifications
-- Keep a single `AudioPlayer` instance managed through the `MusicPlayer` abstraction and `MeloplayAudioHandler` (`audio_service`) in `get_it`.
+- Keep a single `AudioPlayer` instance managed through the `MusicPlayer` abstraction (`services/audio/music_player.dart`), `JustAudioPlayer`, `JustAudioEqualizerController`, `PlayCountTracker`, and `MeloplayAudioHandler` (`audio_service`) in `get_it`.
 - Ensure `JustAudioPlayer` updates `_currentPlaylist`, the `just_audio` audio source, and persistent storage atomically so queue state never drifts out of sync.
 - **Notification Artwork & R8**: Android 10+ scoped storage restricts `content://media/external/audio/albumart/...` URIs in media notifications. Cache artwork bytes via `ArtworkMemoryCache` to a temp `Uri.file(...)` in `MeloplayAudioHandler`, and keep notification drawable resources protected in `android/app/src/main/res/raw/keep.xml`.
 - **Equalizer when idle**: `EqualizerCubit` must fall back to persisted 5-band gains with timeout guards when `AndroidEqualizer.parameters` has no active audio session yet, and auto-restore on track load.

@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meloplay/src/core/helpers/lrc_parser.dart';
 import 'package:meloplay/src/core/helpers/m3u_helper.dart';
-import 'package:meloplay/src/core/services/playlist_db.dart';
+import 'package:meloplay/src/core/services/storage/playlist_db.dart';
 import 'package:meloplay/src/features/home/presentation/views/folders_view.dart';
 import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
 import 'package:meloplay/src/core/media/media_library.dart';

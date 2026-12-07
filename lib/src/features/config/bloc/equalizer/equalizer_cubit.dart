@@ -2,9 +2,9 @@ import 'dart:io';
 
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
-import 'package:meloplay/src/core/services/app_storage.dart';
-import 'package:meloplay/src/core/services/hive_box.dart';
-import 'package:meloplay/src/core/services/music_player.dart';
+import 'package:meloplay/src/core/services/storage/app_storage.dart';
+import 'package:meloplay/src/core/services/storage/hive_box.dart';
+import 'package:meloplay/src/core/services/audio/music_player.dart';
 
 part 'equalizer_state.dart';
 

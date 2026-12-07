@@ -1,7 +1,7 @@
 import 'package:bloc/bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/core/services/app_storage.dart';
-import 'package:meloplay/src/core/services/hive_box.dart';
+import 'package:meloplay/src/core/services/storage/app_storage.dart';
+import 'package:meloplay/src/core/services/storage/hive_box.dart';
 
 /// Persists and broadcasts the user's selected app [Locale] (`null` = system).
 class LocaleCubit extends Cubit<Locale?> {
@@ -23,4 +23,6 @@ class LocaleCubit extends Cubit<Locale?> {
     }
     emit(locale);
   }
+
+  void reload() => emit(_loadInitial(storage));
 }

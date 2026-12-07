@@ -22,6 +22,6 @@ Mirror `lib/src/` under `test/src/`:
 - **Widgets**: Test shared widgets and pages (`MarqueeText`, `ThemedScaffold`, `MostPlayedPage`) under Material 3 themes.
 
 ## 3. Localization & Docs Hygiene
-- When adding UI strings, add keys to all supported locales (`en`, `ru`, `uz`, `es`) in `lib/src/core/l10n/app_localizations.dart` and verify no unintended hardcoded strings remain in `lib/src/`.
+- When adding UI strings, add keys to all supported locales in `lib/src/core/l10n/translations/{en,ru,uz,es}.dart`; `app_localizations_test.dart` automatically enforces key parity, `{placeholder}` parity, valid `tr()` keys, and zero hardcoded UI strings in `lib/`.
 - Keep `pubspec.yaml` dependencies minimal and actively used; prefer lightweight in-house platform channels (such as `MediaLibraryPlugin.kt` and `MeloplayAppWidgetProvider.kt`) over unmaintained third-party plugins.
 - Update `README.md` features, dependencies, and setup notes whenever features or packages change.

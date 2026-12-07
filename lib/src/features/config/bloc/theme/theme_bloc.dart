@@ -1,8 +1,8 @@
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/core/services/app_storage.dart';
-import 'package:meloplay/src/core/services/hive_box.dart';
+import 'package:meloplay/src/core/services/storage/app_storage.dart';
+import 'package:meloplay/src/core/services/storage/hive_box.dart';
 import 'package:meloplay/src/core/theme/app_accent.dart';
 
 part 'theme_event.dart';
@@ -26,6 +26,10 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
     on<ToggleAmoledBlack>((event, emit) async {
       await _storage.setValue(HiveBox.amoledBlackKey, event.enabled);
       emit(state.copyWith(amoledBlack: event.enabled));
+    });
+
+    on<ReloadTheme>((event, emit) {
+      emit(_initialState(_storage));
     });
 
     on<ToggleDynamicColor>((event, emit) async {

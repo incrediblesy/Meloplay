@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:bloc/bloc.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
-import 'package:meloplay/src/core/services/playlist_db.dart';
+import 'package:meloplay/src/core/services/storage/playlist_db.dart';
 // ignore: depend_on_referenced_packages
 import 'package:meta/meta.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
@@ -59,51 +59,57 @@ class PlaylistsCubit extends Cubit<PlaylistsState> {
     }
   }
 
-  Future<void> queryPlaylistSongs(int playlistId) async {
+  Future<List<SongModel>> queryPlaylistSongs(int playlistId) async {
     try {
       emit(PlaylistsLoading());
 
       // Get songs from local database
       final songs = await _dbService.getPlaylistSongs(playlistId);
 
-      emit(PlaylistsSongsLoaded(songs));
+      emit(PlaylistsSongsLoaded(songs, playlistId: playlistId));
+      return songs;
     } catch (e) {
       emit(
         PlaylistsError(
           message: 'Failed to load playlist songs: ${e.toString()}',
         ),
       );
+      return const [];
     }
   }
 
   // Update addToPlaylist and removeFromPlaylist in PlaylistsCubit
-  Future<void> addToPlaylist(int playlistId, SongModel song) async {
+  Future<bool> addToPlaylist(int playlistId, SongModel song) async {
     try {
       emit(PlaylistsLoading());
       await _dbService.addToPlaylist(playlistId, song);
       await queryPlaylistSongs(playlistId);
       emit(PlaylistUpdated(playlistId: playlistId)); // Emit this
+      return true;
     } catch (e) {
       emit(
         PlaylistsError(
           message: 'Failed to add song to playlist: ${e.toString()}',
         ),
       );
+      return false;
     }
   }
 
-  Future<void> removeFromPlaylist(int playlistId, int songId) async {
+  Future<bool> removeFromPlaylist(int playlistId, int songId) async {
     try {
       emit(PlaylistsLoading());
       await _dbService.removeFromPlaylist(playlistId, songId);
       await queryPlaylistSongs(playlistId);
       emit(PlaylistUpdated(playlistId: playlistId));
+      return true;
     } catch (e) {
       emit(
         PlaylistsError(
           message: 'Failed to remove song from playlist: ${e.toString()}',
         ),
       );
+      return false;
     }
   }
 
@@ -119,15 +125,17 @@ class PlaylistsCubit extends Cubit<PlaylistsState> {
     }
   }
 
-  Future<void> renamePlaylist(int playlistId, String newName) async {
+  Future<bool> renamePlaylist(int playlistId, String newName) async {
     try {
       emit(PlaylistsLoading());
       await _dbService.renamePlaylist(playlistId, newName);
       emit(PlaylistUpdated(playlistId: playlistId));
+      return true;
     } catch (e) {
       emit(
         PlaylistsError(message: 'Failed to rename playlist: ${e.toString()}'),
       );
+      return false;
     }
   }
 

@@ -1,8 +1,8 @@
 import 'package:get_it/get_it.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:meloplay/src/core/services/app_storage.dart';
-import 'package:meloplay/src/core/services/music_player.dart';
-import 'package:meloplay/src/core/services/playlist_db.dart';
+import 'package:meloplay/src/core/services/storage/app_storage.dart';
+import 'package:meloplay/src/core/services/audio/music_player.dart';
+import 'package:meloplay/src/core/services/storage/playlist_db.dart';
 import 'package:meloplay/src/features/config/bloc/equalizer/equalizer_cubit.dart';
 import 'package:meloplay/src/features/config/bloc/locale/locale_cubit.dart';
 import 'package:meloplay/src/features/config/bloc/scan/scan_cubit.dart';
@@ -59,7 +59,9 @@ void init({required AppStorage storage, required PlaylistDB playlistDb}) {
   sl.registerLazySingleton(
     () => SongRepository(storage: sl(), audioQuery: sl(), playlistDb: sl()),
   );
-  sl.registerLazySingleton(() => SearchRepository(audioQuery: sl()));
+  sl.registerLazySingleton(
+    () => SearchRepository(audioQuery: sl(), storage: sl()),
+  );
 
   // MusicPlayer abstraction using SAME AudioPlayer
   sl.registerLazySingleton<MusicPlayer>(

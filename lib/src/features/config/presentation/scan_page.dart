@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/shared/themed_scaffold.dart';
+import 'package:meloplay/src/core/shared/layout/themed_scaffold.dart';
 import 'package:meloplay/src/core/theme/design_tokens.dart';
 import 'package:meloplay/src/features/config/bloc/scan/scan_cubit.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
@@ -74,6 +74,28 @@ class _ScanPageState extends State<ScanPage> {
     }
   }
 
+  void _refreshLibrary() {
+    final homeBloc = context.read<HomeBloc>();
+    homeBloc.add(GetSongsEvent());
+    homeBloc.add(GetAlbumsEvent(forceRefresh: true));
+    homeBloc.add(GetArtistsEvent(forceRefresh: true));
+    homeBloc.add(GetGenresEvent(forceRefresh: true));
+  }
+
+  Future<void> _setDuration(int value) async {
+    setState(() => _durationValue = value);
+    await context.read<ScanCubit>().setDuration(value);
+    if (!mounted) return;
+    _refreshLibrary();
+  }
+
+  Future<void> _setSize(int value) async {
+    setState(() => _sizeValue = value);
+    await context.read<ScanCubit>().setSize(value);
+    if (!mounted) return;
+    _refreshLibrary();
+  }
+
   Future<void> _toggleFolder(String folderPath) async {
     setState(() {
       if (_excludedFolders.contains(folderPath)) {
@@ -84,12 +106,12 @@ class _ScanPageState extends State<ScanPage> {
     });
     await context.read<ScanCubit>().toggleFolderExcluded(folderPath);
     if (!mounted) return;
-    context.read<HomeBloc>().add(GetSongsEvent());
+    _refreshLibrary();
   }
 
   Future<void> _scanLibrary() async {
     setState(() => _isScanning = true);
-    context.read<HomeBloc>().add(GetSongsEvent());
+    _refreshLibrary();
     await Future<void>.delayed(const Duration(milliseconds: 500));
     if (!mounted) return;
     setState(() => _isScanning = false);
@@ -99,17 +121,20 @@ class _ScanPageState extends State<ScanPage> {
     );
   }
 
-  void _resetDefaults() {
+  Future<void> _resetDefaults() async {
     setState(() {
       _durationValue = 0;
       _sizeValue = 0;
       _excludedFolders.clear();
     });
     final cubit = context.read<ScanCubit>();
-    unawaited(cubit.setDuration(0));
-    unawaited(cubit.setSize(0));
-    unawaited(cubit.clearExcludedFolders());
-    context.read<HomeBloc>().add(GetSongsEvent());
+    await Future.wait([
+      cubit.setDuration(0),
+      cubit.setSize(0),
+      cubit.clearExcludedFolders(),
+    ]);
+    if (!mounted) return;
+    _refreshLibrary();
     AppSnackBar.show(
       context,
       AppLocalizations.of(context).tr('filtersReset'),
@@ -124,7 +149,10 @@ class _ScanPageState extends State<ScanPage> {
     return ThemedScaffold(
       title: l10n.tr('scanAndFilters'),
       actions: [
-        TextButton(onPressed: _resetDefaults, child: Text(l10n.tr('reset'))),
+        TextButton(
+          onPressed: () => unawaited(_resetDefaults()),
+          child: Text(l10n.tr('reset')),
+        ),
       ],
       body: ListView(
         physics: const BouncingScrollPhysics(),
@@ -135,10 +163,7 @@ class _ScanPageState extends State<ScanPage> {
             subtitle: l10n.tr('minDurationSub'),
             options: _durationOptions,
             selectedValue: _durationValue,
-            onSelected: (value) {
-              setState(() => _durationValue = value);
-              unawaited(context.read<ScanCubit>().setDuration(value));
-            },
+            onSelected: (value) => unawaited(_setDuration(value)),
           ),
           const SizedBox(height: 20),
           _FilterSection(
@@ -146,10 +171,7 @@ class _ScanPageState extends State<ScanPage> {
             subtitle: l10n.tr('minFileSizeSub'),
             options: _sizeOptions,
             selectedValue: _sizeValue,
-            onSelected: (value) {
-              setState(() => _sizeValue = value);
-              unawaited(context.read<ScanCubit>().setSize(value));
-            },
+            onSelected: (value) => unawaited(_setSize(value)),
           ),
           const SizedBox(height: 20),
           _ExcludedFoldersSection(

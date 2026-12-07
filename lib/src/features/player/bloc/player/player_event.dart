@@ -149,6 +149,15 @@ class PlayerSpeedChanged extends PlayerEvent {
   List<Object?> get props => [speed];
 }
 
+class PlayerProcessingStateChanged extends PlayerEvent {
+  final ProcessingState processingState;
+
+  const PlayerProcessingStateChanged(this.processingState);
+
+  @override
+  List<Object?> get props => [processingState];
+}
+
 class PlayerAddToQueue extends PlayerEvent {
   final SongModel song;
 

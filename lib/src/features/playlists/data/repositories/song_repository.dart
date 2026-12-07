@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
-import 'package:meloplay/src/core/services/app_storage.dart';
-import 'package:meloplay/src/core/services/hive_box.dart';
-import 'package:meloplay/src/core/services/playlist_db.dart';
+import 'package:meloplay/src/core/services/storage/app_storage.dart';
+import 'package:meloplay/src/core/services/storage/hive_box.dart';
+import 'package:meloplay/src/core/services/storage/playlist_db.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
 class SongRepository {
@@ -244,5 +244,6 @@ class SongRepository {
   Future<void> clearAll() async {
     await _storage.setValue(HiveBox.favoriteSongsKey, <String>[]);
     await _storage.setValue(HiveBox.recentlyPlayedSongsKey, <String>[]);
+    await _storage.setValue(HiveBox.playCountsKey, <String, int>{});
   }
 }

@@ -2,9 +2,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/shared/empty_state_view.dart';
-import 'package:meloplay/src/core/shared/song_list_tile.dart';
-import 'package:meloplay/src/core/shared/themed_scaffold.dart';
+import 'package:meloplay/src/core/shared/layout/empty_state_view.dart';
+import 'package:meloplay/src/core/shared/songs/song_list_tile.dart';
+import 'package:meloplay/src/core/shared/layout/themed_scaffold.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
@@ -41,18 +41,15 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
 
   Future<void> _loadExistingSongs() async {
     final cubit = context.read<PlaylistsCubit>();
-    await cubit.queryPlaylistSongs(widget.playlist.id);
+    final songs = await cubit.queryPlaylistSongs(widget.playlist.id);
     if (!mounted) return;
 
-    final state = cubit.state;
-    if (state is PlaylistsSongsLoaded) {
-      _existingSongIds
-        ..clear()
-        ..addAll(state.songs.map((s) => s.id));
-      _selectedSongIds
-        ..clear()
-        ..addAll(_existingSongIds);
-    }
+    _existingSongIds
+      ..clear()
+      ..addAll(songs.map((s) => s.id));
+    _selectedSongIds
+      ..clear()
+      ..addAll(_existingSongIds);
     setState(() => _isLoading = false);
   }
 
@@ -73,18 +70,22 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
     final toRemove = _existingSongIds.difference(_selectedSongIds);
 
     final byId = {for (final s in allSongs) s.id: s};
+    var allSucceeded = true;
     for (final id in toAdd) {
       final song = byId[id];
       if (song != null) {
-        await cubit.addToPlaylist(widget.playlist.id, song);
+        final ok = await cubit.addToPlaylist(widget.playlist.id, song);
+        if (!ok) allSucceeded = false;
       }
     }
     for (final id in toRemove) {
-      await cubit.removeFromPlaylist(widget.playlist.id, id);
+      final ok = await cubit.removeFromPlaylist(widget.playlist.id, id);
+      if (!ok) allSucceeded = false;
     }
 
     if (!mounted) return;
     setState(() => _isSaving = false);
+    if (!allSucceeded) return;
     AppSnackBar.show(
       context,
       '${AppLocalizations.of(context).tr('updated')} "${widget.playlist.playlist}"',

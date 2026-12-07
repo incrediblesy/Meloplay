@@ -38,3 +38,5 @@ final class ChangeTheme extends ThemeEvent {
   ChangeTheme(this.theme);
   final String theme;
 }
+
+final class ReloadTheme extends ThemeEvent {}

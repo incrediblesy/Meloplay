@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:meloplay/src/core/services/music_player.dart';
+import 'package:meloplay/src/core/services/audio/music_player.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
@@ -16,6 +16,8 @@ class _FakeMusicPlayer implements MusicPlayer {
   final indexController = StreamController<int?>.broadcast();
   final queueController = StreamController<List<SongModel>>.broadcast();
   final speedController = StreamController<double>.broadcast();
+  final processingStateController =
+      StreamController<ProcessingState>.broadcast();
 
   int initCount = 0;
   int stopCount = 0;
@@ -115,6 +117,10 @@ class _FakeMusicPlayer implements MusicPlayer {
   Stream<double> get speedStream => speedController.stream;
 
   @override
+  Stream<ProcessingState> get processingStateStream =>
+      processingStateController.stream;
+
+  @override
   int? get currentSongIndex => songIndex;
 
   @override
@@ -141,6 +147,7 @@ class _FakeMusicPlayer implements MusicPlayer {
     await indexController.close();
     await queueController.close();
     await speedController.close();
+    await processingStateController.close();
   }
 
   @override

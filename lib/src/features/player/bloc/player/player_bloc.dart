@@ -4,7 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:meloplay/src/core/constants/playback_constants.dart';
-import 'package:meloplay/src/core/services/music_player.dart';
+import 'package:meloplay/src/core/services/audio/music_player.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
 part 'player_event.dart';
@@ -23,6 +23,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   StreamSubscription<dynamic>? _loopSub;
   StreamSubscription<dynamic>? _queueSub;
   StreamSubscription<dynamic>? _speedSub;
+  StreamSubscription<ProcessingState>? _processingStateSub;
 
   PlayerBloc(this._player) : super(const PlayerState()) {
     on<PlayerInit>(_onInit);
@@ -36,13 +37,12 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     on<PlayerSetShuffle>(_onSetShuffle);
     on<PlayerSetLoopMode>(_onSetLoopMode);
     on<PlayerSetSpeed>(_onSetSpeed);
-    on<PlayerPositionChanged>(
-      (e, emit) => emit(state.copyWith(position: e.position)),
-    );
+    on<PlayerPositionChanged>(_onPositionChanged);
     on<PlayerIndexChanged>(_onIndexChanged);
     on<PlayerPlayingChanged>(
       (e, emit) => emit(state.copyWith(isPlaying: e.playing)),
     );
+    on<PlayerProcessingStateChanged>(_onProcessingStateChanged);
     on<PlayerDurationChanged>(
       (e, emit) => emit(state.copyWith(duration: e.duration)),
     );
@@ -52,22 +52,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     on<PlayerLoopModeChanged>(
       (e, emit) => emit(state.copyWith(loopMode: e.loopMode)),
     );
-    on<PlayerQueueChanged>((e, emit) {
-      if (e.queue.isEmpty) {
-        emit(
-          state.copyWith(
-            playlist: const [],
-            clearCurrentSong: true,
-            currentIndex: 0,
-            isPlaying: false,
-            position: Duration.zero,
-            duration: Duration.zero,
-          ),
-        );
-      } else {
-        emit(state.copyWith(playlist: e.queue));
-      }
-    });
+    on<PlayerQueueChanged>(_onQueueChanged);
     on<PlayerSpeedChanged>(
       (e, emit) => emit(state.copyWith(speed: e.speed)),
     );
@@ -152,6 +137,10 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
     _speedSub = _player.speedStream.listen(
       (speed) => add(PlayerSpeedChanged(speed)),
+    );
+
+    _processingStateSub = _player.processingStateStream.listen(
+      (processingState) => add(PlayerProcessingStateChanged(processingState)),
     );
   }
 
@@ -340,6 +329,102 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     }
   }
 
+  void _onPositionChanged(
+    PlayerPositionChanged event,
+    Emitter<PlayerState> emit,
+  ) {
+    // Detect LoopMode.one / 1-song repeat wrap-around for End-of-Track sleep timer.
+    final wrappedForSleep =
+        state.sleepAtEndOfTrack &&
+        state.isPlaying &&
+        state.position >= PlaybackConstants.previousRestartThreshold &&
+        event.position < PlaybackConstants.replayPositionThreshold;
+
+    if (wrappedForSleep) {
+      unawaited(_player.stop());
+      emit(
+        state.copyWith(
+          position: event.position,
+          isSleepTimerActive: false,
+          sleepAtEndOfTrack: false,
+          clearSleepTimerRemaining: true,
+        ),
+      );
+      return;
+    }
+
+    emit(state.copyWith(position: event.position));
+  }
+
+  void _onProcessingStateChanged(
+    PlayerProcessingStateChanged event,
+    Emitter<PlayerState> emit,
+  ) {
+    if (event.processingState != ProcessingState.completed) return;
+
+    final shouldStopForSleep = state.sleepAtEndOfTrack;
+    if (shouldStopForSleep) {
+      unawaited(_player.stop());
+    }
+
+    if (shouldStopForSleep || state.loopMode == LoopMode.off) {
+      emit(
+        state.copyWith(
+          isPlaying: state.loopMode == LoopMode.off ? false : null,
+          isSleepTimerActive: shouldStopForSleep ? false : null,
+          sleepAtEndOfTrack: shouldStopForSleep ? false : null,
+          clearSleepTimerRemaining: shouldStopForSleep,
+        ),
+      );
+    }
+  }
+
+  void _onQueueChanged(PlayerQueueChanged event, Emitter<PlayerState> emit) {
+    if (event.queue.isEmpty) {
+      emit(
+        state.copyWith(
+          playlist: const [],
+          clearCurrentSong: true,
+          currentIndex: 0,
+          isPlaying: false,
+          position: Duration.zero,
+          duration: Duration.zero,
+        ),
+      );
+      return;
+    }
+
+    int resolvedIndex;
+    final currentSongId = state.currentSong?.id;
+    final byId = currentSongId != null
+        ? event.queue.indexWhere((s) => s.id.toString() == currentSongId)
+        : -1;
+    if (byId >= 0) {
+      resolvedIndex = byId;
+    } else {
+      final playerIdx = _player.currentSongIndex;
+      if (playerIdx != null && playerIdx >= 0 && playerIdx < event.queue.length) {
+        resolvedIndex = playerIdx;
+      } else {
+        resolvedIndex = state.currentIndex.clamp(0, event.queue.length - 1);
+      }
+    }
+
+    final resolvedSong = event.queue[resolvedIndex];
+    final currentSong =
+        state.currentSong?.id == resolvedSong.id.toString()
+        ? state.currentSong
+        : _player.getMediaItemFromSong(resolvedSong);
+
+    emit(
+      state.copyWith(
+        playlist: event.queue,
+        currentIndex: resolvedIndex,
+        currentSong: currentSong,
+      ),
+    );
+  }
+
   void _onIndexChanged(PlayerIndexChanged event, Emitter<PlayerState> emit) {
     if (_isReorderingQueue) return;
     final index = event.index;
@@ -469,6 +554,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     await _loopSub?.cancel();
     await _queueSub?.cancel();
     await _speedSub?.cancel();
+    await _processingStateSub?.cancel();
   }
 
   @override

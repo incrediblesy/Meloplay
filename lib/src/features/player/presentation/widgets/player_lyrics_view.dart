@@ -8,11 +8,12 @@ import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/helpers/lrc_parser.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/services/app_storage.dart';
+import 'package:meloplay/src/core/services/storage/app_storage.dart';
 import 'package:meloplay/src/core/services/online_lyrics_service.dart';
-import 'package:meloplay/src/core/shared/app_bottom_sheet.dart';
-import 'package:meloplay/src/core/shared/empty_state_view.dart';
+import 'package:meloplay/src/core/shared/sheets/app_bottom_sheet.dart';
+import 'package:meloplay/src/core/shared/layout/empty_state_view.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
+import 'package:meloplay/src/features/player/presentation/widgets/lyrics_editor_sheet.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
 /// Immersive in-player lyrics canvas displayed over [PlayerPage]'s ambient
@@ -203,6 +204,8 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
 
   Future<void> _openEditorSheet() async {
     final l10n = AppLocalizations.of(context);
+    final targetSongId = widget.song.id;
+    final targetStorageKey = _storageKey;
     final initialText = _plainLyrics ??
         _lines
             .map(
@@ -215,7 +218,7 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
       context: context,
       title: l10n.tr('attachLrc'),
       subtitle: widget.song.title,
-      builder: (_) => _LyricsEditorSheetBody(initialText: initialText),
+      builder: (_) => LyricsEditorSheetBody(initialText: initialText),
     );
 
     if (savedContent == null || savedContent.isEmpty || !mounted) return;
@@ -233,14 +236,25 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
         }
         return;
       }
-      content = await file.readAsString();
+      try {
+        content = await file.readAsString();
+      } catch (_) {
+        if (mounted) {
+          AppSnackBar.show(
+            context,
+            AppLocalizations.of(context).tr('lrcFileNotFound'),
+            isError: true,
+          );
+        }
+        return;
+      }
     }
 
     final parsed = LrcParser.parse(content);
     if (sl.isRegistered<AppStorage>()) {
-      await sl<AppStorage>().setValue(_storageKey, content);
+      await sl<AppStorage>().setValue(targetStorageKey, content);
     }
-    if (!mounted) return;
+    if (!mounted || widget.song.id != targetSongId) return;
     setState(() {
       _lines = parsed;
       _plainLyrics = parsed.isEmpty ? content : null;
@@ -513,70 +527,6 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
               },
             ),
           ),
-        ),
-      ],
-    );
-  }
-}
-
-class _LyricsEditorSheetBody extends StatefulWidget {
-  const _LyricsEditorSheetBody({required this.initialText});
-
-  final String initialText;
-
-  @override
-  State<_LyricsEditorSheetBody> createState() => _LyricsEditorSheetBodyState();
-}
-
-class _LyricsEditorSheetBodyState extends State<_LyricsEditorSheetBody> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: widget.initialText);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextField(
-          controller: _controller,
-          maxLines: 6,
-          minLines: 3,
-          decoration: InputDecoration(
-            hintText: '[00:12.34] First line...\nor /path/to/song.lrc',
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text(l10n.tr('cancel')),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: FilledButton(
-                onPressed: () =>
-                    Navigator.of(context).pop(_controller.text.trim()),
-                child: Text(l10n.tr('saveLyrics')),
-              ),
-            ),
-          ],
         ),
       ],
     );

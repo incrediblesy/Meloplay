@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
-import 'package:meloplay/src/core/services/music_player.dart';
+import 'package:meloplay/src/core/services/audio/music_player.dart';
 import 'package:meloplay/src/features/config/bloc/equalizer/equalizer_cubit.dart';
 
 import '../../../../helpers/fake_storage.dart';

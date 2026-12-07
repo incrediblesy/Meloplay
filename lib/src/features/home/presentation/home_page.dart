@@ -7,8 +7,8 @@ import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 import 'package:meloplay/src/core/services/update_check_service.dart';
-import 'package:meloplay/src/core/shared/app_update_sheet.dart';
-import 'package:meloplay/src/core/shared/player_bottom_app_bar.dart';
+import 'package:meloplay/src/core/shared/sheets/app_update_sheet.dart';
+import 'package:meloplay/src/core/shared/player/player_bottom_app_bar.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';
 import 'package:meloplay/src/features/config/presentation/settings_page.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
@@ -349,7 +349,7 @@ class _HomePageState extends State<HomePage>
             ),
             const SizedBox(height: 16),
             Text(
-              'Access Your Music',
+              AppLocalizations.of(context).tr('accessYourMusic'),
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
@@ -358,7 +358,7 @@ class _HomePageState extends State<HomePage>
             ),
             const SizedBox(height: 8),
             Text(
-              'Allow audio library permission to browse and play songs stored on your device.',
+              AppLocalizations.of(context).tr('accessYourMusicSub'),
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 14,

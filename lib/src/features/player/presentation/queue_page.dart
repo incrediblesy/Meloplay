@@ -2,12 +2,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/shared/app_dialog.dart';
-import 'package:meloplay/src/core/shared/empty_state_view.dart';
-import 'package:meloplay/src/core/shared/player_bottom_app_bar.dart';
-import 'package:meloplay/src/core/shared/song_list_tile.dart';
-import 'package:meloplay/src/core/shared/themed_scaffold.dart';
-import 'package:meloplay/src/core/shared/up_next_sheet.dart';
+import 'package:meloplay/src/core/shared/sheets/app_dialog.dart';
+import 'package:meloplay/src/core/shared/layout/empty_state_view.dart';
+import 'package:meloplay/src/core/shared/player/player_bottom_app_bar.dart';
+import 'package:meloplay/src/core/shared/songs/song_list_tile.dart';
+import 'package:meloplay/src/core/shared/layout/themed_scaffold.dart';
+import 'package:meloplay/src/core/shared/sheets/up_next_sheet.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 
 class QueuePage extends StatefulWidget {
@@ -114,7 +114,6 @@ class _QueuePageState extends State<QueuePage> {
                         padding: const EdgeInsets.only(bottom: 100),
                         physics: const BouncingScrollPhysics(),
                         onReorderItem: (oldIndex, newIndex) {
-                          if (newIndex > oldIndex) newIndex--;
                           context.read<PlayerBloc>().add(
                             PlayerMoveInQueue(
                               oldIndex: oldIndex,

@@ -36,7 +36,7 @@ Organize each feature under `lib/src/features/<feature>/` (`config`, `home`, `pl
 - All states should extend `Equatable` (or use immutable state classes) with explicit loading/loaded/error states where async work happens.
 
 ## 4. Localization & Type-Safe Routing
-- **Localization**: All user-facing UI strings must go through `AppLocalizations.of(context).tr('<key>')` in `lib/src/core/l10n/app_localizations.dart` (`en`, `ru`, `uz`, `es`), except intentional static credits (`_DeveloperCard` `'Shokh'` / `'Software Engineer'`).
+- **Localization**: All user-facing UI strings must go through `AppLocalizations.of(context).tr('<key>')` with keys in `lib/src/core/l10n/translations/{en,ru,uz,es}.dart`, except intentional static credits (`_DeveloperCard` `'Shokh'` / `'Software Engineer'`).
 - **Routing**: Define route names and typed argument classes in `lib/src/core/router/app_router.dart`. Guard `settings.arguments` with runtime type checks and return the fallback `Navigation Error` route instead of unsafe `as` casts.
 
 ## 5. Verification

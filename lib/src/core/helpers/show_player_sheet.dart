@@ -11,17 +11,18 @@ Future<void> showPlayerSheet(BuildContext context) {
       pageBuilder: (context, animation, secondaryAnimation) =>
           const PlayerPage(),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeInCubic,
-        );
+        final curveTween = CurveTween(curve: Curves.easeOutCubic);
         return SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0, 0.14),
-            end: Offset.zero,
-          ).animate(curved),
-          child: FadeTransition(opacity: curved, child: child),
+          position: animation.drive(
+            Tween<Offset>(
+              begin: const Offset(0, 0.14),
+              end: Offset.zero,
+            ).chain(curveTween),
+          ),
+          child: FadeTransition(
+            opacity: animation.drive(curveTween),
+            child: child,
+          ),
         );
       },
     ),

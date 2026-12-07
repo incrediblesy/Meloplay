@@ -177,6 +177,9 @@ void main() {
         // Weighted top artist/album: Artist Alpha (10 plays > 2 plays)
         expect(find.text('Artist Alpha'), findsWidgets);
         expect(find.text('Album Alpha'), findsOneWidget);
+        // Per-track play count badges on rows
+        expect(find.text('10×'), findsOneWidget);
+        expect(find.text('1×'), findsNWidgets(2));
       },
     );
   });

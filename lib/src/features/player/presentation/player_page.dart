@@ -4,6 +4,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/helpers/artwork_color_extractor.dart';
+import 'package:meloplay/src/core/helpers/show_player_sheet.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 import 'package:meloplay/src/core/shared/layout/media_collection_header.dart';
 import 'package:meloplay/src/core/shared/player/seek_bar.dart';
@@ -33,6 +34,28 @@ class _PlayerPageState extends State<PlayerPage> {
   Color? _ambientColor;
   int? _lastColorSongId;
   bool _showLyrics = false;
+
+  void _handleVerticalDragStart(DragStartDetails details) {
+    PlayerSheetRoute.of(context)?.startDrag();
+  }
+
+  void _handleVerticalDragUpdate(DragUpdateDetails details, double height) {
+    if (height <= 0) return;
+    PlayerSheetRoute.of(context)?.updateDrag(-details.delta.dy / height);
+  }
+
+  void _handleVerticalDragEnd(DragEndDetails details, double height) {
+    final route = PlayerSheetRoute.of(context);
+    if (route == null) return;
+    final velocity = details.primaryVelocity ?? 0;
+    final progress = route.animation?.value ?? 1.0;
+    final shouldDismiss = velocity > 450 || progress < 0.68;
+    route.endDrag(open: !shouldDismiss, velocityPxPerSec: velocity);
+  }
+
+  void _handleVerticalDragCancel() {
+    PlayerSheetRoute.of(context)?.endDrag(open: true);
+  }
 
   void _resolveAmbientColor(int songId) {
     if (_lastColorSongId == songId) return;
@@ -73,8 +96,10 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   Widget build(BuildContext context) {
+    final screenHeight = MediaQuery.sizeOf(context).height;
+
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: Colors.transparent,
       body: BlocListener<PlayerBloc, PlayerState>(
         listenWhen: (prev, curr) =>
             prev.currentSong != null &&
@@ -93,68 +118,86 @@ class _PlayerPageState extends State<PlayerPage> {
               }
             }
 
-            return GestureDetector(
-              // Disable full-screen vertical dismiss while lyrics are scrolling
-              // so swiping through lyrics never accidentally closes the player.
-              onVerticalDragEnd: _showLyrics
-                  ? null
-                  : (details) {
-                      if ((details.primaryVelocity ?? 0) > 450) {
-                        Navigator.of(context).pop();
-                      }
+            final content = AnimatedContainer(
+              duration: const Duration(milliseconds: 420),
+              curve: Curves.easeOut,
+              decoration: BoxDecoration(
+                color: Theme.of(context).scaffoldBackgroundColor,
+                gradient: _buildBackgroundGradient(context),
+              ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  BlocSelector<PlayerBloc, PlayerState, bool>(
+                    selector: (state) => state.isPlaying,
+                    builder: (context, isPlaying) {
+                      return PlayerAmbientGlowBackdrop(
+                        isPlaying: isPlaying,
+                        glowColor:
+                            _ambientColor ??
+                            Theme.of(context).colorScheme.primary,
+                      );
                     },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 420),
-                curve: Curves.easeOut,
-                decoration: BoxDecoration(
-                  gradient: _buildBackgroundGradient(context),
-                ),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    BlocSelector<PlayerBloc, PlayerState, bool>(
-                      selector: (state) => state.isPlaying,
-                      builder: (context, isPlaying) {
-                        return PlayerAmbientGlowBackdrop(
-                          isPlaying: isPlaying,
-                          glowColor:
-                              _ambientColor ??
-                              Theme.of(context).colorScheme.primary,
-                        );
-                      },
-                    ),
-                    Material(
-                      type: MaterialType.transparency,
-                      child: SafeArea(
-                        child: mediaItem == null
-                            ? const Center(child: CircularProgressIndicator())
-                            : LayoutBuilder(
-                                builder: (context, constraints) {
-                                  final isLandscape =
-                                      constraints.maxWidth >
-                                          constraints.maxHeight ||
-                                      constraints.maxWidth > 680;
-                                  final songModel = _currentSongModel(
-                                    context,
-                                    mediaItem,
-                                  );
-                                  if (isLandscape) {
-                                    return _buildLandscapeLayout(
-                                      mediaItem,
-                                      songModel,
-                                    );
-                                  }
-                                  return _buildPortraitLayout(
+                  ),
+                  Material(
+                    type: MaterialType.transparency,
+                    child: SafeArea(
+                      child: mediaItem == null
+                          ? const Center(child: CircularProgressIndicator())
+                          : LayoutBuilder(
+                              builder: (context, constraints) {
+                                final isLandscape =
+                                    constraints.maxWidth >
+                                        constraints.maxHeight ||
+                                    constraints.maxWidth > 680;
+                                final songModel = _currentSongModel(
+                                  context,
+                                  mediaItem,
+                                );
+                                if (isLandscape) {
+                                  return _buildLandscapeLayout(
                                     mediaItem,
                                     songModel,
+                                    screenHeight,
                                   );
-                                },
-                              ),
-                      ),
+                                }
+                                return _buildPortraitLayout(
+                                  mediaItem,
+                                  songModel,
+                                  screenHeight,
+                                );
+                              },
+                            ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
+            );
+
+            final isWideLandscape =
+                MediaQuery.sizeOf(context).width >
+                    MediaQuery.sizeOf(context).height ||
+                MediaQuery.sizeOf(context).width > 680;
+            final enableFullScreenDrag = !_showLyrics && !isWideLandscape;
+
+            return GestureDetector(
+              // Disable full-screen vertical dismiss while lyrics are scrolling
+              // or in landscape (where the right column scrolls independently).
+              // Dragging down on PlayerTopHeader always works.
+              onVerticalDragStart: enableFullScreenDrag
+                  ? _handleVerticalDragStart
+                  : null,
+              onVerticalDragUpdate: enableFullScreenDrag
+                  ? (details) =>
+                        _handleVerticalDragUpdate(details, screenHeight)
+                  : null,
+              onVerticalDragEnd: enableFullScreenDrag
+                  ? (details) => _handleVerticalDragEnd(details, screenHeight)
+                  : null,
+              onVerticalDragCancel: enableFullScreenDrag
+                  ? _handleVerticalDragCancel
+                  : null,
+              child: content,
             );
           },
         ),
@@ -162,13 +205,25 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
-  Widget _buildPortraitLayout(MediaItem mediaItem, SongModel? songModel) {
+  Widget _buildPortraitLayout(
+    MediaItem mediaItem,
+    SongModel? songModel,
+    double screenHeight,
+  ) {
     return Column(
       children: [
-        PlayerTopHeader(
-          mediaItem: mediaItem,
-          songModel: songModel,
-          showLyrics: _showLyrics,
+        GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onVerticalDragStart: _handleVerticalDragStart,
+          onVerticalDragUpdate: (d) =>
+              _handleVerticalDragUpdate(d, screenHeight),
+          onVerticalDragEnd: (d) => _handleVerticalDragEnd(d, screenHeight),
+          onVerticalDragCancel: _handleVerticalDragCancel,
+          child: PlayerTopHeader(
+            mediaItem: mediaItem,
+            songModel: songModel,
+            showLyrics: _showLyrics,
+          ),
         ),
         Expanded(
           child: PlayerArtworkStage(
@@ -226,14 +281,26 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
-  Widget _buildLandscapeLayout(MediaItem mediaItem, SongModel? songModel) {
+  Widget _buildLandscapeLayout(
+    MediaItem mediaItem,
+    SongModel? songModel,
+    double screenHeight,
+  ) {
     return Column(
       children: [
-        PlayerTopHeader(
-          mediaItem: mediaItem,
-          songModel: songModel,
-          showLyrics: _showLyrics,
-          compact: true,
+        GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onVerticalDragStart: _handleVerticalDragStart,
+          onVerticalDragUpdate: (d) =>
+              _handleVerticalDragUpdate(d, screenHeight),
+          onVerticalDragEnd: (d) => _handleVerticalDragEnd(d, screenHeight),
+          onVerticalDragCancel: _handleVerticalDragCancel,
+          child: PlayerTopHeader(
+            mediaItem: mediaItem,
+            songModel: songModel,
+            showLyrics: _showLyrics,
+            compact: true,
+          ),
         ),
         Expanded(
           child: Padding(

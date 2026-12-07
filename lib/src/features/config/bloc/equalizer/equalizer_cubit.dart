@@ -26,6 +26,25 @@ class EqualizerCubit extends Cubit<EqualizerState> {
     'Electronic': [0.6, 0.3, 0.0, 0.35, 0.5],
   };
 
+  Map<String, List<double>> _readCustomPresets() {
+    final raw = _storage.getNullable<Map<dynamic, dynamic>>(
+      HiveBox.equalizerCustomPresetsKey,
+    );
+    if (raw == null) return const {};
+    final parsed = <String, List<double>>{};
+    for (final entry in raw.entries) {
+      final name = entry.key.toString().trim();
+      final value = entry.value;
+      if (name.isEmpty || value is! List<dynamic>) continue;
+      parsed[name] = value.whereType<num>().map((n) => n.toDouble()).toList();
+    }
+    return parsed;
+  }
+
+  Future<void> _persistCustomPresets(Map<String, List<double>> map) {
+    return _storage.setValue(HiveBox.equalizerCustomPresetsKey, map);
+  }
+
   Future<void> loadEqualizer() async {
     emit(state.copyWith(status: EqualizerStatus.loading));
     try {
@@ -34,6 +53,7 @@ class EqualizerCubit extends Cubit<EqualizerState> {
         HiveBox.equalizerPresetKey,
         defaultValue: 'Flat',
       );
+      final customPresets = _readCustomPresets();
       final enabled = await _musicPlayer.isEqualizerEnabled();
 
       if (params == null || params.bands.isEmpty) {
@@ -77,6 +97,7 @@ class EqualizerCubit extends Cubit<EqualizerState> {
             enabled: enabled,
             bands: fallbackBands,
             selectedPreset: preset,
+            customPresets: customPresets,
           ),
         );
         return;
@@ -100,6 +121,7 @@ class EqualizerCubit extends Cubit<EqualizerState> {
           enabled: enabled,
           bands: bands,
           selectedPreset: preset,
+          customPresets: customPresets,
         ),
       );
     } catch (e) {
@@ -141,19 +163,27 @@ class EqualizerCubit extends Cubit<EqualizerState> {
   }
 
   Future<void> applyPreset(String presetName) async {
-    final curve = presets[presetName];
-    if (curve == null || state.bands.isEmpty) return;
+    if (state.bands.isEmpty) return;
+
+    final builtInCurve = presets[presetName];
+    final customGains = state.customPresets[presetName];
+    if (builtInCurve == null && customGains == null) return;
 
     final updatedBands = <EqualizerBand>[];
     for (var i = 0; i < state.bands.length; i++) {
       final band = state.bands[i];
-      final curveIndex = ((i / state.bands.length) * curve.length)
-          .floor()
-          .clamp(0, curve.length - 1);
-      final normalized = curve[curveIndex];
-      final gain = normalized >= 0
-          ? normalized * band.maxDecibels
-          : normalized * band.minDecibels.abs();
+      final double gain;
+      if (builtInCurve != null) {
+        final curveIndex = ((i / state.bands.length) * builtInCurve.length)
+            .floor()
+            .clamp(0, builtInCurve.length - 1);
+        final normalized = builtInCurve[curveIndex];
+        gain = normalized >= 0
+            ? normalized * band.maxDecibels
+            : normalized * band.minDecibels.abs();
+      } else {
+        gain = i < customGains!.length ? customGains[i] : 0.0;
+      }
       final clamped = gain.clamp(band.minDecibels, band.maxDecibels);
 
       updatedBands.add(band.copyWith(gain: clamped));
@@ -162,6 +192,36 @@ class EqualizerCubit extends Cubit<EqualizerState> {
 
     await _storage.setValue(HiveBox.equalizerPresetKey, presetName);
     emit(state.copyWith(bands: updatedBands, selectedPreset: presetName));
+  }
+
+  Future<bool> saveCustomPreset(String rawName) async {
+    final name = rawName.trim();
+    if (name.isEmpty ||
+        presets.containsKey(name) ||
+        name == 'Custom' ||
+        state.bands.isEmpty) {
+      return false;
+    }
+    final gains = state.bands.map((b) => b.gain).toList();
+    final updated = Map<String, List<double>>.from(state.customPresets)
+      ..[name] = gains;
+    await _persistCustomPresets(updated);
+    await _storage.setValue(HiveBox.equalizerPresetKey, name);
+    emit(state.copyWith(customPresets: updated, selectedPreset: name));
+    return true;
+  }
+
+  Future<void> deleteCustomPreset(String name) async {
+    if (!state.customPresets.containsKey(name)) return;
+    final updated = Map<String, List<double>>.from(state.customPresets)
+      ..remove(name);
+    await _persistCustomPresets(updated);
+    final nextSelected =
+        state.selectedPreset == name ? 'Custom' : state.selectedPreset;
+    if (nextSelected != state.selectedPreset) {
+      await _storage.setValue(HiveBox.equalizerPresetKey, nextSelected);
+    }
+    emit(state.copyWith(customPresets: updated, selectedPreset: nextSelected));
   }
 
   Future<void> reset() async {

@@ -1,7 +1,9 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/media/media_library.dart';
 import 'package:meloplay/src/core/shared/sheets/app_dialog.dart';
 import 'package:meloplay/src/core/shared/layout/empty_state_view.dart';
 import 'package:meloplay/src/core/shared/player/player_bottom_app_bar.dart';
@@ -18,7 +20,12 @@ class QueuePage extends StatefulWidget {
 }
 
 class _QueuePageState extends State<QueuePage> {
+  static const int _filterThreshold = 15;
+
   final ScrollController _scrollController = ScrollController();
+  final TextEditingController _filterController = TextEditingController();
+  bool _showFilter = false;
+  String _filterQuery = '';
 
   @override
   void initState() {
@@ -39,7 +46,18 @@ class _QueuePageState extends State<QueuePage> {
   @override
   void dispose() {
     _scrollController.dispose();
+    _filterController.dispose();
     super.dispose();
+  }
+
+  void _toggleFilter() {
+    setState(() {
+      _showFilter = !_showFilter;
+      if (!_showFilter) {
+        _filterController.clear();
+        _filterQuery = '';
+      }
+    });
   }
 
   Future<void> _showClearQueueDialog(BuildContext context) async {
@@ -69,11 +87,33 @@ class _QueuePageState extends State<QueuePage> {
         final playlist = state.playlist;
 
         final l10n = AppLocalizations.of(context);
+        final canFilter = playlist.length > _filterThreshold;
+        final trimmedQuery = _filterQuery.trim().toLowerCase();
+        final isFiltering = _showFilter && canFilter && trimmedQuery.isNotEmpty;
+        final filteredEntries = isFiltering
+            ? [
+                for (var i = 0; i < playlist.length; i++)
+                  if (playlist[i].title.toLowerCase().contains(trimmedQuery) ||
+                      (playlist[i].artist ?? '').toLowerCase().contains(
+                        trimmedQuery,
+                      ))
+                    (i, playlist[i]),
+              ]
+            : const <(int, SongModel)>[];
+
         return ThemedScaffold(
           title: l10n.tr('playQueue'),
           extendBody: true,
           bottomNavigationBar: const PlayerBottomAppBar(),
           actions: [
+            if (canFilter)
+              IconButton(
+                icon: Icon(
+                  _showFilter ? Icons.search_off_rounded : Icons.search_rounded,
+                ),
+                onPressed: _toggleFilter,
+                tooltip: l10n.tr('filterSongs'),
+              ),
             if (playlist.isNotEmpty) ...[
               IconButton(
                 icon: const Icon(Icons.playlist_add_rounded),
@@ -108,8 +148,82 @@ class _QueuePageState extends State<QueuePage> {
                         ),
                       ),
                     ),
+                    if (_showFilter && canFilter)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                        child: TextField(
+                          controller: _filterController,
+                          onChanged: (v) => setState(() => _filterQuery = v),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            hintText: l10n.tr('filterSongs'),
+                            prefixIcon: const Icon(
+                              Icons.search_rounded,
+                              size: 19,
+                            ),
+                            suffixIcon: _filterQuery.isNotEmpty
+                                ? IconButton(
+                                    icon: const Icon(
+                                      Icons.close_rounded,
+                                      size: 18,
+                                    ),
+                                    onPressed: () {
+                                      _filterController.clear();
+                                      setState(() => _filterQuery = '');
+                                    },
+                                  )
+                                : null,
+                            filled: true,
+                            fillColor: colorScheme.surfaceContainerHighest
+                                .withValues(alpha: 0.45),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: BorderSide.none,
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 10,
+                            ),
+                          ),
+                        ),
+                      ),
                     Expanded(
-                      child: ReorderableListView.builder(
+                      child: isFiltering
+                          ? (filteredEntries.isEmpty
+                                ? EmptyStateView(
+                                    icon: Icons.music_off_rounded,
+                                    title: l10n.tr('noMatchingSongs'),
+                                  )
+                                : ListView.builder(
+                                    padding: const EdgeInsets.only(bottom: 100),
+                                    physics: const BouncingScrollPhysics(),
+                                    itemCount: filteredEntries.length,
+                                    itemBuilder: (context, idx) {
+                                      final (origIndex, song) =
+                                          filteredEntries[idx];
+                                      return SongListTile(
+                                        key: ValueKey(
+                                          'queue_filtered_$origIndex',
+                                        ),
+                                        song: song,
+                                        songs: playlist,
+                                        onTapOverride: () {
+                                          HapticFeedback.selectionClick();
+                                          final bloc =
+                                              context.read<PlayerBloc>();
+                                          bloc.add(
+                                            PlayerSeek(
+                                              Duration.zero,
+                                              index: origIndex,
+                                            ),
+                                          );
+                                          if (!bloc.state.isPlaying) {
+                                            bloc.add(PlayerPlay());
+                                          }
+                                        },
+                                      );
+                                    },
+                                  ))
+                          : ReorderableListView.builder(
                         scrollController: _scrollController,
                         padding: const EdgeInsets.only(bottom: 100),
                         physics: const BouncingScrollPhysics(),
@@ -124,19 +238,34 @@ class _QueuePageState extends State<QueuePage> {
                         itemCount: playlist.length,
                         itemBuilder: (context, index) {
                           final song = playlist[index];
+                          var occurrence = 0;
+                          for (var i = 0; i < index; i++) {
+                            if (playlist[i].id == song.id) occurrence++;
+                          }
                           return SongListTile(
-                            key: ValueKey('queue_${song.id}'),
+                            key: ValueKey('queue_${song.id}_$occurrence'),
                             song: song,
                             songs: playlist,
                             isQueueMode: true,
+                            queueIndex: index,
+                            onTapOverride: () {
+                              HapticFeedback.selectionClick();
+                              final bloc = context.read<PlayerBloc>();
+                              bloc.add(PlayerSeek(Duration.zero, index: index));
+                              if (!bloc.state.isPlaying) {
+                                bloc.add(PlayerPlay());
+                              }
+                            },
                             removeFromQueue: () {
                               context.read<PlayerBloc>().add(
                                 PlayerRemoveFromQueue(index),
                               );
                               AppSnackBar.show(
-                    context,
-                    AppLocalizations.of(context).tr('removedFromQueue'),
-                  );
+                                context,
+                                AppLocalizations.of(
+                                  context,
+                                ).tr('removedFromQueue'),
+                              );
                             },
                           );
                         },

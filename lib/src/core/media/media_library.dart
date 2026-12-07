@@ -348,4 +348,35 @@ class MediaLibrary {
     });
     return deleted ?? false;
   }
+
+  /// Updates ID3/MediaStore metadata for a local audio track, requesting Scoped
+  /// Storage write access on Android 10+.
+  Future<bool> updateSongTags({
+    required int id,
+    required String title,
+    required String artist,
+    required String album,
+    String albumArtist = '',
+    String genre = '',
+    String year = '',
+    String track = '',
+    String disc = '',
+    String? path,
+    String? mimeType,
+  }) async {
+    final updated = await _channel.invokeMethod<bool>('updateSongTags', {
+      'id': id,
+      'title': title,
+      'artist': artist,
+      'album': album,
+      'albumArtist': albumArtist,
+      'genre': genre,
+      'year': year,
+      'track': track,
+      'disc': disc,
+      'path': path,
+      'mimeType': mimeType,
+    });
+    return updated ?? false;
+  }
 }

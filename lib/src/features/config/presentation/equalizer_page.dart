@@ -1,9 +1,11 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/shared/layout/empty_state_view.dart';
 import 'package:meloplay/src/core/shared/layout/themed_scaffold.dart';
+import 'package:meloplay/src/core/shared/sheets/app_dialog.dart';
 import 'package:meloplay/src/core/theme/design_tokens.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';
 import 'package:meloplay/src/features/config/bloc/equalizer/equalizer_cubit.dart';
@@ -30,6 +32,26 @@ class _EqualizerPageState extends State<EqualizerPage> {
     return '${hz.round()} Hz';
   }
 
+  Future<void> _promptSavePreset() async {
+    final l10n = AppLocalizations.of(context);
+    final name = await showAppTextInputDialog(
+      context: context,
+      title: l10n.tr('savePreset'),
+      hintText: l10n.tr('presetNameHint'),
+      confirmLabel: l10n.tr('save'),
+    );
+    if (name == null || !mounted) return;
+    final saved = await context.read<EqualizerCubit>().saveCustomPreset(name);
+    if (!mounted) return;
+    AppSnackBar.show(
+      context,
+      saved
+          ? '${l10n.tr('savedPreset')} "${name.trim()}"'
+          : l10n.tr('presetNameInvalid'),
+      isError: !saved,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<EqualizerCubit, EqualizerState>(
@@ -40,6 +62,9 @@ class _EqualizerPageState extends State<EqualizerPage> {
         }
       },
       builder: (context, state) {
+        final isFlat =
+            state.bands.isEmpty ||
+            state.bands.every((b) => b.gain.abs() < 0.05);
         return ThemedScaffold(
           title: AppLocalizations.of(context).tr('equalizer'),
           actions: [
@@ -47,13 +72,16 @@ class _EqualizerPageState extends State<EqualizerPage> {
               IconButton(
                 tooltip: AppLocalizations.of(context).tr('reset'),
                 icon: const Icon(Icons.refresh),
-                onPressed: () {
-                  context.read<EqualizerCubit>().reset();
-                  AppSnackBar.show(
-                    context,
-                    AppLocalizations.of(context).tr('equalizerReset'),
-                  );
-                },
+                onPressed: state.enabled && !isFlat
+                    ? () {
+                        HapticFeedback.selectionClick();
+                        context.read<EqualizerCubit>().reset();
+                        AppSnackBar.show(
+                          context,
+                          AppLocalizations.of(context).tr('equalizerReset'),
+                        );
+                      }
+                    : null,
               ),
           ],
           body: _buildBody(context, state),
@@ -68,12 +96,13 @@ class _EqualizerPageState extends State<EqualizerPage> {
       return const Center(child: CircularProgressIndicator());
     }
 
-    if (state.status == EqualizerStatus.unsupported) {
+    if (state.status == EqualizerStatus.unsupported ||
+        (state.status == EqualizerStatus.error && state.bands.isEmpty)) {
       final l10n = AppLocalizations.of(context);
       return EmptyStateView(
         icon: Icons.equalizer_rounded,
         title: l10n.tr('equalizerUnavailable'),
-        subtitle: l10n.tr('equalizerUnavailableSub'),
+        subtitle: state.errorMessage ?? l10n.tr('equalizerUnavailableSub'),
         action: FilledButton.tonalIcon(
           onPressed: () => context.read<EqualizerCubit>().loadEqualizer(),
           icon: const Icon(Icons.refresh_rounded),
@@ -117,13 +146,29 @@ class _EqualizerPageState extends State<EqualizerPage> {
         const SizedBox(height: AppSpacing.md),
 
         // Presets
-        Text(
-          AppLocalizations.of(context).tr('presets'),
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.bold,
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                l10n.tr('presets'),
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            if (state.enabled)
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                ),
+                onPressed: _promptSavePreset,
+                icon: const Icon(Icons.bookmark_add_outlined, size: 17),
+                label: Text(l10n.tr('savePreset')),
+              ),
+          ],
         ),
-        const SizedBox(height: AppSpacing.sm),
+        const SizedBox(height: AppSpacing.xs),
         Wrap(
           spacing: 6,
           runSpacing: 6,
@@ -140,12 +185,29 @@ class _EqualizerPageState extends State<EqualizerPage> {
                     : null,
               );
             }),
-            if (state.selectedPreset == 'Custom')
+            ...state.customPresets.keys.map((preset) {
+              final isSelected = state.selectedPreset == preset;
+              return InputChip(
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                label: Text(preset, style: const TextStyle(fontSize: 12.5)),
+                selected: isSelected,
+                deleteIcon: const Icon(Icons.close_rounded, size: 15),
+                onDeleted: () =>
+                    context.read<EqualizerCubit>().deleteCustomPreset(preset),
+                onSelected: state.enabled
+                    ? (_) => context.read<EqualizerCubit>().applyPreset(preset)
+                    : null,
+              );
+            }),
+            if (state.selectedPreset == 'Custom' ||
+                (!EqualizerCubit.presets.containsKey(state.selectedPreset) &&
+                    !state.customPresets.containsKey(state.selectedPreset)))
               ChoiceChip(
                 visualDensity: VisualDensity.compact,
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 label: Text(
-                  AppLocalizations.of(context).tr('custom'),
+                  l10n.tr('custom'),
                   style: const TextStyle(fontSize: 12.5),
                 ),
                 selected: true,
@@ -164,57 +226,99 @@ class _EqualizerPageState extends State<EqualizerPage> {
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
-        Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.sm,
-            vertical: 12,
-          ),
-          decoration: BoxDecoration(
-            color: ThemeColors.surfaceColor(context),
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            border: Border.all(color: ThemeColors.borderColor(context)),
-          ),
-          child: SizedBox(
-            height: 200,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: state.bands.map((band) {
-                return Expanded(
-                  child: Column(
-                    children: [
-                      Text(
-                        '${band.gain >= 0 ? '+' : ''}${band.gain.toStringAsFixed(1)} dB',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: ThemeColors.iconColor(context),
+        AnimatedOpacity(
+          duration: const Duration(milliseconds: 220),
+          opacity: state.enabled ? 1.0 : 0.48,
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm,
+              vertical: 12,
+            ),
+            decoration: BoxDecoration(
+              color: ThemeColors.surfaceColor(context),
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(color: ThemeColors.borderColor(context)),
+            ),
+            child: SizedBox(
+              height: 204,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: Center(
+                        child: Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: ThemeColors.borderColor(context),
                         ),
                       ),
-                      Expanded(
-                        child: RotatedBox(
-                          quarterTurns: 3,
-                          child: Slider(
-                            value: band.gain,
-                            min: band.minDecibels,
-                            max: band.maxDecibels,
-                            onChanged: state.enabled
-                                ? (value) => context
-                                      .read<EqualizerCubit>()
-                                      .setBandGain(band.index, value)
-                                : null,
+                    ),
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: state.bands.map((band) {
+                      return Expanded(
+                        child: GestureDetector(
+                          onDoubleTap: state.enabled
+                              ? () {
+                                  HapticFeedback.selectionClick();
+                                  context.read<EqualizerCubit>().setBandGain(
+                                    band.index,
+                                    0.0,
+                                  );
+                                }
+                              : null,
+                          child: Column(
+                            children: [
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  '${band.gain >= 0 ? '+' : ''}${band.gain.toStringAsFixed(1)} dB',
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                    color: ThemeColors.iconColor(context),
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: RotatedBox(
+                                  quarterTurns: 3,
+                                  child: Slider(
+                                    value: band.gain,
+                                    min: band.minDecibels,
+                                    max: band.maxDecibels,
+                                    onChanged: state.enabled
+                                        ? (value) => context
+                                              .read<EqualizerCubit>()
+                                              .setBandGain(band.index, value)
+                                        : null,
+                                  ),
+                                ),
+                              ),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  _formatFrequency(band.centerFrequencyHz),
+                                  maxLines: 1,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                      Text(
-                        _formatFrequency(band.centerFrequencyHz),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
+                      );
+                    }).toList(),
                   ),
-                );
-              }).toList(),
+                ],
+              ),
             ),
           ),
         ),

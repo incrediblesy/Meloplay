@@ -39,6 +39,7 @@ class SmartCollectionScaffold extends StatefulWidget {
     this.errorMessage,
     this.collapseOffset = 140,
     this.enableSelection = true,
+    this.onBulkRemoveFromPlaylist,
   });
 
   final String title;
@@ -61,6 +62,7 @@ class SmartCollectionScaffold extends StatefulWidget {
   final String? errorMessage;
   final double collapseOffset;
   final bool enableSelection;
+  final Future<bool> Function(List<SongModel> songs)? onBulkRemoveFromPlaylist;
 
   @override
   State<SmartCollectionScaffold> createState() =>
@@ -68,8 +70,13 @@ class SmartCollectionScaffold extends StatefulWidget {
 }
 
 class _SmartCollectionScaffoldState extends State<SmartCollectionScaffold> {
+  static const int _filterThreshold = 15;
+
   final ScrollController _scrollController = ScrollController();
+  final TextEditingController _filterController = TextEditingController();
   bool _isCollapsed = false;
+  bool _showFilter = false;
+  String _filterQuery = '';
   final Set<int> _selectedIds = {};
   bool _isSelectionMode = false;
   bool _isBulkBusy = false;
@@ -128,7 +135,28 @@ class _SmartCollectionScaffoldState extends State<SmartCollectionScaffold> {
   void dispose() {
     _scrollController.removeListener(_handleScroll);
     _scrollController.dispose();
+    _filterController.dispose();
     super.dispose();
+  }
+
+  List<SongModel> get _visibleSongs {
+    final q = _filterQuery.trim().toLowerCase();
+    if (!_showFilter || q.isEmpty) return widget.songs;
+    return widget.songs.where((song) {
+      return song.title.toLowerCase().contains(q) ||
+          (song.artist ?? '').toLowerCase().contains(q) ||
+          (song.album ?? '').toLowerCase().contains(q);
+    }).toList();
+  }
+
+  void _toggleFilter() {
+    setState(() {
+      _showFilter = !_showFilter;
+      if (!_showFilter) {
+        _filterController.clear();
+        _filterQuery = '';
+      }
+    });
   }
 
   void _handleScroll() {
@@ -175,7 +203,13 @@ class _SmartCollectionScaffoldState extends State<SmartCollectionScaffold> {
                 ),
               ],
             ),
-            child: Icon(widget.icon, size: 46, color: Colors.white),
+            child: Icon(
+              widget.icon,
+              size: 46,
+              color: accent.computeLuminance() > 0.55
+                  ? Colors.black
+                  : Colors.white,
+            ),
           ),
           const SizedBox(height: 14),
           MarqueeText(
@@ -235,6 +269,8 @@ class _SmartCollectionScaffoldState extends State<SmartCollectionScaffold> {
             widget.songs.isNotEmpty);
 
     final l10n = AppLocalizations.of(context);
+    final canFilter = widget.songs.length > _filterThreshold;
+    final visibleSongs = _visibleSongs;
     final activeSelectedCount = _isSelectionMode
         ? widget.songs.where((s) => _selectedIds.contains(s.id)).length
         : 0;
@@ -284,7 +320,19 @@ class _SmartCollectionScaffoldState extends State<SmartCollectionScaffold> {
                   ),
                   const SizedBox(width: AppSpacing.xs),
                 ]
-              : widget.actions,
+              : [
+                  if (canFilter)
+                    IconButton(
+                      icon: Icon(
+                        _showFilter
+                            ? Icons.search_off_rounded
+                            : Icons.search_rounded,
+                      ),
+                      tooltip: l10n.tr('filterSongs'),
+                      onPressed: _toggleFilter,
+                    ),
+                  ...?widget.actions,
+                ],
           title: _isSelectionMode
               ? Text(
                   '$activeSelectedCount ${l10n.tr('selected')}',
@@ -315,6 +363,39 @@ class _SmartCollectionScaffoldState extends State<SmartCollectionScaffold> {
           SliverToBoxAdapter(
             child: widget.customHeader ?? _buildDefaultHeader(context),
           ),
+        if (_showFilter && canFilter && !_isSelectionMode)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+              child: TextField(
+                controller: _filterController,
+                onChanged: (v) => setState(() => _filterQuery = v),
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: l10n.tr('filterSongs'),
+                  prefixIcon: const Icon(Icons.search_rounded, size: 19),
+                  suffixIcon: _filterQuery.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                          onPressed: () {
+                            _filterController.clear();
+                            setState(() => _filterQuery = '');
+                          },
+                        )
+                      : null,
+                  filled: true,
+                  fillColor: colorScheme.surfaceContainerHighest.withValues(
+                    alpha: 0.45,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide.none,
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                ),
+              ),
+            ),
+          ),
         if (widget.isLoading)
           const SliverFillRemaining(
             hasScrollBody: false,
@@ -323,7 +404,18 @@ class _SmartCollectionScaffoldState extends State<SmartCollectionScaffold> {
         else if (widget.errorMessage != null)
           SliverFillRemaining(
             hasScrollBody: false,
-            child: Center(child: Text(widget.errorMessage!)),
+            child: EmptyStateView(
+              icon: Icons.error_outline_rounded,
+              title: l10n.tr('error'),
+              subtitle: widget.errorMessage!,
+              action: widget.onRefresh != null
+                  ? FilledButton.tonalIcon(
+                      onPressed: () => unawaited(widget.onRefresh!()),
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: Text(l10n.tr('retry')),
+                    )
+                  : null,
+            ),
           )
         else if (widget.songs.isEmpty)
           SliverFillRemaining(
@@ -335,12 +427,20 @@ class _SmartCollectionScaffoldState extends State<SmartCollectionScaffold> {
               action: widget.emptyAction,
             ),
           )
+        else if (visibleSongs.isEmpty)
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: EmptyStateView(
+              icon: Icons.music_off_rounded,
+              title: l10n.tr('noMatchingSongs'),
+            ),
+          )
         else ...[
           SliverFixedExtentList(
             itemExtent: AppSizing.songListExtent,
             delegate: SliverChildBuilderDelegate(
               (context, index) {
-                final song = widget.songs[index];
+                final song = visibleSongs[index];
                 final child = _isSelectionMode
                     ? SongListTile(
                         song: song,
@@ -350,9 +450,10 @@ class _SmartCollectionScaffoldState extends State<SmartCollectionScaffold> {
                         onSelectionChanged: (_) =>
                             _toggleSongSelection(song.id),
                       )
-                    : (widget.itemBuilder != null
-                          ? widget.itemBuilder!(context, song, index)
-                          : SongListTile(song: song, songs: widget.songs));
+                    : (_showFilter && _filterQuery.trim().isNotEmpty) ||
+                          widget.itemBuilder == null
+                    ? SongListTile(song: song, songs: visibleSongs)
+                    : widget.itemBuilder!(context, song, index);
                 return RepaintBoundary(
                   child: widget.enableSelection && !_isSelectionMode
                       ? GestureDetector(
@@ -362,7 +463,7 @@ class _SmartCollectionScaffoldState extends State<SmartCollectionScaffold> {
                       : child,
                 );
               },
-              childCount: widget.songs.length,
+              childCount: visibleSongs.length,
               addAutomaticKeepAlives: false,
             ),
           ),
@@ -408,6 +509,12 @@ class _SmartCollectionScaffoldState extends State<SmartCollectionScaffold> {
                         (s) => SongBulkActions.shareSongs(context, s),
                       ),
                     ),
+                    onRemoveFromPlaylist:
+                        widget.onBulkRemoveFromPlaylist != null
+                        ? () => unawaited(
+                            _runBulkAction(widget.onBulkRemoveFromPlaylist!),
+                          )
+                        : null,
                     onDelete: () => unawaited(
                       _runBulkAction((s) async {
                         final deleted = await SongBulkActions.deleteSongs(

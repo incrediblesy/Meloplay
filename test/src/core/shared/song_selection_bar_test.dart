@@ -95,5 +95,36 @@ void main() {
         expect(calls, isEmpty);
       },
     );
+
+    testWidgets(
+      'action bar shows Remove instead of Delete when onRemoveFromPlaylist is provided',
+      (tester) async {
+        var removedFromPlaylist = false;
+        var deletedFromDevice = false;
+
+        await tester.pumpWidget(
+          _wrap(
+            SongSelectionActionBar(
+              hasSelection: true,
+              isBusy: false,
+              onPlayNext: () {},
+              onAddToQueue: () {},
+              onAddToPlaylist: () {},
+              onShare: () {},
+              onDelete: () => deletedFromDevice = true,
+              onRemoveFromPlaylist: () => removedFromPlaylist = true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Remove'), findsOneWidget);
+        expect(find.text('Delete'), findsNothing);
+
+        await tester.tap(find.text('Remove'));
+        expect(removedFromPlaylist, isTrue);
+        expect(deletedFromDevice, isFalse);
+      },
+    );
   });
 }

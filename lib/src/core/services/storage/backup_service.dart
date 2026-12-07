@@ -155,6 +155,13 @@ class BackupService {
     HiveBox.equalizerEnabledKey,
     HiveBox.equalizerBandsKey,
     HiveBox.equalizerPresetKey,
+    HiveBox.equalizerCustomPresetsKey,
+    HiveBox.albumsSortKey,
+    HiveBox.albumsGridViewKey,
+    HiveBox.artistsSortKey,
+    HiveBox.artistsGridViewKey,
+    HiveBox.genresSortKey,
+    HiveBox.foldersSortKey,
   };
 
   static String encodeBackup(BackupPayload payload) =>

@@ -14,13 +14,13 @@ class PlayerControlsRow extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         const SizedBox(
-          width: 44,
-          height: 44,
+          width: 48,
+          height: 48,
           child: Center(child: ShuffleButton()),
         ),
         const SizedBox(
-          width: 44,
-          height: 44,
+          width: 48,
+          height: 48,
           child: Center(child: PreviousButton()),
         ),
         Container(
@@ -42,13 +42,13 @@ class PlayerControlsRow extends StatelessWidget {
           ),
         ),
         const SizedBox(
-          width: 44,
-          height: 44,
+          width: 48,
+          height: 48,
           child: Center(child: NextButton()),
         ),
         const SizedBox(
-          width: 44,
-          height: 44,
+          width: 48,
+          height: 48,
           child: Center(child: RepeatButton()),
         ),
       ],

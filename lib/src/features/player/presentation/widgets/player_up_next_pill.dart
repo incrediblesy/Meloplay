@@ -1,9 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:just_audio/just_audio.dart' show LoopMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/shared/sheets/up_next_sheet.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
+
 class PlayerUpNextPill extends StatelessWidget {
   const PlayerUpNextPill({super.key});
 
@@ -16,13 +18,29 @@ class PlayerUpNextPill extends StatelessWidget {
       buildWhen: (prev, curr) =>
           prev.currentIndex != curr.currentIndex ||
           prev.playlist.length != curr.playlist.length ||
-          prev.playlist != curr.playlist,
+          prev.playlist != curr.playlist ||
+          prev.isShuffleEnabled != curr.isShuffleEnabled ||
+          prev.loopMode != curr.loopMode,
       builder: (context, state) {
-        final nextIndex = state.currentIndex + 1;
-        if (nextIndex < 0 || nextIndex >= state.playlist.length) {
+        if (state.playlist.length <= 1) {
           return const SizedBox.shrink();
         }
-        final nextSong = state.playlist[nextIndex];
+
+        final String? nextTitle;
+        if (state.isShuffleEnabled) {
+          nextTitle = l10n.tr('shuffle');
+        } else {
+          final nextIndex = state.currentIndex + 1;
+          if (nextIndex >= 0 && nextIndex < state.playlist.length) {
+            nextTitle = state.playlist[nextIndex].title;
+          } else if (state.loopMode == LoopMode.all &&
+              state.playlist.isNotEmpty) {
+            nextTitle = state.playlist.first.title;
+          } else {
+            return const SizedBox.shrink();
+          }
+        }
+
         return Padding(
           padding: const EdgeInsets.only(top: 8),
           child: InkWell(
@@ -37,7 +55,9 @@ class PlayerUpNextPill extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    Icons.queue_music_rounded,
+                    state.isShuffleEnabled
+                        ? Icons.shuffle_rounded
+                        : Icons.queue_music_rounded,
                     size: 14,
                     color: colorScheme.primary.withValues(alpha: 0.85),
                   ),
@@ -52,7 +72,7 @@ class PlayerUpNextPill extends StatelessWidget {
                   ),
                   Flexible(
                     child: Text(
-                      nextSong.title,
+                      nextTitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

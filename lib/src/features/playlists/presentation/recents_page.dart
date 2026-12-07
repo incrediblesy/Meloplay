@@ -34,7 +34,7 @@ class _RecentsPageState extends State<RecentsPage> {
     );
     if (!confirmed || !mounted) return;
     context.read<RecentsBloc>().add(ClearRecents());
-    AppSnackBar.show(context, l10n.tr('clearHistory'));
+    AppSnackBar.show(context, l10n.tr('historyCleared'));
   }
 
   @override

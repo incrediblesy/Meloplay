@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/router/app_router.dart';
+import 'package:meloplay/src/core/services/storage/app_storage.dart';
+import 'package:meloplay/src/core/services/storage/hive_box.dart';
 import 'package:meloplay/src/core/shared/songs/cached_artwork.dart';
 import 'package:meloplay/src/core/shared/songs/collection_actions.dart';
 import 'package:meloplay/src/core/shared/layout/empty_state_view.dart';
@@ -38,6 +43,20 @@ class _ArtistsViewState extends State<ArtistsView>
   @override
   void initState() {
     super.initState();
+    if (sl.isRegistered<AppStorage>()) {
+      final storage = sl<AppStorage>();
+      final sortIdx = storage.getValue<int>(
+        HiveBox.artistsSortKey,
+        defaultValue: 0,
+      );
+      if (sortIdx >= 0 && sortIdx < _ArtistSort.values.length) {
+        _sort = _ArtistSort.values[sortIdx];
+      }
+      _isGridView = storage.getValue<bool>(
+        HiveBox.artistsGridViewKey,
+        defaultValue: true,
+      );
+    }
     final bloc = context.read<HomeBloc>();
     if (bloc.state.artists.isEmpty) {
       bloc.add(GetArtistsEvent());
@@ -87,7 +106,14 @@ class _ArtistsViewState extends State<ArtistsView>
           icon: Icons.format_list_numbered_rounded,
         ),
       ],
-      onSelected: (value) => setState(() => _sort = value),
+      onSelected: (value) {
+        setState(() => _sort = value);
+        if (sl.isRegistered<AppStorage>()) {
+          unawaited(
+            sl<AppStorage>().setValue(HiveBox.artistsSortKey, value.index),
+          );
+        }
+      },
     );
   }
 
@@ -153,8 +179,18 @@ class _ArtistsViewState extends State<ArtistsView>
                       sortLabel: _sortLabel(l10n),
                       onSort: () => _openSortSheet(context),
                       isGridView: _isGridView,
-                      onToggleView: () =>
-                          setState(() => _isGridView = !_isGridView),
+                      onToggleView: () {
+                        final next = !_isGridView;
+                        setState(() => _isGridView = next);
+                        if (sl.isRegistered<AppStorage>()) {
+                          unawaited(
+                            sl<AppStorage>().setValue(
+                              HiveBox.artistsGridViewKey,
+                              next,
+                            ),
+                          );
+                        }
+                      },
                     ),
                   ),
                   if (_isGridView)

@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/router/app_router.dart';
+import 'package:meloplay/src/core/services/storage/app_storage.dart';
+import 'package:meloplay/src/core/services/storage/hive_box.dart';
 import 'package:meloplay/src/core/shared/songs/collection_actions.dart';
 import 'package:meloplay/src/core/shared/layout/empty_state_view.dart';
 import 'package:meloplay/src/core/shared/layout/library_section_bar.dart';
@@ -47,6 +52,15 @@ class _GenresViewState extends State<GenresView>
   @override
   void initState() {
     super.initState();
+    if (sl.isRegistered<AppStorage>()) {
+      final sortIdx = sl<AppStorage>().getValue<int>(
+        HiveBox.genresSortKey,
+        defaultValue: 0,
+      );
+      if (sortIdx >= 0 && sortIdx < _GenreSort.values.length) {
+        _sort = _GenreSort.values[sortIdx];
+      }
+    }
     final bloc = context.read<HomeBloc>();
     if (bloc.state.genres.isEmpty) {
       bloc.add(GetGenresEvent());
@@ -93,7 +107,14 @@ class _GenresViewState extends State<GenresView>
           icon: Icons.format_list_numbered_rounded,
         ),
       ],
-      onSelected: (value) => setState(() => _sort = value),
+      onSelected: (value) {
+        setState(() => _sort = value);
+        if (sl.isRegistered<AppStorage>()) {
+          unawaited(
+            sl<AppStorage>().setValue(HiveBox.genresSortKey, value.index),
+          );
+        }
+      },
     );
   }
 

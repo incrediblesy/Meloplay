@@ -7,6 +7,7 @@ import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/helpers/helpers.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:meloplay/src/core/router/app_router.dart';
 import 'package:meloplay/src/core/shared/sheets/add_to_playlist_dialog.dart';
 import 'package:meloplay/src/core/shared/sheets/app_bottom_sheet.dart';
 import 'package:meloplay/src/core/shared/sheets/app_dialog.dart';
@@ -106,6 +107,16 @@ void showSongOptionsSheet(
           onTap: () {
             Navigator.of(sheetContext).pop();
             showTrackInfoSheet(context, song);
+          },
+        ),
+        actionTile(
+          icon: Icons.edit_outlined,
+          label: l10n.tr('editTags'),
+          onTap: () {
+            Navigator.of(sheetContext).pop();
+            Navigator.of(
+              context,
+            ).pushNamed(AppRouter.tagEditorRoute, arguments: song);
           },
         ),
         actionTile(

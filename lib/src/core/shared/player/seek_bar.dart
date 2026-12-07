@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,12 +18,24 @@ class SeekBar extends StatefulWidget {
 
 class _SeekBarState extends State<SeekBar> {
   double? _dragValueMs;
+  double? _pendingSeekMs;
+  Timer? _pendingSeekTimer;
   bool _showRemaining = false;
+
+  @override
+  void dispose() {
+    _pendingSeekTimer?.cancel();
+    super.dispose();
+  }
 
   String _format(Duration d) {
     final safe = d.isNegative ? Duration.zero : d;
-    final mins = safe.inMinutes.toString().padLeft(2, '0');
-    final secs = (safe.inSeconds % 60).toString().padLeft(2, '0');
+    final hours = safe.inHours;
+    final mins = safe.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final secs = safe.inSeconds.remainder(60).toString().padLeft(2, '0');
+    if (hours > 0) {
+      return '$hours:$mins:$secs';
+    }
     return '$mins:$secs';
   }
 
@@ -31,128 +45,168 @@ class _SeekBarState extends State<SeekBar> {
 
     return RepaintBoundary(
       child: BlocBuilder<PlayerBloc, PlayerState>(
-      buildWhen: (prev, curr) =>
-          prev.position != curr.position || prev.duration != curr.duration,
-      builder: (context, state) {
-        final duration = state.duration;
-        final position = state.position > duration ? duration : state.position;
-        final maxMs = duration.inMilliseconds.toDouble();
-        final currentMs = _dragValueMs ?? position.inMilliseconds.toDouble();
-        final valueMs = maxMs > 0 ? currentMs.clamp(0.0, maxMs) : 0.0;
-        final displayPos = Duration(milliseconds: valueMs.round());
-        final isDragging = _dragValueMs != null;
-        final remaining = duration - displayPos;
+        buildWhen: (prev, curr) =>
+            prev.position != curr.position || prev.duration != curr.duration,
+        builder: (context, state) {
+          final duration = state.duration;
+          final position = state.position > duration ? duration : state.position;
+          final maxMs = duration.inMilliseconds.toDouble();
+          final liveMs = position.inMilliseconds.toDouble();
+          if (_pendingSeekMs != null && (liveMs - _pendingSeekMs!).abs() < 1200) {
+            _pendingSeekMs = null;
+            _pendingSeekTimer?.cancel();
+          }
+          final currentMs = _dragValueMs ?? _pendingSeekMs ?? liveMs;
+          final valueMs = maxMs > 0 ? currentMs.clamp(0.0, maxMs) : 0.0;
+          final displayPos = Duration(milliseconds: valueMs.round());
+          final isDragging = _dragValueMs != null;
+          final remaining = duration - displayPos;
 
-        return Column(
-          children: [
-            AnimatedOpacity(
-              opacity: isDragging ? 1.0 : 0.0,
-              duration: const Duration(milliseconds: 140),
-              child: Container(
-                margin: const EdgeInsets.only(bottom: 4),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 3,
-                ),
-                decoration: BoxDecoration(
-                  color: colorScheme.primary,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  _format(displayPos),
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                    color: colorScheme.onPrimary,
-                  ),
-                ),
-              ),
-            ),
-            SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: isDragging ? 5 : 4,
-                thumbShape: RoundSliderThumbShape(
-                  enabledThumbRadius: isDragging ? 8.5 : 7,
-                ),
-                overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-              ),
-              child: Slider(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                value: valueMs,
-                min: 0,
-                max: maxMs > 0 ? maxMs : 1.0,
-                onChangeStart: maxMs > 0
-                    ? (value) {
-                        HapticFeedback.selectionClick();
-                        setState(() => _dragValueMs = value);
-                      }
-                    : null,
-                onChanged: maxMs > 0
-                    ? (value) {
-                        setState(() => _dragValueMs = value);
-                      }
-                    : null,
-                onChangeEnd: maxMs > 0
-                    ? (value) {
-                        context.read<PlayerBloc>().add(
-                          PlayerSeek(Duration(milliseconds: value.toInt())),
-                        );
-                        setState(() => _dragValueMs = null);
-                      }
-                    : null,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          return Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.topCenter,
+            children: [
+              Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  AnimatedDefaultTextStyle(
-                    duration: const Duration(milliseconds: 140),
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: isDragging
-                          ? FontWeight.w700
-                          : FontWeight.w600,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                      color: isDragging
-                          ? colorScheme.primary
-                          : colorScheme.onSurface.withValues(alpha: 0.65),
+                  SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      trackHeight: isDragging ? 5 : 4,
+                      thumbShape: RoundSliderThumbShape(
+                        enabledThumbRadius: isDragging ? 8.5 : 7,
+                      ),
+                      overlayShape: const RoundSliderOverlayShape(
+                        overlayRadius: 16,
+                      ),
                     ),
-                    child: Text(_format(displayPos)),
+                    child: Slider(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      value: valueMs,
+                      min: 0,
+                      max: maxMs > 0 ? maxMs : 1.0,
+                      onChangeStart: maxMs > 0
+                          ? (value) {
+                              HapticFeedback.selectionClick();
+                              _pendingSeekTimer?.cancel();
+                              setState(() {
+                                _pendingSeekMs = null;
+                                _dragValueMs = value;
+                              });
+                            }
+                          : null,
+                      onChanged: maxMs > 0
+                          ? (value) {
+                              setState(() => _dragValueMs = value);
+                            }
+                          : null,
+                      onChangeEnd: maxMs > 0
+                          ? (value) {
+                              _pendingSeekTimer?.cancel();
+                              setState(() {
+                                _dragValueMs = null;
+                                _pendingSeekMs = value;
+                              });
+                              _pendingSeekTimer = Timer(
+                                const Duration(milliseconds: 450),
+                                () {
+                                  if (mounted && _pendingSeekMs != null) {
+                                    setState(() => _pendingSeekMs = null);
+                                  }
+                                },
+                              );
+                              context.read<PlayerBloc>().add(
+                                PlayerSeek(
+                                  Duration(milliseconds: value.toInt()),
+                                ),
+                              );
+                            }
+                          : null,
+                    ),
                   ),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      setState(() => _showRemaining = !_showRemaining);
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 2,
-                      ),
-                      child: Text(
-                        _showRemaining
-                            ? '-${_format(remaining)}'
-                            : _format(duration),
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                          color: colorScheme.onSurface.withValues(alpha: 0.65),
+                  const SizedBox(height: 4),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        AnimatedDefaultTextStyle(
+                          duration: const Duration(milliseconds: 140),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: isDragging
+                                ? FontWeight.w700
+                                : FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: isDragging
+                                ? colorScheme.primary
+                                : colorScheme.onSurface.withValues(alpha: 0.65),
+                          ),
+                          child: Text(_format(displayPos)),
                         ),
-                      ),
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _showRemaining = !_showRemaining);
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 2,
+                            ),
+                            child: Text(
+                              _showRemaining
+                                  ? '-${_format(remaining)}'
+                                  : _format(duration),
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                                color: colorScheme.onSurface.withValues(
+                                  alpha: 0.65,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-            ),
-          ],
-        );
-      },
+              Positioned(
+                top: -28,
+                child: IgnorePointer(
+                  child: AnimatedOpacity(
+                    opacity: isDragging ? 1.0 : 0.0,
+                    duration: const Duration(milliseconds: 140),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colorScheme.primary,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        _format(displayPos),
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: colorScheme.onPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

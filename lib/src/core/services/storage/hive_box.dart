@@ -24,6 +24,12 @@ class HiveBox {
 
   static const String songSortTypeKey = 'SongSortField';
   static const String songOrderTypeKey = 'songOrderType';
+  static const String albumsSortKey = 'albumsSort';
+  static const String albumsGridViewKey = 'albumsGridView';
+  static const String artistsSortKey = 'artistsSort';
+  static const String artistsGridViewKey = 'artistsGridView';
+  static const String genresSortKey = 'genresSort';
+  static const String foldersSortKey = 'foldersSort';
 
   static const String shuffleModeKey = 'shuffleMode';
   static const String loopModeKey = 'loopMode';
@@ -32,6 +38,8 @@ class HiveBox {
   static const String equalizerEnabledKey = 'equalizerEnabled';
   static const String equalizerBandsKey = 'equalizerBands';
   static const String equalizerPresetKey = 'equalizerPreset';
+  static const String equalizerCustomPresetsKey = 'equalizerCustomPresets';
+  static const String batteryPromptShownKey = 'batteryPromptShown';
 
   static const String playlistsBox = 'playlists_box';
   static const String playlistSongsBox = 'playlist_songs_box';
@@ -52,5 +60,12 @@ class HiveBox {
     equalizerEnabledKey,
     equalizerBandsKey,
     equalizerPresetKey,
+    equalizerCustomPresetsKey,
+    albumsSortKey,
+    albumsGridViewKey,
+    artistsSortKey,
+    artistsGridViewKey,
+    genresSortKey,
+    foldersSortKey,
   };
 }

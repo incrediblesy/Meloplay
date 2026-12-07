@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -19,8 +21,25 @@ class PlayerBottomAppBar extends StatefulWidget {
   State<PlayerBottomAppBar> createState() => _PlayerBottomAppBarState();
 }
 
-class _PlayerBottomAppBarState extends State<PlayerBottomAppBar> {
+class _PlayerBottomAppBarState extends State<PlayerBottomAppBar>
+    with TickerProviderStateMixin {
+  final GlobalKey _barKey = GlobalKey();
   double _swipeOffsetX = 0;
+  InteractivePlayerSheetDrag? _activeDrag;
+  InteractivePlayerSheetDrag? _closingDrag;
+
+  Rect? _measureBarRect() {
+    final box = _barKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
+
+  @override
+  void dispose() {
+    _activeDrag?.dispose();
+    _closingDrag?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -70,6 +89,7 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
           child: AnimatedContainer(
+            key: _barKey,
             duration: const Duration(milliseconds: 360),
             curve: Curves.easeOut,
             decoration: BoxDecoration(
@@ -95,10 +115,51 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar> {
                   children: [
                     GestureDetector(
                       behavior: HitTestBehavior.opaque,
+                      onVerticalDragUpdate: (details) {
+                        final screenHeight = MediaQuery.sizeOf(context).height;
+                        if (screenHeight <= 0) return;
+                        if (_activeDrag == null) {
+                          // Only start pulling the player sheet up once the
+                          // user drags upward (ignore accidental downward drags).
+                          if (details.delta.dy >= 0) return;
+                          _closingDrag?.dispose();
+                          _closingDrag = null;
+                          HapticFeedback.selectionClick();
+                          _activeDrag = InteractivePlayerSheetDrag.start(
+                            context: context,
+                            vsync: this,
+                            sourceRect: _measureBarRect(),
+                          );
+                        }
+                        _activeDrag!.update(
+                          -details.delta.dy / screenHeight,
+                        );
+                      },
                       onVerticalDragEnd: (details) {
-                        if ((details.primaryVelocity ?? 0) < -180) {
+                        final drag = _activeDrag;
+                        _activeDrag = null;
+                        if (drag == null) return;
+                        final velocity = details.primaryVelocity ?? 0;
+                        final shouldOpen =
+                            velocity < -450 || drag.progress > 0.32;
+                        if (shouldOpen) {
                           HapticFeedback.lightImpact();
-                          showPlayerSheet(context);
+                        } else {
+                          _closingDrag?.dispose();
+                          _closingDrag = drag;
+                        }
+                        drag.finish(
+                          open: shouldOpen,
+                          velocityPxPerSec: velocity,
+                        );
+                      },
+                      onVerticalDragCancel: () {
+                        final drag = _activeDrag;
+                        _activeDrag = null;
+                        if (drag != null) {
+                          _closingDrag?.dispose();
+                          _closingDrag = drag;
+                          drag.finish(open: false);
                         }
                       },
                       onHorizontalDragUpdate: (details) {
@@ -127,15 +188,15 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar> {
                         }
                       },
                       child: InkWell(
-                        onTap: () => showPlayerSheet(context),
+                        onTap: () => showPlayerSheet(
+                          context,
+                          sourceRect: _measureBarRect(),
+                        ),
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(8, 5, 6, 1),
                           child: Row(
                             children: [
-                              Hero(
-                                tag: 'now_playing_artwork',
-                                child: artworkWidget,
-                              ),
+                              artworkWidget,
                               const SizedBox(width: 10),
                               Expanded(
                                 child: AnimatedContainer(
@@ -177,7 +238,10 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar> {
                                         ),
                                         const SizedBox(height: 1.5),
                                         MarqueeText(
-                                          mediaItem.artist ?? 'Unknown Artist',
+                                          mediaItem.artist ??
+                                              AppLocalizations.of(
+                                                context,
+                                              ).tr('unknownArtist'),
                                           style: TextStyle(
                                             fontSize: 12,
                                             color: colorScheme.onSurface
@@ -291,18 +355,40 @@ class _MiniProgressBar extends StatefulWidget {
 
 class _MiniProgressBarState extends State<_MiniProgressBar> {
   double? _dragProgress;
+  double? _pendingSeekProgress;
+  Timer? _pendingSeekTimer;
+
+  @override
+  void dispose() {
+    _pendingSeekTimer?.cancel();
+    super.dispose();
+  }
 
   void _updateDrag(double localX, double width) {
     if (width <= 0) return;
+    _pendingSeekTimer?.cancel();
     setState(() {
+      _pendingSeekProgress = null;
       _dragProgress = (localX / width).clamp(0.0, 1.0);
     });
   }
 
   void _commitSeek(int totalMs) {
     final p = _dragProgress;
-    setState(() => _dragProgress = null);
-    if (p == null || totalMs <= 0) return;
+    if (p == null || totalMs <= 0) {
+      setState(() => _dragProgress = null);
+      return;
+    }
+    _pendingSeekTimer?.cancel();
+    setState(() {
+      _dragProgress = null;
+      _pendingSeekProgress = p;
+    });
+    _pendingSeekTimer = Timer(const Duration(milliseconds: 450), () {
+      if (mounted && _pendingSeekProgress != null) {
+        setState(() => _pendingSeekProgress = null);
+      }
+    });
     HapticFeedback.selectionClick();
     context.read<PlayerBloc>().add(
       PlayerSeek(Duration(milliseconds: (totalMs * p).round())),
@@ -320,9 +406,15 @@ class _MiniProgressBarState extends State<_MiniProgressBar> {
         builder: (context, state) {
           final totalMs = state.duration.inMilliseconds;
           final posMs = state.position.inMilliseconds;
+          final liveProgress =
+              totalMs > 0 ? (posMs / totalMs).clamp(0.0, 1.0) : 0.0;
+          if (_pendingSeekProgress != null &&
+              (liveProgress - _pendingSeekProgress!).abs() < 0.03) {
+            _pendingSeekProgress = null;
+            _pendingSeekTimer?.cancel();
+          }
           final progress =
-              _dragProgress ??
-              (totalMs > 0 ? (posMs / totalMs).clamp(0.0, 1.0) : 0.0);
+              _dragProgress ?? _pendingSeekProgress ?? liveProgress;
           final isDragging = _dragProgress != null;
 
           return Padding(

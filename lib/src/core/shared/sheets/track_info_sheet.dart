@@ -7,6 +7,7 @@ import 'package:meloplay/src/core/shared/sheets/app_bottom_sheet.dart';
 
 /// Displays detailed metadata for a local audio track in a consistent bottom sheet.
 Future<void> showTrackInfoSheet(BuildContext context, SongModel song) {
+  final l10n = AppLocalizations.of(context);
   final sizeMb = (song.size / (1024 * 1024)).toStringAsFixed(2);
   final duration = (song.duration ?? 0).toHms();
   final kbps = song.bitrateKbps;
@@ -16,32 +17,34 @@ Future<void> showTrackInfoSheet(BuildContext context, SongModel song) {
   ];
 
   final rows = <(String, String)>[
-    ('Title', song.title),
-    ('Artist', song.artist ?? 'Unknown'),
+    (l10n.tr('titleLabel'), song.title),
+    (l10n.tr('artistLabel'), song.artist ?? l10n.tr('unknown')),
     if (song.albumArtist != null &&
         song.albumArtist!.trim().isNotEmpty &&
         song.albumArtist != song.artist)
-      ('Album Artist', song.albumArtist!),
-    ('Album', song.album ?? 'Unknown'),
-    if (song.year != null && song.year! > 0) ('Year', '${song.year}'),
+      (l10n.tr('albumArtistLabel'), song.albumArtist!),
+    (l10n.tr('albumLabel'), song.album ?? l10n.tr('unknown')),
+    if (song.year != null && song.year! > 0)
+      (l10n.tr('yearLabel'), '${song.year}'),
     if (song.genre != null && song.genre!.trim().isNotEmpty)
-      ('Genre', song.genre!),
+      (l10n.tr('genreLabel'), song.genre!),
     if (song.discNumber != null && song.discNumber!.trim().isNotEmpty)
-      ('Disc', song.discNumber!)
+      (l10n.tr('discLabel'), song.discNumber!)
     else if (song.explicitDiscNumber != null)
-      ('Disc', '${song.explicitDiscNumber}'),
-    ('Duration', duration),
-    ('Size', '$sizeMb MB'),
-    if (formatParts.isNotEmpty) ('Format', formatParts.join(' • ')),
+      (l10n.tr('discLabel'), '${song.explicitDiscNumber}'),
+    (l10n.tr('durationLabel'), duration),
+    (l10n.tr('sizeLabel'), '$sizeMb MB'),
+    if (formatParts.isNotEmpty)
+      (l10n.tr('formatLabel'), formatParts.join(' • ')),
     if (song.mimeType != null && song.mimeType!.isNotEmpty)
-      ('MIME', song.mimeType!),
-    ('Path', song.data),
+      (l10n.tr('mimeLabel'), song.mimeType!),
+    (l10n.tr('pathLabel'), song.data),
   ];
 
   return showAppBottomSheet<void>(
     context: context,
-    title: AppLocalizations.of(context).tr('trackDetails'),
-    subtitle: song.artist ?? 'Unknown Artist',
+    title: l10n.tr('trackDetails'),
+    subtitle: song.artist ?? l10n.tr('unknownArtist'),
     builder: (sheetContext) {
       final colorScheme = Theme.of(sheetContext).colorScheme;
       return SingleChildScrollView(

@@ -43,6 +43,7 @@ class EqualizerState extends Equatable {
     this.enabled = false,
     this.bands = const [],
     this.selectedPreset = 'Flat',
+    this.customPresets = const {},
     this.errorMessage,
   });
 
@@ -50,6 +51,7 @@ class EqualizerState extends Equatable {
   final bool enabled;
   final List<EqualizerBand> bands;
   final String selectedPreset;
+  final Map<String, List<double>> customPresets;
   final String? errorMessage;
 
   EqualizerState copyWith({
@@ -57,6 +59,7 @@ class EqualizerState extends Equatable {
     bool? enabled,
     List<EqualizerBand>? bands,
     String? selectedPreset,
+    Map<String, List<double>>? customPresets,
     String? errorMessage,
   }) {
     return EqualizerState(
@@ -64,6 +67,7 @@ class EqualizerState extends Equatable {
       enabled: enabled ?? this.enabled,
       bands: bands ?? this.bands,
       selectedPreset: selectedPreset ?? this.selectedPreset,
+      customPresets: customPresets ?? this.customPresets,
       errorMessage: errorMessage,
     );
   }
@@ -74,6 +78,7 @@ class EqualizerState extends Equatable {
     enabled,
     bands,
     selectedPreset,
+    customPresets,
     errorMessage,
   ];
 }

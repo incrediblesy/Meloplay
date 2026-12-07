@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,7 +7,10 @@ import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:meloplay/src/core/services/storage/app_storage.dart';
+import 'package:meloplay/src/core/services/storage/hive_box.dart';
 import 'package:meloplay/src/core/services/update_check_service.dart';
+import 'package:meloplay/src/core/shared/sheets/app_dialog.dart';
 import 'package:meloplay/src/core/shared/sheets/app_update_sheet.dart';
 import 'package:meloplay/src/core/shared/player/player_bottom_app_bar.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';
@@ -38,8 +42,10 @@ class _HomePageState extends State<HomePage>
     (_) => ScrollController(),
   );
   final ScrollController _playlistsScrollController = ScrollController();
+  final ScrollController _searchScrollController = ScrollController();
   StreamSubscription<void>? _mediaChangesSub;
   int _selectedNavIndex = 0;
+  int _libraryTabIndex = 0;
 
   void _scrollToTop(ScrollController controller) {
     if (!controller.hasClients || controller.offset <= 0) return;
@@ -55,7 +61,12 @@ class _HomePageState extends State<HomePage>
   @override
   void initState() {
     super.initState();
-    _libraryTabController = TabController(length: 5, vsync: this);
+    _libraryTabController = TabController(length: 5, vsync: this)
+      ..addListener(() {
+        if (_libraryTabController.index != _libraryTabIndex) {
+          setState(() => _libraryTabIndex = _libraryTabController.index);
+        }
+      });
     if (sl.isRegistered<MediaLibrary>()) {
       _mediaChangesSub = sl<MediaLibrary>().onLibraryChanged.listen((_) {
         if (!mounted) return;
@@ -68,6 +79,42 @@ class _HomePageState extends State<HomePage>
       });
     }
     unawaited(_checkForUpdates());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && context.read<PermissionCubit>().state.isGranted) {
+        unawaited(_promptBatteryOptimizationOnce());
+      }
+    });
+  }
+
+  Future<void> _promptBatteryOptimizationOnce() async {
+    if (!Platform.isAndroid || !sl.isRegistered<AppStorage>()) return;
+    final storage = sl<AppStorage>();
+    if (storage.getValue<bool>(
+      HiveBox.batteryPromptShownKey,
+      defaultValue: false,
+    )) {
+      return;
+    }
+    try {
+      if (await Permission.ignoreBatteryOptimizations.isGranted) {
+        await storage.setValue(HiveBox.batteryPromptShownKey, true);
+        return;
+      }
+      await storage.setValue(HiveBox.batteryPromptShownKey, true);
+      if (!mounted) return;
+      final l10n = AppLocalizations.of(context);
+      final allow = await showAppConfirmDialog(
+        context: context,
+        title: l10n.tr('backgroundPlayback'),
+        message: l10n.tr('backgroundPlaybackPromptMsg'),
+        confirmLabel: l10n.tr('allow'),
+        cancelLabel: l10n.tr('later'),
+        icon: Icons.battery_saver_rounded,
+      );
+      if (allow && mounted) {
+        await Permission.ignoreBatteryOptimizations.request();
+      }
+    } catch (_) {}
   }
 
   Future<void> _checkForUpdates() async {
@@ -84,6 +131,7 @@ class _HomePageState extends State<HomePage>
       controller.dispose();
     }
     _playlistsScrollController.dispose();
+    _searchScrollController.dispose();
     super.dispose();
   }
 
@@ -102,6 +150,13 @@ class _HomePageState extends State<HomePage>
             AppSnackBar.show(context, state.errorMessage!, isError: true);
           },
         ),
+        BlocListener<HomeBloc, HomeState>(
+          listenWhen: (prev, curr) =>
+              curr.error != null && prev.error != curr.error,
+          listener: (context, state) {
+            AppSnackBar.show(context, state.error!, isError: true);
+          },
+        ),
         BlocListener<PermissionCubit, PermissionState>(
           listenWhen: (prev, curr) => !prev.isGranted && curr.isGranted,
           listener: (context, _) {
@@ -109,6 +164,7 @@ class _HomePageState extends State<HomePage>
             if (homeBloc.state.songs.isEmpty && !homeBloc.state.isLoading) {
               homeBloc.add(GetSongsEvent());
             }
+            unawaited(_promptBatteryOptimizationOnce());
           },
         ),
       ],
@@ -123,7 +179,7 @@ class _HomePageState extends State<HomePage>
             children: [
               _buildLibraryTab(context),
               SafeArea(bottom: false, child: _buildPlaylistsTab(context)),
-              const SafeArea(bottom: false, child: SearchPage(embedded: true)),
+              SafeArea(bottom: false, child: _buildSearchTab(context)),
               const SafeArea(
                 bottom: false,
                 child: SettingsPage(embedded: true),
@@ -162,9 +218,12 @@ class _HomePageState extends State<HomePage>
                     );
                   } else if (index == 1) {
                     _scrollToTop(_playlistsScrollController);
+                  } else if (index == 2) {
+                    _scrollToTop(_searchScrollController);
                   }
                   return;
                 }
+                FocusManager.instance.primaryFocus?.unfocus();
                 setState(() => _selectedNavIndex = index);
               },
               backgroundColor: Colors.transparent,
@@ -273,7 +332,11 @@ class _HomePageState extends State<HomePage>
                 return TabBarView(
                   controller: _libraryTabController,
                   children: [
-                    SongsView(scrollController: _libraryScrollControllers[0]),
+                    SongsView(
+                      scrollController: _libraryScrollControllers[0],
+                      isActiveTab:
+                          _selectedNavIndex == 0 && _libraryTabIndex == 0,
+                    ),
                     AlbumsView(scrollController: _libraryScrollControllers[1]),
                     ArtistsView(scrollController: _libraryScrollControllers[2]),
                     GenresView(scrollController: _libraryScrollControllers[3]),
@@ -325,6 +388,23 @@ class _HomePageState extends State<HomePage>
     );
   }
 
+  Widget _buildSearchTab(BuildContext context) {
+    return BlocBuilder<PermissionCubit, PermissionState>(
+      builder: (context, permState) {
+        if (permState.isChecking) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (!permState.isGranted) {
+          return _buildPermissionPrompt(context);
+        }
+        return SearchPage(
+          embedded: true,
+          scrollController: _searchScrollController,
+        );
+      },
+    );
+  }
+
   Widget _buildPermissionPrompt(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return Center(
@@ -366,8 +446,10 @@ class _HomePageState extends State<HomePage>
               ),
             ),
             const SizedBox(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
               children: [
                 FilledButton(
                   onPressed: () => context
@@ -377,7 +459,6 @@ class _HomePageState extends State<HomePage>
                     AppLocalizations.of(context).tr('grantPermission'),
                   ),
                 ),
-                const SizedBox(width: 12),
                 TextButton(
                   onPressed: openAppSettings,
                   child: Text(AppLocalizations.of(context).tr('openSettings')),

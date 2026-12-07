@@ -44,8 +44,24 @@ class MediaLibraryPlugin(
         const val EVENTS_CHANNEL = "com.sy.meloplay/media_library_events"
         const val DELETE_REQUEST_CODE = 4201
         const val PERMISSION_REQUEST_CODE = 4202
+        const val WRITE_TAGS_REQUEST_CODE = 4203
         private const val OBSERVER_DEBOUNCE_MS = 1200L
     }
+
+    private data class PendingTagUpdate(
+        val uri: Uri,
+        val path: String?,
+        val mimeType: String?,
+        val title: String,
+        val artist: String,
+        val album: String,
+        val albumArtist: String,
+        val genre: String,
+        val year: String,
+        val track: String,
+        val disc: String,
+        val result: MethodChannel.Result,
+    )
 
     private val channel = MethodChannel(messenger, CHANNEL)
     private val eventsChannel = EventChannel(messenger, EVENTS_CHANNEL)
@@ -54,6 +70,7 @@ class MediaLibraryPlugin(
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingDeleteResult: MethodChannel.Result? = null
     private var pendingDeleteUri: Uri? = null
+    private var pendingTagUpdate: PendingTagUpdate? = null
     private var mediaObserver: ContentObserver? = null
     private var pendingNotifyRunnable: Runnable? = null
 
@@ -149,6 +166,37 @@ class MediaLibraryPlugin(
                     result.success(false)
                 } else {
                     handleDeleteSong(id, path, result)
+                }
+            }
+            "updateSongTags" -> {
+                val id = (call.argument<Number>("id"))?.toLong()
+                val title = call.argument<String>("title")?.trim()
+                val artist = call.argument<String>("artist")?.trim() ?: ""
+                val album = call.argument<String>("album")?.trim() ?: ""
+                val albumArtist = call.argument<String>("albumArtist")?.trim() ?: ""
+                val genre = call.argument<String>("genre")?.trim() ?: ""
+                val year = call.argument<String>("year")?.trim() ?: ""
+                val track = call.argument<String>("track")?.trim() ?: ""
+                val disc = call.argument<String>("disc")?.trim() ?: ""
+                val path = call.argument<String>("path")
+                val mimeType = call.argument<String>("mimeType")
+                if (id == null || title.isNullOrEmpty()) {
+                    result.success(false)
+                } else {
+                    handleUpdateSongTags(
+                        id = id,
+                        path = path,
+                        mimeType = mimeType,
+                        title = title,
+                        artist = artist,
+                        album = album,
+                        albumArtist = albumArtist,
+                        genre = genre,
+                        year = year,
+                        track = track,
+                        disc = disc,
+                        result = result,
+                    )
                 }
             }
             else -> result.notImplemented()
@@ -261,7 +309,146 @@ class MediaLibraryPlugin(
         }
     }
 
+    private fun handleUpdateSongTags(
+        id: Long,
+        path: String?,
+        mimeType: String?,
+        title: String,
+        artist: String,
+        album: String,
+        albumArtist: String,
+        genre: String,
+        year: String,
+        track: String,
+        disc: String,
+        result: MethodChannel.Result,
+    ) {
+        val uri = ContentUris.withAppendedId(
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            id,
+        )
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val pendingIntent = MediaStore.createWriteRequest(
+                    activity.contentResolver,
+                    listOf(uri),
+                )
+                pendingTagUpdate?.result?.success(false)
+                pendingTagUpdate = PendingTagUpdate(
+                    uri = uri,
+                    path = path,
+                    mimeType = mimeType,
+                    title = title,
+                    artist = artist,
+                    album = album,
+                    albumArtist = albumArtist,
+                    genre = genre,
+                    year = year,
+                    track = track,
+                    disc = disc,
+                    result = result,
+                )
+                activity.startIntentSenderForResult(
+                    pendingIntent.intentSender,
+                    WRITE_TAGS_REQUEST_CODE,
+                    null,
+                    0,
+                    0,
+                    0,
+                )
+            } else if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+                try {
+                    runAsync(result) {
+                        Id3TagEditor.applyTags(
+                            activity.applicationContext,
+                            uri,
+                            path,
+                            mimeType,
+                            title,
+                            artist,
+                            album,
+                            albumArtist,
+                            genre,
+                            year,
+                            track,
+                            disc,
+                        )
+                    }
+                } catch (e: RecoverableSecurityException) {
+                    pendingTagUpdate?.result?.success(false)
+                    pendingTagUpdate = PendingTagUpdate(
+                        uri = uri,
+                        path = path,
+                        mimeType = mimeType,
+                        title = title,
+                        artist = artist,
+                        album = album,
+                        albumArtist = albumArtist,
+                        genre = genre,
+                        year = year,
+                        track = track,
+                        disc = disc,
+                        result = result,
+                    )
+                    activity.startIntentSenderForResult(
+                        e.userAction.actionIntent.intentSender,
+                        WRITE_TAGS_REQUEST_CODE,
+                        null,
+                        0,
+                        0,
+                        0,
+                    )
+                }
+            } else {
+                runAsync(result) {
+                    Id3TagEditor.applyTags(
+                        activity.applicationContext,
+                        uri,
+                        path,
+                        mimeType,
+                        title,
+                        artist,
+                        album,
+                        albumArtist,
+                        genre,
+                        year,
+                        track,
+                        disc,
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            result.error("UPDATE_TAGS_FAILED", e.message, null)
+        }
+    }
+
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode == WRITE_TAGS_REQUEST_CODE) {
+            val pending = pendingTagUpdate
+            pendingTagUpdate = null
+            if (pending == null) return true
+            if (resultCode != Activity.RESULT_OK) {
+                pending.result.success(false)
+                return true
+            }
+            runAsync(pending.result) {
+                Id3TagEditor.applyTags(
+                    activity.applicationContext,
+                    pending.uri,
+                    pending.path,
+                    pending.mimeType,
+                    pending.title,
+                    pending.artist,
+                    pending.album,
+                    pending.albumArtist,
+                    pending.genre,
+                    pending.year,
+                    pending.track,
+                    pending.disc,
+                )
+            }
+            return true
+        }
         if (requestCode != DELETE_REQUEST_CODE) return false
         val res = pendingDeleteResult
         val uriToDelete = pendingDeleteUri

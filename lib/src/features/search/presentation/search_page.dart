@@ -6,6 +6,7 @@ import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/router/app_router.dart';
 import 'package:meloplay/src/core/services/storage/app_storage.dart';
 import 'package:meloplay/src/core/services/storage/hive_box.dart';
+import 'package:meloplay/src/core/shared/layout/empty_state_view.dart';
 import 'package:meloplay/src/core/shared/songs/cached_artwork.dart';
 import 'package:meloplay/src/core/shared/songs/song_list_tile.dart';
 import 'package:meloplay/src/core/theme/design_tokens.dart';
@@ -14,10 +15,16 @@ import 'package:meloplay/src/features/search/bloc/search_bloc.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
 class SearchPage extends StatefulWidget {
-  const SearchPage({super.key, this.embedded = false, this.storage});
+  const SearchPage({
+    super.key,
+    this.embedded = false,
+    this.storage,
+    this.scrollController,
+  });
 
   final bool embedded;
   final AppStorage? storage;
+  final ScrollController? scrollController;
 
   @override
   State<SearchPage> createState() => _SearchPageState();
@@ -27,6 +34,9 @@ enum _SearchFilter { all, songs, albums, artists, genres }
 
 class _SearchPageState extends State<SearchPage> {
   final TextEditingController _controller = TextEditingController();
+  ScrollController? _ownedScrollController;
+  ScrollController get _scrollController =>
+      widget.scrollController ?? (_ownedScrollController ??= ScrollController());
   late List<String> _history;
   _SearchFilter _filter = _SearchFilter.all;
 
@@ -46,7 +56,14 @@ class _SearchPageState extends State<SearchPage> {
   @override
   void dispose() {
     _controller.dispose();
+    _ownedScrollController?.dispose();
     super.dispose();
+  }
+
+  void _resetScroll() {
+    if (_scrollController.hasClients && _scrollController.offset > 0) {
+      _scrollController.jumpTo(0);
+    }
   }
 
   void _onQueryChanged(String value) {
@@ -179,7 +196,8 @@ class _SearchPageState extends State<SearchPage> {
         final l10n = AppLocalizations.of(context);
         if (_controller.text.trim().isEmpty || state is SearchInitial) {
           if (_history.isNotEmpty) {
-            return Padding(
+            return SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -187,12 +205,16 @@ class _SearchPageState extends State<SearchPage> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        l10n.tr('recentSearches'),
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: colorScheme.onSurface,
+                      Expanded(
+                        child: Text(
+                          l10n.tr('recentSearches'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: colorScheme.onSurface,
+                          ),
                         ),
                       ),
                       TextButton(
@@ -214,7 +236,12 @@ class _SearchPageState extends State<SearchPage> {
                         deleteIcon: const Icon(Icons.close_rounded, size: 15),
                         onDeleted: () => _removeHistoryTerm(term),
                         onPressed: () {
-                          _controller.text = term;
+                          _controller.value = TextEditingValue(
+                            text: term,
+                            selection: TextSelection.collapsed(
+                              offset: term.length,
+                            ),
+                          );
                           _onQueryChanged(term);
                         },
                       );
@@ -252,10 +279,14 @@ class _SearchPageState extends State<SearchPage> {
         }
 
         if (state is SearchError) {
-          return Center(
-            child: Text(
-              state.message,
-              style: TextStyle(color: colorScheme.error),
+          return EmptyStateView(
+            icon: Icons.error_outline_rounded,
+            title: l10n.tr('error'),
+            subtitle: state.message,
+            action: FilledButton.tonalIcon(
+              onPressed: () => _onQueryChanged(_controller.text),
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: Text(l10n.tr('retry')),
             ),
           );
         }
@@ -272,14 +303,9 @@ class _SearchPageState extends State<SearchPage> {
             result.genres.isEmpty;
 
         if (isEmpty) {
-          return Center(
-            child: Text(
-              '${l10n.tr('noMatchesFor')} "${_controller.text.trim()}"',
-              style: TextStyle(
-                fontSize: 15,
-                color: colorScheme.onSurface.withValues(alpha: 0.6),
-              ),
-            ),
+          return EmptyStateView(
+            icon: Icons.search_off_rounded,
+            title: '${l10n.tr('noMatchesFor')} "${_controller.text.trim()}"',
           );
         }
 
@@ -325,6 +351,8 @@ class _SearchPageState extends State<SearchPage> {
                 activeFilter == _SearchFilter.genres);
 
         return CustomScrollView(
+          controller: _scrollController,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           physics: const BouncingScrollPhysics(),
           slivers: [
             if (filterChips.length > 2)
@@ -365,6 +393,7 @@ class _SearchPageState extends State<SearchPage> {
                         onSelected: (_) {
                           HapticFeedback.selectionClick();
                           setState(() => _filter = filter);
+                          _resetScroll();
                         },
                       );
                     },
@@ -377,9 +406,12 @@ class _SearchPageState extends State<SearchPage> {
                 itemExtent: AppSizing.songListExtent,
                 delegate: SliverChildBuilderDelegate(
                   (context, index) => RepaintBoundary(
-                    child: SongListTile(
-                      song: result.songs[index],
-                      songs: result.songs,
+                    child: Listener(
+                      onPointerDown: (_) => _saveSearchTerm(_controller.text),
+                      child: SongListTile(
+                        song: result.songs[index],
+                        songs: result.songs,
+                      ),
                     ),
                   ),
                   childCount: result.songs.length,
@@ -410,14 +442,17 @@ class _SearchPageState extends State<SearchPage> {
                       style: const TextStyle(fontSize: 14),
                     ),
                     subtitle: Text(
-                      album.artist ?? 'Unknown',
+                      album.artist ?? l10n.tr('unknown'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 12),
                     ),
-                    onTap: () => Navigator.of(
-                      context,
-                    ).pushNamed(AppRouter.albumRoute, arguments: album),
+                    onTap: () {
+                      _saveSearchTerm(_controller.text);
+                      Navigator.of(
+                        context,
+                      ).pushNamed(AppRouter.albumRoute, arguments: album);
+                    },
                   );
                 },
               ),
@@ -430,16 +465,13 @@ class _SearchPageState extends State<SearchPage> {
                   final artist = result.artists[index];
                   return ListTile(
                     dense: true,
-                    leading: CircleAvatar(
-                      radius: 18,
-                      backgroundColor: colorScheme.primary.withValues(
-                        alpha: 0.15,
-                      ),
-                      child: Icon(
-                        Icons.person_rounded,
-                        size: 18,
-                        color: colorScheme.primary,
-                      ),
+                    leading: CachedArtwork(
+                      id: artist.id,
+                      type: ArtworkKind.artist,
+                      size: 40,
+                      decodeSize: 96,
+                      borderRadius: 20,
+                      placeholderIcon: Icons.person_rounded,
                     ),
                     title: Text(
                       artist.artist,
@@ -451,9 +483,12 @@ class _SearchPageState extends State<SearchPage> {
                       '${artist.numberOfTracks ?? 0} ${l10n.tr((artist.numberOfTracks ?? 0) == 1 ? 'songSingular' : 'songPlural')}',
                       style: const TextStyle(fontSize: 12),
                     ),
-                    onTap: () => Navigator.of(
-                      context,
-                    ).pushNamed(AppRouter.artistRoute, arguments: artist),
+                    onTap: () {
+                      _saveSearchTerm(_controller.text);
+                      Navigator.of(
+                        context,
+                      ).pushNamed(AppRouter.artistRoute, arguments: artist);
+                    },
                   );
                 },
               ),
@@ -490,9 +525,12 @@ class _SearchPageState extends State<SearchPage> {
                       '${genre.numOfSongs} ${AppLocalizations.of(context).tr(genre.numOfSongs == 1 ? 'songSingular' : 'songPlural')}',
                       style: const TextStyle(fontSize: 12),
                     ),
-                    onTap: () => Navigator.of(
-                      context,
-                    ).pushNamed(AppRouter.genreRoute, arguments: genre),
+                    onTap: () {
+                      _saveSearchTerm(_controller.text);
+                      Navigator.of(
+                        context,
+                      ).pushNamed(AppRouter.genreRoute, arguments: genre);
+                    },
                   );
                 },
               ),

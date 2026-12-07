@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/router/app_router.dart';
+import 'package:meloplay/src/core/services/storage/app_storage.dart';
+import 'package:meloplay/src/core/services/storage/hive_box.dart';
 import 'package:meloplay/src/core/shared/songs/cached_artwork.dart';
 import 'package:meloplay/src/core/shared/songs/collection_actions.dart';
 import 'package:meloplay/src/core/shared/layout/empty_state_view.dart';
@@ -47,13 +52,13 @@ List<FolderGroup> groupSongsByFolder(List<SongModel> songs) {
   return folders;
 }
 
-String _formatFolderPath(String rawPath) {
+String _formatFolderPath(String rawPath, AppLocalizations l10n) {
   final normalized = rawPath.replaceAll('\\', '/');
   final stripped = normalized.replaceFirst(
     RegExp(r'^/storage/(?:emulated/\d+|[^/]+)/?'),
     '',
   );
-  return stripped.isEmpty ? 'Internal Storage' : stripped;
+  return stripped.isEmpty ? l10n.tr('internalStorage') : stripped;
 }
 
 class FoldersView extends StatefulWidget {
@@ -71,6 +76,20 @@ class _FoldersViewState extends State<FoldersView>
   bool get wantKeepAlive => true;
 
   _FolderSort _sort = _FolderSort.nameAZ;
+
+  @override
+  void initState() {
+    super.initState();
+    if (sl.isRegistered<AppStorage>()) {
+      final sortIdx = sl<AppStorage>().getValue<int>(
+        HiveBox.foldersSortKey,
+        defaultValue: 0,
+      );
+      if (sortIdx >= 0 && sortIdx < _FolderSort.values.length) {
+        _sort = _FolderSort.values[sortIdx];
+      }
+    }
+  }
 
   String _sortLabel(AppLocalizations l10n) => switch (_sort) {
     _FolderSort.nameAZ => l10n.tr('sortNameAZ'),
@@ -118,7 +137,14 @@ class _FoldersViewState extends State<FoldersView>
           icon: Icons.format_list_numbered_rounded,
         ),
       ],
-      onSelected: (value) => setState(() => _sort = value),
+      onSelected: (value) {
+        setState(() => _sort = value);
+        if (sl.isRegistered<AppStorage>()) {
+          unawaited(
+            sl<AppStorage>().setValue(HiveBox.foldersSortKey, value.index),
+          );
+        }
+      },
     );
   }
 
@@ -138,10 +164,30 @@ class _FoldersViewState extends State<FoldersView>
         final l10n = AppLocalizations.of(context);
         final folders = _sortedFolders(groupSongsByFolder(state.songs));
         if (folders.isEmpty) {
-          return EmptyStateView(
-            icon: Icons.folder_open_rounded,
-            title: l10n.tr('noFolders'),
-            subtitle: l10n.tr('noFoldersSub'),
+          return RefreshIndicator(
+            onRefresh: () async {
+              final bloc = context.read<HomeBloc>();
+              bloc.add(GetSongsEvent());
+              await bloc.stream
+                  .firstWhere((s) => !s.isLoading)
+                  .timeout(
+                    const Duration(seconds: 5),
+                    onTimeout: () => bloc.state,
+                  );
+            },
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: EmptyStateView(
+                    icon: Icons.folder_open_rounded,
+                    title: l10n.tr('noFolders'),
+                    subtitle: l10n.tr('noFoldersSub'),
+                  ),
+                ),
+              ),
+            ),
           );
         }
 
@@ -150,13 +196,18 @@ class _FoldersViewState extends State<FoldersView>
 
         return RefreshIndicator(
           onRefresh: () async {
-            context.read<HomeBloc>().add(GetSongsEvent());
+            final bloc = context.read<HomeBloc>();
+            bloc.add(GetSongsEvent());
+            await bloc.stream
+                .firstWhere((s) => !s.isLoading)
+                .timeout(
+                  const Duration(seconds: 5),
+                  onTimeout: () => bloc.state,
+                );
           },
           child: CustomScrollView(
             controller: widget.scrollController,
-            physics: const BouncingScrollPhysics(
-              parent: AlwaysScrollableScrollPhysics(),
-            ),
+            physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               SliverToBoxAdapter(
                 child: LibrarySectionBar(
@@ -279,7 +330,7 @@ class _FoldersViewState extends State<FoldersView>
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      '$songCountText • ${_formatFolderPath(folder.path)}',
+                                      '$songCountText • ${_formatFolderPath(folder.path, l10n)}',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(

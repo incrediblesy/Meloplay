@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -43,8 +44,12 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
   String? _errorMessage;
   int _lastActiveIndex = -1;
   int _loadEpoch = 0;
+  int _offsetMs = 0;
+  bool _userScrolling = false;
+  Timer? _userScrollCooldownTimer;
 
   String get _storageKey => 'custom_lyrics_${widget.song.id}';
+  String get _offsetStorageKey => 'lyrics_offset_ms_${widget.song.id}';
 
   @override
   void initState() {
@@ -56,15 +61,20 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
   void didUpdateWidget(covariant PlayerLyricsView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.song.id != widget.song.id) {
-      if (_scrollController.hasClients) {
-        _scrollController.jumpTo(0);
-      }
+      _userScrollCooldownTimer?.cancel();
+      _userScrolling = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _scrollController.hasClients) {
+          _scrollController.jumpTo(0);
+        }
+      });
       _loadLyrics();
     }
   }
 
   @override
   void dispose() {
+    _userScrollCooldownTimer?.cancel();
     _scrollController.dispose();
     super.dispose();
   }
@@ -73,11 +83,16 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
     final epoch = ++_loadEpoch;
     final song = widget.song;
 
+    final savedOffset = sl.isRegistered<AppStorage>()
+        ? sl<AppStorage>().getValue<int>(_offsetStorageKey, defaultValue: 0)
+        : 0;
+
     setState(() {
       _isLoading = true;
       _isFetchingOnline = forceOnline;
       _errorMessage = null;
       _lastActiveIndex = -1;
+      _offsetMs = savedOffset.clamp(-10000, 10000);
     });
 
     if (!forceOnline) {
@@ -269,8 +284,51 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
     _lineKeys = List<GlobalKey>.generate(count, (_) => GlobalKey());
   }
 
+  void _nudgeOffset(int deltaMs) {
+    HapticFeedback.selectionClick();
+    final next = deltaMs == 0 ? 0 : (_offsetMs + deltaMs).clamp(-10000, 10000);
+    setState(() {
+      _offsetMs = next;
+      _lastActiveIndex = -1;
+    });
+    if (sl.isRegistered<AppStorage>()) {
+      unawaited(sl<AppStorage>().setValue(_offsetStorageKey, next));
+    }
+  }
+
+  String _formatOffsetLabel() {
+    if (_offsetMs == 0) return '0.0s';
+    final seconds = _offsetMs / 1000.0;
+    final sign = seconds > 0 ? '+' : '';
+    return '$sign${seconds.toStringAsFixed(1)}s';
+  }
+
+  void _pauseAutoScrollForUser() {
+    _userScrollCooldownTimer?.cancel();
+    if (!_userScrolling) {
+      setState(() => _userScrolling = true);
+    }
+    _userScrollCooldownTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted && _userScrolling) {
+        setState(() => _userScrolling = false);
+      }
+    });
+  }
+
+  void _resumeAutoScroll(int activeIdx) {
+    _userScrollCooldownTimer?.cancel();
+    setState(() {
+      _userScrolling = false;
+      _lastActiveIndex = -1;
+    });
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _scrollToActive(activeIdx),
+    );
+  }
+
   void _scrollToActive(int index) {
-    if (index < 0 ||
+    if (_userScrolling ||
+        index < 0 ||
         index == _lastActiveIndex ||
         index >= _lineKeys.length ||
         !_scrollController.hasClients) {
@@ -307,7 +365,11 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
     );
   }
 
-  Widget _buildActionBar(BuildContext context, {String? badge}) {
+  Widget _buildActionBar(
+    BuildContext context, {
+    String? badge,
+    bool showOffsetControls = false,
+  }) {
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
     return Padding(
@@ -328,6 +390,76 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
                   fontWeight: FontWeight.w600,
                   color: colorScheme.onSurface.withValues(alpha: 0.7),
                 ),
+              ),
+            )
+          else if (showOffsetControls)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              decoration: BoxDecoration(
+                color: colorScheme.onSurface.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => _nudgeOffset(-500),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 3,
+                      ),
+                      child: Text(
+                        '-0.5s',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: colorScheme.onSurface.withValues(alpha: 0.78),
+                        ),
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: _offsetMs != 0 ? () => _nudgeOffset(0) : null,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 3,
+                      ),
+                      child: Text(
+                        _formatOffsetLabel(),
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: _offsetMs != 0
+                              ? colorScheme.primary
+                              : colorScheme.onSurface.withValues(alpha: 0.6),
+                        ),
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => _nudgeOffset(500),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 3,
+                      ),
+                      child: Text(
+                        '+0.5s',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: colorScheme.onSurface.withValues(alpha: 0.78),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           const Spacer(),
@@ -439,6 +571,7 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
           Expanded(
             child: _buildEdgeFade(
               child: SingleChildScrollView(
+                controller: _scrollController,
                 padding: const EdgeInsets.fromLTRB(24, 24, 24, 48),
                 child: Align(
                   alignment: Alignment.topLeft,
@@ -462,70 +595,118 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
 
     return Column(
       children: [
-        _buildActionBar(context),
+        _buildActionBar(context, showOffsetControls: true),
         Expanded(
-          child: _buildEdgeFade(
-            child: BlocSelector<PlayerBloc, PlayerState, Duration>(
-              selector: (state) => state.position,
-              builder: (context, position) {
-                final activeIdx = LrcParser.activeLineIndex(_lines, position);
-                _syncLineKeys(_lines.length);
-                WidgetsBinding.instance.addPostFrameCallback(
-                  (_) => _scrollToActive(activeIdx),
-                );
+          child: BlocSelector<PlayerBloc, PlayerState, Duration>(
+            selector: (state) => state.position,
+            builder: (context, position) {
+              final rawEffective = position + Duration(milliseconds: _offsetMs);
+              final effectivePos =
+                  rawEffective.isNegative ? Duration.zero : rawEffective;
+              final activeIdx = LrcParser.activeLineIndex(_lines, effectivePos);
+              _syncLineKeys(_lines.length);
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => _scrollToActive(activeIdx),
+              );
 
-                return SingleChildScrollView(
-                  controller: _scrollController,
-                  physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(20, 48, 20, 96),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: List<Widget>.generate(_lines.length, (index) {
-                      final line = _lines[index];
-                      final isActive = index == activeIdx;
-                      return InkWell(
-                        key: _lineKeys[index],
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          context.read<PlayerBloc>().add(
-                            PlayerSeek(line.timestamp),
-                          );
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 11,
-                          ),
-                          child: AnimatedScale(
-                            scale: isActive ? 1.03 : 0.96,
-                            alignment: Alignment.centerLeft,
-                            duration: const Duration(milliseconds: 240),
-                            curve: Curves.easeOutCubic,
-                            child: AnimatedDefaultTextStyle(
-                              duration: const Duration(milliseconds: 240),
-                              curve: Curves.easeOutCubic,
-                              style: TextStyle(
-                                fontSize: 19.5,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.2,
-                                height: 1.32,
-                                color: isActive
-                                    ? colorScheme.onSurface
-                                    : colorScheme.onSurface.withValues(
-                                        alpha: 0.35,
-                                      ),
+              return Stack(
+                alignment: Alignment.bottomCenter,
+                children: [
+                  _buildEdgeFade(
+                    child: NotificationListener<UserScrollNotification>(
+                      onNotification: (notification) {
+                        if (notification.direction != ScrollDirection.idle) {
+                          _pauseAutoScrollForUser();
+                        }
+                        return false;
+                      },
+                      child: SingleChildScrollView(
+                        controller: _scrollController,
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(20, 48, 20, 96),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: List<Widget>.generate(_lines.length, (
+                            index,
+                          ) {
+                            final line = _lines[index];
+                            final isActive = index == activeIdx;
+                            return InkWell(
+                              key: _lineKeys[index],
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                _userScrollCooldownTimer?.cancel();
+                                if (_userScrolling) {
+                                  setState(() => _userScrolling = false);
+                                }
+                                final targetSeek =
+                                    line.timestamp -
+                                    Duration(milliseconds: _offsetMs);
+                                context.read<PlayerBloc>().add(
+                                  PlayerSeek(
+                                    targetSeek.isNegative
+                                        ? Duration.zero
+                                        : targetSeek,
+                                  ),
+                                );
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 11,
+                                ),
+                                child: AnimatedScale(
+                                  scale: isActive ? 1.03 : 0.96,
+                                  alignment: Alignment.centerLeft,
+                                  duration: const Duration(milliseconds: 240),
+                                  curve: Curves.easeOutCubic,
+                                  child: AnimatedDefaultTextStyle(
+                                    duration: const Duration(milliseconds: 240),
+                                    curve: Curves.easeOutCubic,
+                                    style: TextStyle(
+                                      fontSize: 19.5,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: -0.2,
+                                      height: 1.32,
+                                      color: isActive
+                                          ? colorScheme.onSurface
+                                          : colorScheme.onSurface.withValues(
+                                              alpha: 0.35,
+                                            ),
+                                    ),
+                                    child: Text(line.text),
+                                  ),
+                                ),
                               ),
-                              child: Text(line.text),
-                            ),
+                            );
+                          }),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (_userScrolling && activeIdx >= 0)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: FilledButton.tonalIcon(
+                        onPressed: () {
+                          HapticFeedback.selectionClick();
+                          _resumeAutoScroll(activeIdx);
+                        },
+                        icon: const Icon(Icons.my_location_rounded, size: 16),
+                        label: Text(l10n.tr('backToCurrentLine')),
+                        style: FilledButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
                           ),
                         ),
-                      );
-                    }),
-                  ),
-                );
-              },
-            ),
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         ),
       ],

@@ -20,19 +20,26 @@ Future<void> showAppUpdateSheet(BuildContext context, AppUpdateInfo info) {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (info.releaseNotes.isNotEmpty) ...[
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: ThemeColors.cardSurface(sheetContext),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: ThemeColors.borderColor(sheetContext)),
-            ),
-            child: Text(
-              info.releaseNotes,
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.45,
-                color: colorScheme.onSurface.withValues(alpha: 0.82),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 200),
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: ThemeColors.cardSurface(sheetContext),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: ThemeColors.borderColor(sheetContext),
+                ),
+              ),
+              child: SingleChildScrollView(
+                child: Text(
+                  info.releaseNotes,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.45,
+                    color: colorScheme.onSurface.withValues(alpha: 0.82),
+                  ),
+                ),
               ),
             ),
           ),
@@ -49,7 +56,11 @@ Future<void> showAppUpdateSheet(BuildContext context, AppUpdateInfo info) {
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                child: Text(l10n.tr('later')),
+                child: Text(
+                  l10n.tr('later'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ),
             const SizedBox(width: 10),
@@ -68,14 +79,18 @@ Future<void> showAppUpdateSheet(BuildContext context, AppUpdateInfo info) {
                     if (context.mounted) {
                       AppSnackBar.show(
                         context,
-                        l10n.tr('updateCheckFailed'),
+                        l10n.tr('couldNotOpenLink'),
                         isError: true,
                       );
                     }
                   }
                 },
                 icon: const Icon(Icons.download_rounded, size: 18),
-                label: Text(l10n.tr('downloadUpdate')),
+                label: Text(
+                  l10n.tr('downloadUpdate'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(42),
                   shape: RoundedRectangleBorder(

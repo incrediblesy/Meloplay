@@ -7,6 +7,7 @@ import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/shared/layout/themed_scaffold.dart';
 import 'package:meloplay/src/core/theme/design_tokens.dart';
+import 'package:meloplay/src/core/theme/theme_colors.dart';
 import 'package:meloplay/src/features/config/bloc/scan/scan_cubit.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/features/home/data/repositories/home_repository.dart';
@@ -20,23 +21,26 @@ class ScanPage extends StatefulWidget {
 }
 
 class _ScanPageState extends State<ScanPage> {
-  static const Map<int, String> _durationOptions = {
-    0: 'None',
-    15: '15 sec',
-    30: '30 sec',
-    60: '1 min',
-    120: '2 min',
-    300: '5 min',
+  Map<int, String> _durationOptions(AppLocalizations l10n) => {
+    0: l10n.tr('none'),
+    15: '15 ${l10n.tr('unitSec')}',
+    30: '30 ${l10n.tr('unitSec')}',
+    60: '1 ${l10n.tr('unitMin')}',
+    120: '2 ${l10n.tr('unitMin')}',
+    300: '5 ${l10n.tr('unitMin')}',
   };
 
-  static const Map<int, String> _sizeOptions = {
-    0: 'None',
+  Map<int, String> _sizeOptions(AppLocalizations l10n) => {
+    0: l10n.tr('none'),
     50: '50 KB',
     100: '100 KB',
     200: '200 KB',
     500: '500 KB',
     1024: '1 MB',
   };
+
+  bool get _hasActiveFilters =>
+      _durationValue > 0 || _sizeValue > 0 || _excludedFolders.isNotEmpty;
 
   late int _durationValue;
   late int _sizeValue;
@@ -111,8 +115,12 @@ class _ScanPageState extends State<ScanPage> {
 
   Future<void> _scanLibrary() async {
     setState(() => _isScanning = true);
+    final homeBloc = context.read<HomeBloc>();
     _refreshLibrary();
-    await Future<void>.delayed(const Duration(milliseconds: 500));
+    await homeBloc.stream
+        .firstWhere((s) => !s.isLoading)
+        .timeout(const Duration(seconds: 5), onTimeout: () => homeBloc.state);
+    await _loadFolders();
     if (!mounted) return;
     setState(() => _isScanning = false);
     AppSnackBar.show(
@@ -150,7 +158,7 @@ class _ScanPageState extends State<ScanPage> {
       title: l10n.tr('scanAndFilters'),
       actions: [
         TextButton(
-          onPressed: () => unawaited(_resetDefaults()),
+          onPressed: _hasActiveFilters ? () => unawaited(_resetDefaults()) : null,
           child: Text(l10n.tr('reset')),
         ),
       ],
@@ -161,7 +169,7 @@ class _ScanPageState extends State<ScanPage> {
           _FilterSection(
             title: l10n.tr('minDuration'),
             subtitle: l10n.tr('minDurationSub'),
-            options: _durationOptions,
+            options: _durationOptions(l10n),
             selectedValue: _durationValue,
             onSelected: (value) => unawaited(_setDuration(value)),
           ),
@@ -169,7 +177,7 @@ class _ScanPageState extends State<ScanPage> {
           _FilterSection(
             title: l10n.tr('minFileSize'),
             subtitle: l10n.tr('minFileSizeSub'),
-            options: _sizeOptions,
+            options: _sizeOptions(l10n),
             selectedValue: _sizeValue,
             onSelected: (value) => unawaited(_setSize(value)),
           ),
@@ -224,32 +232,25 @@ class _ExcludedFoldersSection extends StatelessWidget {
   final bool isLoading;
   final ValueChanged<String> onToggle;
 
-  static String _formatFolderPath(String rawPath) {
+  static String _formatFolderPath(String rawPath, AppLocalizations l10n) {
     final normalized = rawPath.replaceAll('\\', '/');
     final stripped = normalized.replaceFirst(
       RegExp(r'^/storage/(?:emulated/\d+|[^/]+)/?'),
       '',
     );
-    return stripped.isEmpty ? 'Internal Storage' : stripped;
+    return stripped.isEmpty ? l10n.tr('internalStorage') : stripped;
   }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final l10n = AppLocalizations.of(context);
 
     return Material(
-      color: isDark
-          ? Colors.white.withValues(alpha: 0.05)
-          : Colors.black.withValues(alpha: 0.035),
+      color: ThemeColors.cardSurface(context),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.sheet),
-        side: BorderSide(
-          color: colorScheme.outlineVariant.withValues(
-            alpha: isDark ? 0.18 : 0.35,
-          ),
-        ),
+        side: BorderSide(color: ThemeColors.borderColor(context)),
       ),
       clipBehavior: Clip.antiAlias,
       child: Padding(
@@ -257,13 +258,38 @@ class _ExcludedFoldersSection extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-          Text(
-            l10n.tr('excludedFolders'),
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: colorScheme.onSurface,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.tr('excludedFolders'),
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: colorScheme.onSurface,
+                  ),
+                ),
+              ),
+              if (excludedFolders.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colorScheme.error.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '${excludedFolders.length}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: colorScheme.error,
+                    ),
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 4),
           Text(
@@ -321,7 +347,7 @@ class _ExcludedFoldersSection extends StatelessWidget {
                     ),
                   ),
                   subtitle: Text(
-                    '$countLabel • ${_formatFolderPath(folder.path)}',
+                    '$countLabel • ${_formatFolderPath(folder.path, l10n)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -329,6 +355,7 @@ class _ExcludedFoldersSection extends StatelessWidget {
                       color: colorScheme.onSurface.withValues(alpha: 0.55),
                     ),
                   ),
+                  activeTrackColor: colorScheme.error,
                   value: isExcluded,
                   onChanged: (_) => onToggle(folder.path),
                 );
@@ -359,19 +386,12 @@ class _FilterSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Material(
-      color: isDark
-          ? Colors.white.withValues(alpha: 0.05)
-          : Colors.black.withValues(alpha: 0.035),
+      color: ThemeColors.cardSurface(context),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.sheet),
-        side: BorderSide(
-          color: colorScheme.outlineVariant.withValues(
-            alpha: isDark ? 0.18 : 0.35,
-          ),
-        ),
+        side: BorderSide(color: ThemeColors.borderColor(context)),
       ),
       clipBehavior: Clip.antiAlias,
       child: Padding(

@@ -69,5 +69,43 @@ void main() {
       expect(musicPlayer.resetCalled, isTrue);
       expect(cubit.state.selectedPreset, 'Flat');
     });
+
+    test('saveCustomPreset rejects built-in names and empty names', () async {
+      expect(await cubit.saveCustomPreset('   '), isFalse);
+      expect(await cubit.saveCustomPreset('Flat'), isFalse);
+      expect(await cubit.saveCustomPreset('Custom'), isFalse);
+    });
+
+    test('saveCustomPreset persists and deleteCustomPreset removes', () async {
+      cubit.emit(
+        const EqualizerState(
+          status: EqualizerStatus.loaded,
+          enabled: true,
+          bands: [
+            EqualizerBand(
+              index: 0,
+              centerFrequencyHz: 60,
+              gain: 4.5,
+              minDecibels: -15,
+              maxDecibels: 15,
+            ),
+          ],
+        ),
+      );
+
+      expect(await cubit.saveCustomPreset('Headphones'), isTrue);
+      expect(cubit.state.selectedPreset, 'Headphones');
+      expect(cubit.state.customPresets['Headphones'], [4.5]);
+
+      await cubit.applyPreset('Flat');
+      expect(cubit.state.bands.first.gain, 0.0);
+
+      await cubit.applyPreset('Headphones');
+      expect(cubit.state.bands.first.gain, 4.5);
+
+      await cubit.deleteCustomPreset('Headphones');
+      expect(cubit.state.customPresets.containsKey('Headphones'), isFalse);
+      expect(cubit.state.selectedPreset, 'Custom');
+    });
   });
 }

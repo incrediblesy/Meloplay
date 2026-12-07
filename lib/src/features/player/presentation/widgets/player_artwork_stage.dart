@@ -31,12 +31,14 @@ class PlayerArtworkStage extends StatefulWidget {
 
 class _PlayerArtworkStageState extends State<PlayerArtworkStage> {
   double _dragX = 0;
+  bool _crossedSkipThreshold = false;
 
   @override
   void didUpdateWidget(covariant PlayerArtworkStage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.mediaItem.id != widget.mediaItem.id && _dragX != 0) {
       _dragX = 0;
+      _crossedSkipThreshold = false;
     }
   }
 
@@ -75,13 +77,20 @@ class _PlayerArtworkStageState extends State<PlayerArtworkStage> {
 
         return GestureDetector(
           onHorizontalDragUpdate: (details) {
+            final next = (_dragX + details.delta.dx).clamp(-140.0, 140.0);
+            final crossed = next.abs() >= 72;
+            if (crossed && !_crossedSkipThreshold) {
+              HapticFeedback.selectionClick();
+            }
+            _crossedSkipThreshold = crossed;
             setState(() {
-              _dragX = (_dragX + details.delta.dx).clamp(-140.0, 140.0);
+              _dragX = next;
             });
           },
           onHorizontalDragEnd: (details) {
             final v = details.primaryVelocity ?? 0;
             final dx = _dragX;
+            _crossedSkipThreshold = false;
             setState(() => _dragX = 0);
             if (v < -240 || dx <= -72) {
               HapticFeedback.selectionClick();
@@ -94,6 +103,7 @@ class _PlayerArtworkStageState extends State<PlayerArtworkStage> {
             }
           },
           onHorizontalDragCancel: () {
+            _crossedSkipThreshold = false;
             if (_dragX != 0) setState(() => _dragX = 0);
           },
           child: AnimatedContainer(
@@ -116,27 +126,29 @@ class _PlayerArtworkStageState extends State<PlayerArtworkStage> {
                         ? const Duration(milliseconds: 300)
                         : Duration.zero,
                     curve: Curves.easeOutCubic,
-                    child: Hero(
-                      tag: 'now_playing_artwork',
-                      child: Container(
-                        width: artSize,
-                        height: artSize,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(24),
-                          boxShadow: [
-                            BoxShadow(
-                              color: (widget.ambientColor ?? Colors.black)
-                                  .withValues(
-                                    alpha: isDark
-                                        ? (isPlaying ? 0.46 : 0.28)
-                                        : 0.20,
-                                  ),
-                              blurRadius: isPlaying ? 34 : 20,
-                              offset: const Offset(0, 14),
-                            ),
-                          ],
-                        ),
+                    child: Container(
+                      width: artSize,
+                      height: artSize,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(24),
+                        boxShadow: [
+                          BoxShadow(
+                            color: (widget.ambientColor ?? Colors.black)
+                                .withValues(
+                                  alpha: isDark
+                                      ? (isPlaying ? 0.46 : 0.28)
+                                      : 0.20,
+                                ),
+                            blurRadius: isPlaying ? 34 : 20,
+                            offset: const Offset(0, 14),
+                          ),
+                        ],
+                      ),
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        switchInCurve: Curves.easeOutCubic,
                         child: CachedArtwork(
+                          key: ValueKey(widget.mediaItem.id),
                           id: int.tryParse(widget.mediaItem.id) ?? 0,
                           type: ArtworkKind.audio,
                           size: artSize,

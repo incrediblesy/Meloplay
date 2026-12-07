@@ -94,9 +94,10 @@ Future<void> showCollectionActionsSheet({
               for (final song in songs.reversed) {
                 playerBloc.add(PlayerAddToQueueNext(song));
               }
+              final ctxL10n = AppLocalizations.of(context);
               AppSnackBar.show(
                 context,
-                'Playing ${songs.length} ${songs.length == 1 ? 'song' : 'songs'} next',
+                '${songs.length} ${ctxL10n.tr(songs.length == 1 ? 'songSingular' : 'songPlural')} • ${ctxL10n.tr('playNext')}',
               );
             },
           ),
@@ -119,9 +120,10 @@ Future<void> showCollectionActionsSheet({
               for (final song in songs) {
                 playerBloc.add(PlayerAddToQueue(song));
               }
+              final ctxL10n = AppLocalizations.of(context);
               AppSnackBar.show(
                 context,
-                'Added ${songs.length} ${songs.length == 1 ? 'song' : 'songs'} to queue',
+                '${songs.length} ${ctxL10n.tr(songs.length == 1 ? 'songSingular' : 'songPlural')} • ${ctxL10n.tr('addToQueue')}',
               );
             },
           ),

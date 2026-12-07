@@ -91,7 +91,11 @@ class DeveloperCard extends StatelessWidget {
                   child: FilledButton.tonalIcon(
                     onPressed: onFollow,
                     icon: const Icon(Icons.person_add_outlined, size: 17),
-                    label: Text(followLabel),
+                    label: Text(
+                      followLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     style: FilledButton.styleFrom(
                       visualDensity: VisualDensity.compact,
                       shape: RoundedRectangleBorder(
@@ -105,7 +109,11 @@ class DeveloperCard extends StatelessWidget {
                   child: FilledButton.tonalIcon(
                     onPressed: onStarRepo,
                     icon: const Icon(Icons.star_outline_rounded, size: 18),
-                    label: Text(starLabel),
+                    label: Text(
+                      starLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     style: FilledButton.styleFrom(
                       visualDensity: VisualDensity.compact,
                       shape: RoundedRectangleBorder(

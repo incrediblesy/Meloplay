@@ -40,7 +40,11 @@ class ThemesPage extends StatelessWidget {
                 segments: [
                   ButtonSegment<ThemeMode>(
                     value: ThemeMode.system,
-                    label: Text(l10n.tr('system')),
+                    label: Text(
+                      l10n.tr('system'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     icon: const Icon(
                       Icons.brightness_auto_rounded,
                       size: AppSizing.iconSm,
@@ -48,7 +52,11 @@ class ThemesPage extends StatelessWidget {
                   ),
                   ButtonSegment<ThemeMode>(
                     value: ThemeMode.light,
-                    label: Text(l10n.tr('light')),
+                    label: Text(
+                      l10n.tr('light'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     icon: const Icon(
                       Icons.light_mode_rounded,
                       size: AppSizing.iconSm,
@@ -56,7 +64,11 @@ class ThemesPage extends StatelessWidget {
                   ),
                   ButtonSegment<ThemeMode>(
                     value: ThemeMode.dark,
-                    label: Text(l10n.tr('dark')),
+                    label: Text(
+                      l10n.tr('dark'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     icon: const Icon(
                       Icons.dark_mode_rounded,
                       size: AppSizing.iconSm,
@@ -220,7 +232,7 @@ class ThemesPage extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 18),
-              _sectionLabel(l10n.tr('appIcon').toUpperCase(), colorScheme),
+              _sectionLabel(l10n.tr('appIcon'), colorScheme),
               const SizedBox(height: AppSpacing.sm),
               const AppIconPicker(),
             ],

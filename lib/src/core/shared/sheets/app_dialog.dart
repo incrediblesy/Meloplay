@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
 
 /// Displays a consistent Material 3 confirmation dialog.
 /// Returns `true` if confirmed, `false`/`null` otherwise.
@@ -6,12 +7,15 @@ Future<bool> showAppConfirmDialog({
   required BuildContext context,
   required String title,
   required String message,
-  String confirmLabel = 'Confirm',
-  String cancelLabel = 'Cancel',
+  String? confirmLabel,
+  String? cancelLabel,
   bool isDestructive = false,
   IconData? icon,
 }) async {
   final colorScheme = Theme.of(context).colorScheme;
+  final l10n = AppLocalizations.of(context);
+  final resolvedConfirm = confirmLabel ?? l10n.tr('confirm');
+  final resolvedCancel = cancelLabel ?? l10n.tr('cancel');
 
   final result = await showDialog<bool>(
     context: context,
@@ -32,19 +36,21 @@ Future<bool> showAppConfirmDialog({
           letterSpacing: -0.2,
         ),
       ),
-      content: Text(
-        message,
-        style: TextStyle(
-          fontSize: 14.5,
-          height: 1.4,
-          color: colorScheme.onSurface.withValues(alpha: 0.78),
+      content: SingleChildScrollView(
+        child: Text(
+          message,
+          style: TextStyle(
+            fontSize: 14.5,
+            height: 1.4,
+            color: colorScheme.onSurface.withValues(alpha: 0.78),
+          ),
         ),
       ),
       actionsPadding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: Text(cancelLabel),
+          child: Text(resolvedCancel),
         ),
         FilledButton(
           onPressed: () => Navigator.of(dialogContext).pop(true),
@@ -54,7 +60,7 @@ Future<bool> showAppConfirmDialog({
                   foregroundColor: colorScheme.onError,
                 )
               : null,
-          child: Text(confirmLabel),
+          child: Text(resolvedConfirm),
         ),
       ],
     ),
@@ -70,17 +76,18 @@ Future<String?> showAppTextInputDialog({
   required String title,
   required String hintText,
   String initialValue = '',
-  String confirmLabel = 'Save',
-  String cancelLabel = 'Cancel',
+  String? confirmLabel,
+  String? cancelLabel,
 }) {
+  final l10n = AppLocalizations.of(context);
   return showDialog<String>(
     context: context,
     builder: (_) => _AppTextInputDialog(
       title: title,
       hintText: hintText,
       initialValue: initialValue,
-      confirmLabel: confirmLabel,
-      cancelLabel: cancelLabel,
+      confirmLabel: confirmLabel ?? l10n.tr('save'),
+      cancelLabel: cancelLabel ?? l10n.tr('cancel'),
     ),
   );
 }

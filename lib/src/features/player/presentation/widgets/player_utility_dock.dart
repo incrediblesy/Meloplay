@@ -1,5 +1,4 @@
 import 'package:audio_service/audio_service.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/di/service_locator.dart';
@@ -59,10 +58,7 @@ class PlayerUtilityDock extends StatelessWidget {
               icon: showLyrics ? Icons.lyrics_rounded : Icons.lyrics_outlined,
               label: l10n.tr('lyrics'),
               isActive: showLyrics,
-              onTap: () {
-                HapticFeedback.selectionClick();
-                onToggleLyrics();
-              },
+              onTap: onToggleLyrics,
             ),
           ),
           Expanded(
@@ -111,15 +107,14 @@ class PlayerUtilityDock extends StatelessWidget {
               },
             ),
           ),
-          Expanded(
-            child: PlayerDockAction(
-              icon: Icons.info_outline_rounded,
-              label: l10n.tr('info'),
-              onTap: () {
-                if (songModel != null) showTrackInfoSheet(context, songModel!);
-              },
+          if (songModel != null)
+            Expanded(
+              child: PlayerDockAction(
+                icon: Icons.info_outline_rounded,
+                label: l10n.tr('info'),
+                onTap: () => showTrackInfoSheet(context, songModel!),
+              ),
             ),
-          ),
         ],
       ),
     );

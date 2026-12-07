@@ -71,6 +71,7 @@ class SettingsRow extends StatelessWidget {
     required this.subtitle,
     this.onTap,
     this.showChevron = true,
+    this.trailing,
   });
 
   final IconData icon;
@@ -78,6 +79,7 @@ class SettingsRow extends StatelessWidget {
   final String subtitle;
   final VoidCallback? onTap;
   final bool showChevron;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -110,13 +112,15 @@ class SettingsRow extends StatelessWidget {
           color: colorScheme.onSurface.withValues(alpha: 0.6),
         ),
       ),
-      trailing: showChevron
-          ? Icon(
-              Icons.chevron_right_rounded,
-              size: 20,
-              color: colorScheme.onSurface.withValues(alpha: 0.4),
-            )
-          : null,
+      trailing:
+          trailing ??
+          (showChevron
+              ? Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: colorScheme.onSurface.withValues(alpha: 0.4),
+                )
+              : null),
     );
   }
 }

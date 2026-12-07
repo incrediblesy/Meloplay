@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 
 class PlayPauseButton extends StatelessWidget {
@@ -43,7 +44,7 @@ class PlayPauseButton extends StatelessWidget {
               color: iconColor,
             ),
           ),
-          tooltip: isPlaying ? 'Pause' : 'Play',
+          tooltip: AppLocalizations.of(context).tr(isPlaying ? 'pause' : 'play'),
         );
       },
     );

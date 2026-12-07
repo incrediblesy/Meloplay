@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -13,10 +16,12 @@ import 'package:meloplay/src/core/shared/sheets/sleep_timer_dialog.dart';
 import 'package:meloplay/src/core/shared/layout/themed_scaffold.dart';
 import 'package:meloplay/src/features/config/bloc/locale/locale_cubit.dart';
 import 'package:meloplay/src/features/config/presentation/widgets/developer_card.dart';
+import 'package:meloplay/src/features/config/presentation/widgets/error_logs_sheet.dart';
 import 'package:meloplay/src/features/config/presentation/widgets/language_tile.dart';
 import 'package:meloplay/src/features/config/presentation/widgets/restore_backup_sheet.dart';
 import 'package:meloplay/src/features/config/presentation/widgets/settings_group.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -29,18 +34,73 @@ class SettingsPage extends StatefulWidget {
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
-class _SettingsPageState extends State<SettingsPage> {
+class _SettingsPageState extends State<SettingsPage>
+    with WidgetsBindingObserver {
   PackageInfo _packageInfo = PackageInfo(
     appName: 'Meloplay',
     packageName: 'com.sy.meloplay',
     version: '1.0.0',
     buildNumber: '1',
   );
+  bool _ignoringBatteryOptimizations = false;
+  bool _isCheckingUpdates = false;
+  bool _isExportingBackup = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadPackageInfo();
+    unawaited(_loadBatteryOptimizationStatus());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_loadBatteryOptimizationStatus());
+    }
+  }
+
+  Future<void> _loadBatteryOptimizationStatus() async {
+    if (!Platform.isAndroid) return;
+    try {
+      final granted = await Permission.ignoreBatteryOptimizations.isGranted;
+      if (mounted) {
+        setState(() => _ignoringBatteryOptimizations = granted);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _requestBackgroundPlayback() async {
+    if (!Platform.isAndroid) return;
+    try {
+      if (_ignoringBatteryOptimizations) {
+        await openAppSettings();
+      } else {
+        final status = await Permission.ignoreBatteryOptimizations.request();
+        if (mounted) {
+          setState(() => _ignoringBatteryOptimizations = status.isGranted);
+        }
+      }
+    } catch (_) {
+      await openAppSettings();
+    }
+  }
+
+  Future<void> _showErrorLogsSheet() {
+    final l10n = AppLocalizations.of(context);
+    return showAppBottomSheet<void>(
+      context: context,
+      title: l10n.tr('errorLogs'),
+      subtitle: l10n.tr('errorLogsSub'),
+      builder: (_) => const ErrorLogsSheetContent(),
+    );
   }
 
   Future<void> _loadPackageInfo() async {
@@ -70,6 +130,8 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _checkForUpdates() async {
+    if (_isCheckingUpdates) return;
+    setState(() => _isCheckingUpdates = true);
     final l10n = AppLocalizations.of(context);
     try {
       final info = await UpdateCheckService().checkForUpdate(
@@ -84,6 +146,10 @@ class _SettingsPageState extends State<SettingsPage> {
     } catch (_) {
       if (mounted) {
         AppSnackBar.show(context, l10n.tr('updateCheckFailed'), isError: true);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isCheckingUpdates = false);
       }
     }
   }
@@ -133,6 +199,8 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _exportBackup() async {
+    if (_isExportingBackup) return;
+    setState(() => _isExportingBackup = true);
     try {
       final file = await BackupService().writeBackupTempFile();
       await SharePlus.instance.share(
@@ -148,6 +216,10 @@ class _SettingsPageState extends State<SettingsPage> {
           '${AppLocalizations.of(context).tr('backupExportFailed')}: $e',
           isError: true,
         );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isExportingBackup = false);
       }
     }
   }
@@ -251,6 +323,15 @@ class _SettingsPageState extends State<SettingsPage> {
               subtitle: l10n.tr('sleepTimerSub'),
               onTap: () => showSleepTimerSheet(context),
             ),
+            if (Platform.isAndroid)
+              SettingsRow(
+                icon: Icons.battery_saver_rounded,
+                title: l10n.tr('backgroundPlayback'),
+                subtitle: _ignoringBatteryOptimizations
+                    ? l10n.tr('backgroundPlaybackAllowed')
+                    : l10n.tr('backgroundPlaybackSub'),
+                onTap: _requestBackgroundPlayback,
+              ),
           ],
         ),
         const SizedBox(height: 18),
@@ -294,6 +375,12 @@ class _SettingsPageState extends State<SettingsPage> {
               subtitle: l10n.tr('restoreBackupSub'),
               onTap: _showRestoreBackupSheet,
             ),
+            SettingsRow(
+              icon: Icons.article_outlined,
+              title: l10n.tr('errorLogs'),
+              subtitle: l10n.tr('errorLogsSub'),
+              onTap: _showErrorLogsSheet,
+            ),
           ],
         ),
         const SizedBox(height: 18),
@@ -331,8 +418,10 @@ class _SettingsPageState extends State<SettingsPage> {
             SettingsRow(
               icon: Icons.system_update_rounded,
               title: l10n.tr('checkForUpdates'),
-              subtitle: l10n.tr('checkForUpdatesSub'),
-              onTap: _checkForUpdates,
+              subtitle: _isCheckingUpdates
+                  ? l10n.tr('checkingForUpdates')
+                  : l10n.tr('checkForUpdatesSub'),
+              onTap: _isCheckingUpdates ? null : _checkForUpdates,
             ),
             SettingsRow(
               icon: Icons.info_outline_rounded,

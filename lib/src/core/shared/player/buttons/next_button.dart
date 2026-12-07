@@ -10,6 +10,8 @@ class NextButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return IconButton(
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
       onPressed: () {
         HapticFeedback.selectionClick();
         context.read<PlayerBloc>().add(PlayerNext());

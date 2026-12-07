@@ -2,6 +2,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 import 'package:meloplay/src/core/router/app_router.dart';
 import 'package:meloplay/src/core/shared/layout/marquee_text.dart';
@@ -94,7 +95,8 @@ class PlayerTrackHeader extends StatelessWidget {
                           songModel,
                         ),
                         child: MarqueeText(
-                          mediaItem.artist ?? 'Unknown Artist',
+                          mediaItem.artist ??
+                              AppLocalizations.of(context).tr('unknownArtist'),
                           style: TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w500,

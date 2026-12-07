@@ -30,8 +30,8 @@ class _PlaylistsViewState extends State<PlaylistsView> {
     _loadPlaylists();
   }
 
-  void _loadPlaylists() {
-    context.read<PlaylistsCubit>().queryPlaylists();
+  Future<void> _loadPlaylists() {
+    return context.read<PlaylistsCubit>().queryPlaylists();
   }
 
   @override
@@ -39,7 +39,7 @@ class _PlaylistsViewState extends State<PlaylistsView> {
     final colorScheme = Theme.of(context).colorScheme;
 
     return RefreshIndicator(
-      onRefresh: () async => _loadPlaylists(),
+      onRefresh: _loadPlaylists,
       child: CustomScrollView(
         controller: widget.scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
@@ -47,94 +47,100 @@ class _PlaylistsViewState extends State<PlaylistsView> {
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
             sliver: SliverToBoxAdapter(
-              child: Column(
-                children: [
-                  Row(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final l10n = AppLocalizations.of(context);
+                  final cards = [
+                    QuickCollectionCard(
+                      title: l10n.tr('likedSongs'),
+                      subtitle: l10n.tr('favoritesSub'),
+                      icon: Icons.favorite_rounded,
+                      accent: const Color(0xFFEF4444),
+                      onTap: () => Navigator.of(
+                        context,
+                      ).pushNamed(AppRouter.favoritesRoute),
+                    ),
+                    QuickCollectionCard(
+                      title: l10n.tr('recents'),
+                      subtitle: l10n.tr('recentsSub'),
+                      icon: Icons.history_rounded,
+                      accent: const Color(0xFFF59E0B),
+                      onTap: () => Navigator.of(
+                        context,
+                      ).pushNamed(AppRouter.recentsRoute),
+                    ),
+                    QuickCollectionCard(
+                      title: l10n.tr('mostPlayed'),
+                      subtitle: l10n.tr('mostPlayedSub'),
+                      icon: Icons.trending_up_rounded,
+                      accent: const Color(0xFF10B981),
+                      onTap: () => Navigator.of(
+                        context,
+                      ).pushNamed(AppRouter.mostPlayedRoute),
+                    ),
+                    QuickCollectionCard(
+                      title: l10n.tr('recentlyAdded'),
+                      subtitle: l10n.tr('recentlyAddedSub'),
+                      icon: Icons.new_releases_rounded,
+                      accent: const Color(0xFF3B82F6),
+                      onTap: () => Navigator.of(
+                        context,
+                      ).pushNamed(AppRouter.recentlyAddedRoute),
+                    ),
+                  ];
+                  if (constraints.maxWidth >= 720) {
+                    return Row(
+                      children: [
+                        for (var i = 0; i < cards.length; i++) ...[
+                          if (i > 0) const SizedBox(width: 10),
+                          Expanded(child: cards[i]),
+                        ],
+                      ],
+                    );
+                  }
+                  return Column(
                     children: [
-                      Expanded(
-                        child: QuickCollectionCard(
-                          title: AppLocalizations.of(context).tr('likedSongs'),
-                          subtitle:
-                              AppLocalizations.of(context).tr('favoritesSub'),
-                          icon: Icons.favorite_rounded,
-                          accent: const Color(0xFFEF4444),
-                          onTap: () => Navigator.of(
-                            context,
-                          ).pushNamed(AppRouter.favoritesRoute),
-                        ),
+                      Row(
+                        children: [
+                          Expanded(child: cards[0]),
+                          const SizedBox(width: 10),
+                          Expanded(child: cards[1]),
+                        ],
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: QuickCollectionCard(
-                          title: AppLocalizations.of(context).tr('recents'),
-                          subtitle:
-                              AppLocalizations.of(context).tr('recentsSub'),
-                          icon: Icons.history_rounded,
-                          accent: const Color(0xFFF59E0B),
-                          onTap: () => Navigator.of(
-                            context,
-                          ).pushNamed(AppRouter.recentsRoute),
-                        ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(child: cards[2]),
+                          const SizedBox(width: 10),
+                          Expanded(child: cards[3]),
+                        ],
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: QuickCollectionCard(
-                          title: AppLocalizations.of(context).tr('mostPlayed'),
-                          subtitle: AppLocalizations.of(
-                            context,
-                          ).tr('mostPlayedSub'),
-                          icon: Icons.trending_up_rounded,
-                          accent: const Color(0xFF10B981),
-                          onTap: () => Navigator.of(
-                            context,
-                          ).pushNamed(AppRouter.mostPlayedRoute),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: QuickCollectionCard(
-                          title: AppLocalizations.of(
-                            context,
-                          ).tr('recentlyAdded'),
-                          subtitle: AppLocalizations.of(
-                            context,
-                          ).tr('recentlyAddedSub'),
-                          icon: Icons.new_releases_rounded,
-                          accent: const Color(0xFF3B82F6),
-                          onTap: () => Navigator.of(
-                            context,
-                          ).pushNamed(AppRouter.recentlyAddedRoute),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                  );
+                },
               ),
             ),
           ),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
             sliver: SliverToBoxAdapter(
-              child: Row(
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 6,
                 children: [
-                  Expanded(
-                    child: Text(
-                      AppLocalizations.of(context).tr('yourPlaylists'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: colorScheme.onSurface,
-                        letterSpacing: -0.2,
-                      ),
+                  Text(
+                    AppLocalizations.of(context).tr('yourPlaylists'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: colorScheme.onSurface,
+                      letterSpacing: -0.2,
                     ),
                   ),
-                  const SizedBox(width: 8),
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -218,7 +224,7 @@ class _PlaylistsViewState extends State<PlaylistsView> {
                           AppRouter.playlistDetailsRoute,
                           arguments: playlist,
                         );
-                        if (mounted) _loadPlaylists();
+                        if (mounted) await _loadPlaylists();
                       },
                       onRename: () => _showRenamePlaylistDialog(playlist),
                       onDelete: () => _showDeleteConfirmationDialog(playlist),
@@ -242,8 +248,11 @@ class _PlaylistsViewState extends State<PlaylistsView> {
       confirmLabel: l10n.tr('create'),
     );
     if (name == null || !mounted) return;
-    await context.read<PlaylistsCubit>().createPlaylist(name);
-    if (mounted) AppSnackBar.show(context, '${l10n.tr('created')} "$name"');
+    final cubit = context.read<PlaylistsCubit>();
+    await cubit.createPlaylist(name);
+    if (mounted && cubit.state is! PlaylistsError) {
+      AppSnackBar.show(context, '${l10n.tr('created')} "$name"');
+    }
   }
 
   Future<void> _showImportM3uSheet() {
@@ -266,7 +275,11 @@ class _PlaylistsViewState extends State<PlaylistsView> {
       confirmLabel: l10n.tr('save'),
     );
     if (name == null || !mounted) return;
-    await context.read<PlaylistsCubit>().renamePlaylist(playlist.id, name);
+    final cubit = context.read<PlaylistsCubit>();
+    await cubit.renamePlaylist(playlist.id, name);
+    if (mounted && cubit.state is! PlaylistsError) {
+      AppSnackBar.show(context, '${l10n.tr('renamedTo')} "$name"');
+    }
   }
 
   Future<void> _showDeleteConfirmationDialog(Playlist playlist) async {
@@ -280,8 +293,9 @@ class _PlaylistsViewState extends State<PlaylistsView> {
       icon: Icons.delete_outline_rounded,
     );
     if (!confirmed || !mounted) return;
-    await context.read<PlaylistsCubit>().deletePlaylist(playlist.id);
-    if (mounted) {
+    final cubit = context.read<PlaylistsCubit>();
+    await cubit.deletePlaylist(playlist.id);
+    if (mounted && cubit.state is! PlaylistsError) {
       AppSnackBar.show(context, '${l10n.tr('deleted')} "${playlist.playlist}"');
     }
   }

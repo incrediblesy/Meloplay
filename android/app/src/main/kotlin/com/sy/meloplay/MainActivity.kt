@@ -1,18 +1,25 @@
 package com.sy.meloplay
 
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.nio.charset.StandardCharsets
 
 class MainActivity : AudioServiceActivity() {
     companion object {
         private const val APP_ICON_CHANNEL = "com.sy.meloplay/app_icon"
         private const val WIDGET_CHANNEL = "com.sy.meloplay/widget"
+        private const val FILE_PICKER_CHANNEL = "com.sy.meloplay/file_picker"
+        private const val PICK_TEXT_FILE_REQUEST_CODE = 4210
+        private const val MAX_PICKED_TEXT_BYTES = 5 * 1024 * 1024
 
         private val ICON_ALIASES = mapOf(
             "default" to "com.sy.meloplay.MainActivityDefault",
@@ -23,6 +30,7 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private var mediaLibraryPlugin: MediaLibraryPlugin? = null
+    private var pendingPickFileResult: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -105,6 +113,56 @@ class MainActivity : AudioServiceActivity() {
                 result.notImplemented()
             }
         }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            FILE_PICKER_CHANNEL,
+        ).setMethodCallHandler { call, result ->
+            if (call.method == "pickTextFile") {
+                pendingPickFileResult?.success(null)
+                pendingPickFileResult = result
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }
+                try {
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(intent, PICK_TEXT_FILE_REQUEST_CODE)
+                } catch (e: Exception) {
+                    pendingPickFileResult = null
+                    result.error("FILE_PICKER_ERROR", e.message, null)
+                }
+            } else {
+                result.notImplemented()
+            }
+        }
+    }
+
+    private fun readPickedTextFile(uri: Uri): Map<String, String>? {
+        return try {
+            var displayName = ""
+            contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    displayName = cursor.getString(0) ?: ""
+                }
+            }
+            val content = contentResolver.openInputStream(uri)?.use { stream ->
+                val bytes = stream.readNBytes(MAX_PICKED_TEXT_BYTES + 1)
+                if (bytes.size > MAX_PICKED_TEXT_BYTES) {
+                    return null
+                }
+                String(bytes, StandardCharsets.UTF_8)
+            } ?: return null
+            mapOf("name" to displayName, "content" to content)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun getActiveAppIcon(): String {
@@ -161,6 +219,16 @@ class MainActivity : AudioServiceActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == PICK_TEXT_FILE_REQUEST_CODE) {
+            val res = pendingPickFileResult
+            pendingPickFileResult = null
+            if (resultCode == Activity.RESULT_OK && data?.data != null) {
+                res?.success(readPickedTextFile(data.data!!))
+            } else {
+                res?.success(null)
+            }
+            return
+        }
         if (mediaLibraryPlugin?.onActivityResult(requestCode, resultCode, data) == true) {
             return
         }

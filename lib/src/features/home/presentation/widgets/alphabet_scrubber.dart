@@ -66,6 +66,7 @@ class AlphabetScrubber extends StatelessWidget {
           onTapDown: (d) =>
               _handlePosition(d.localPosition.dy, constraints.maxHeight),
           onTapUp: (_) => onLetterChanged(null),
+          onTapCancel: () => onLetterChanged(null),
           child: Container(
             width: 22,
             padding: const EdgeInsets.symmetric(vertical: 6),
@@ -79,19 +80,26 @@ class AlphabetScrubber extends StatelessWidget {
                   .map(
                     (letter) {
                       final isActive = letter == activeLetter;
-                      return AnimatedScale(
-                        scale: isActive ? 1.45 : 1.0,
-                        duration: const Duration(milliseconds: 100),
-                        child: Text(
-                          letter,
-                          style: TextStyle(
-                            fontSize: 9.5,
-                            fontWeight: isActive
-                                ? FontWeight.w900
-                                : FontWeight.w700,
-                            color: isActive
-                                ? colorScheme.primary
-                                : colorScheme.onSurface.withValues(alpha: 0.65),
+                      return Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: AnimatedScale(
+                            scale: isActive ? 1.45 : 1.0,
+                            duration: const Duration(milliseconds: 100),
+                            child: Text(
+                              letter,
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: isActive
+                                    ? FontWeight.w900
+                                    : FontWeight.w700,
+                                color: isActive
+                                    ? colorScheme.primary
+                                    : colorScheme.onSurface.withValues(
+                                        alpha: 0.65,
+                                      ),
+                              ),
+                            ),
                           ),
                         ),
                       );

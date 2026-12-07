@@ -101,7 +101,11 @@ class LibrarySectionBar extends StatelessWidget {
               ),
             ),
           ),
-          if (onSort != null) SortPillButton(label: sortLabel, onTap: onSort!),
+          if (onSort != null)
+            Tooltip(
+              message: sortTooltip ?? l10n.tr('sort'),
+              child: SortPillButton(label: sortLabel, onTap: onSort!),
+            ),
           if (onToggleView != null && isGridView != null) ...[
             const SizedBox(width: 4),
             IconButton(
@@ -116,10 +120,10 @@ class LibrarySectionBar extends StatelessWidget {
                 size: 20,
                 color: colorScheme.onSurface.withValues(alpha: 0.78),
               ),
-              tooltip: sortTooltip ?? l10n.tr('sort'),
+              tooltip: l10n.tr(isGridView! ? 'listView' : 'gridView'),
               visualDensity: VisualDensity.compact,
               padding: const EdgeInsets.all(6),
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+              constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
             ),
           ],
         ],

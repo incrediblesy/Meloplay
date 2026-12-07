@@ -11,6 +11,7 @@ import 'package:meloplay/src/features/home/presentation/artist_page.dart';
 import 'package:meloplay/src/features/home/presentation/folder_page.dart';
 import 'package:meloplay/src/features/home/presentation/genre_page.dart';
 import 'package:meloplay/src/features/home/presentation/home_page.dart';
+import 'package:meloplay/src/features/home/presentation/tag_editor_page.dart';
 import 'package:meloplay/src/features/search/presentation/search_page.dart';
 import 'package:meloplay/src/features/home/presentation/views/folders_view.dart';
 import 'package:meloplay/src/features/player/presentation/queue_page.dart';
@@ -47,6 +48,7 @@ class AppRouter {
   static const String searchRoute = '/search';
   static const String scanRoute = '/scan';
   static const String managePlaylistRoute = '/managePlaylist';
+  static const String tagEditorRoute = '/tagEditor';
 
   static PageRoute<dynamic> _buildRoute(
     WidgetBuilder builder,
@@ -181,6 +183,11 @@ class AppRouter {
           );
         }
         return _errorRoute('Missing playlist for management');
+      case tagEditorRoute:
+        if (args is! SongModel) {
+          return _errorRoute('Missing song for tag editor');
+        }
+        return _buildRoute((_) => TagEditorPage(song: args), settings);
       default:
         return _errorRoute('Route not found: ${settings.name}');
     }

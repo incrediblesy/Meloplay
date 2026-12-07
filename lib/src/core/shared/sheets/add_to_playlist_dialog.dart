@@ -40,33 +40,44 @@ class _AddToPlaylistDialogState extends State<AddToPlaylistDialog> {
 
   Future<void> _loadPlaylists() async {
     if (!mounted) return;
-    final cubit = context.read<PlaylistsCubit>();
-    await cubit.queryPlaylists();
-    if (!mounted) return;
-    final state = cubit.state;
-    setState(() {
-      _playlists = state is PlaylistsLoaded ? state.playlists : [];
-      _isLoading = false;
-    });
+    try {
+      final cubit = context.read<PlaylistsCubit>();
+      await cubit.queryPlaylists();
+      if (!mounted) return;
+      final state = cubit.state;
+      setState(() {
+        _playlists = state is PlaylistsLoaded ? state.playlists : [];
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+    }
   }
 
   Future<void> _addToPlaylist(Playlist playlist) async {
     if (_isSubmitting) return;
-    _isSubmitting = true;
-    final ok = await context.read<PlaylistsCubit>().addToPlaylist(
-      playlist.id,
-      widget.song,
-    );
-    if (!mounted) return;
-    if (!ok) {
-      _isSubmitting = false;
-      return;
+    setState(() => _isSubmitting = true);
+    try {
+      final ok = await context.read<PlaylistsCubit>().addToPlaylist(
+        playlist.id,
+        widget.song,
+      );
+      if (!mounted) return;
+      if (!ok) {
+        setState(() => _isSubmitting = false);
+        return;
+      }
+      Navigator.of(context).pop();
+      AppSnackBar.show(
+        context,
+        '${AppLocalizations.of(context).tr('addedTo')} "${playlist.playlist}"',
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
-    Navigator.of(context).pop();
-    AppSnackBar.show(
-      context,
-      '${AppLocalizations.of(context).tr('addedTo')} "${playlist.playlist}"',
-    );
   }
 
   Future<void> _createAndAdd() async {
@@ -109,7 +120,7 @@ class _AddToPlaylistDialogState extends State<AddToPlaylistDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         FilledButton.tonalIcon(
-          onPressed: _createAndAdd,
+          onPressed: _isSubmitting ? null : _createAndAdd,
           icon: const Icon(Icons.add_rounded, size: 20),
           label: Text(AppLocalizations.of(context).tr('newPlaylist')),
           style: FilledButton.styleFrom(
@@ -168,13 +179,13 @@ class _AddToPlaylistDialogState extends State<AddToPlaylistDialog> {
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(
-                    '${playlist.numOfSongs} ${playlist.numOfSongs == 1 ? 'song' : 'songs'}',
+                    '${playlist.numOfSongs} ${AppLocalizations.of(context).tr(playlist.numOfSongs == 1 ? 'songSingular' : 'songPlural')}',
                     style: TextStyle(
                       fontSize: 12,
                       color: colorScheme.onSurface.withValues(alpha: 0.6),
                     ),
                   ),
-                  onTap: () => _addToPlaylist(playlist),
+                  onTap: _isSubmitting ? null : () => _addToPlaylist(playlist),
                 );
               },
             ),

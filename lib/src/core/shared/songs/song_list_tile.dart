@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:meloplay/src/core/extensions/int_extensions.dart';
 import 'package:meloplay/src/core/extensions/song_model_extensions.dart';
 import 'package:meloplay/src/core/helpers/show_player_sheet.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 import 'package:meloplay/src/core/shared/player/animated_eq_bars.dart';
 import 'package:meloplay/src/core/shared/player/current_song_scope.dart';
@@ -17,12 +18,15 @@ class SongListTile extends StatefulWidget {
   final bool showAlbumArt;
   final int? trackNumber;
   final int? discNumber;
+  final String? trailingBadge;
   final bool isSelectionMode;
   final bool isSelected;
   final ValueChanged<bool?>? onSelectionChanged;
 
   // For queue
   final bool isQueueMode;
+  final int? queueIndex;
+  final VoidCallback? onTapOverride;
   final VoidCallback? removeFromQueue;
   final VoidCallback? onRemoveFromPlaylist;
 
@@ -33,10 +37,13 @@ class SongListTile extends StatefulWidget {
     this.showAlbumArt = true,
     this.trackNumber,
     this.discNumber,
+    this.trailingBadge,
     this.isSelectionMode = false,
     this.isSelected = false,
     this.onSelectionChanged,
     this.isQueueMode = false,
+    this.queueIndex,
+    this.onTapOverride,
     this.removeFromQueue,
     this.onRemoveFromPlaylist,
   });
@@ -79,6 +86,10 @@ class _SongListTileState extends State<SongListTile> {
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
           onTap: () {
+            if (widget.onTapOverride != null) {
+              widget.onTapOverride!();
+              return;
+            }
             if (isCurrent) {
               showPlayerSheet(context);
             } else {
@@ -144,6 +155,7 @@ class _SongListTileState extends State<SongListTile> {
                   CachedArtwork(
                     id: widget.song.albumId ?? 0,
                     type: ArtworkKind.album,
+                    fallbackAudioId: widget.song.id,
                     size: 48,
                     decodeSize: 128,
                     borderRadius: 10,
@@ -299,7 +311,7 @@ class _SongListTileState extends State<SongListTile> {
   }
 
   Widget _buildSubtitle() {
-    final artist = widget.song.artist ?? 'Unknown';
+    final artist = widget.song.artist ?? AppLocalizations.of(context).tr('unknown');
     return Text(
       artist,
       maxLines: 1,
@@ -331,16 +343,30 @@ class _SongListTileState extends State<SongListTile> {
   Widget _buildTrailing(BuildContext context, bool isPlaying) {
     // If in queue mode, show reorder and remove button
     if (widget.isQueueMode) {
+      final dragHandle = Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: Icon(
+          Icons.drag_handle_rounded,
+          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55),
+        ),
+      );
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           IconButton(
-            icon: const Icon(Icons.close),
-            color: Theme.of(context).colorScheme.primary,
+            icon: const Icon(Icons.close_rounded, size: 20),
+            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+            visualDensity: VisualDensity.compact,
             onPressed: widget.removeFromQueue,
           ),
-          const SizedBox(width: 8),
-          Icon(Icons.drag_handle, color: Theme.of(context).colorScheme.primary),
+          const SizedBox(width: 4),
+          if (widget.queueIndex != null)
+            ReorderableDragStartListener(
+              index: widget.queueIndex!,
+              child: dragHandle,
+            )
+          else
+            dragHandle,
         ],
       );
     }
@@ -356,6 +382,27 @@ class _SongListTileState extends State<SongListTile> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (widget.trailingBadge != null) ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+            decoration: BoxDecoration(
+              color: Theme.of(
+                context,
+              ).colorScheme.primary.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              widget.trailingBadge!,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                color: Theme.of(context).colorScheme.primary,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+        ],
         _buildDurationLabel(context),
         IconButton(
           icon: Icon(

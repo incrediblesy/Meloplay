@@ -3,8 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/shared/layout/empty_state_view.dart';
-import 'package:meloplay/src/core/shared/songs/song_list_tile.dart';
 import 'package:meloplay/src/core/shared/layout/themed_scaffold.dart';
+import 'package:meloplay/src/core/shared/sheets/app_dialog.dart';
+import 'package:meloplay/src/core/shared/songs/song_list_tile.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
@@ -26,6 +27,7 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
   String _searchQuery = '';
   bool _isLoading = true;
   bool _isSaving = false;
+  bool _allowDiscardPop = false;
 
   @override
   void initState() {
@@ -39,18 +41,42 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
     super.dispose();
   }
 
-  Future<void> _loadExistingSongs() async {
-    final cubit = context.read<PlaylistsCubit>();
-    final songs = await cubit.queryPlaylistSongs(widget.playlist.id);
-    if (!mounted) return;
+  bool get _hasUnsavedChanges =>
+      _selectedSongIds.length != _existingSongIds.length ||
+      !_selectedSongIds.containsAll(_existingSongIds);
 
-    _existingSongIds
-      ..clear()
-      ..addAll(songs.map((s) => s.id));
-    _selectedSongIds
-      ..clear()
-      ..addAll(_existingSongIds);
-    setState(() => _isLoading = false);
+  Future<void> _confirmDiscard() async {
+    final l10n = AppLocalizations.of(context);
+    final discard = await showAppConfirmDialog(
+      context: context,
+      title: l10n.tr('discardChanges'),
+      message: l10n.tr('discardChangesMsg'),
+      confirmLabel: l10n.tr('discard'),
+      isDestructive: true,
+      icon: Icons.warning_amber_rounded,
+    );
+    if (!discard || !mounted) return;
+    setState(() => _allowDiscardPop = true);
+    Navigator.of(context).pop();
+  }
+
+  Future<void> _loadExistingSongs() async {
+    try {
+      final cubit = context.read<PlaylistsCubit>();
+      final songs = await cubit.queryPlaylistSongs(widget.playlist.id);
+      if (!mounted) return;
+
+      _existingSongIds
+        ..clear()
+        ..addAll(songs.map((s) => s.id));
+      _selectedSongIds
+        ..clear()
+        ..addAll(_existingSongIds);
+      setState(() => _isLoading = false);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+    }
   }
 
   List<SongModel> _filterSongs(List<SongModel> songs) {
@@ -63,6 +89,7 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
   }
 
   Future<void> _saveChanges(List<SongModel> allSongs) async {
+    if (_isSaving) return;
     setState(() => _isSaving = true);
     final cubit = context.read<PlaylistsCubit>();
 
@@ -71,21 +98,35 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
 
     final byId = {for (final s in allSongs) s.id: s};
     var allSucceeded = true;
-    for (final id in toAdd) {
-      final song = byId[id];
-      if (song != null) {
-        final ok = await cubit.addToPlaylist(widget.playlist.id, song);
+    try {
+      for (final id in toAdd) {
+        final song = byId[id];
+        if (song != null) {
+          final ok = await cubit.addToPlaylist(widget.playlist.id, song);
+          if (!ok) allSucceeded = false;
+        }
+      }
+      for (final id in toRemove) {
+        final ok = await cubit.removeFromPlaylist(widget.playlist.id, id);
         if (!ok) allSucceeded = false;
       }
-    }
-    for (final id in toRemove) {
-      final ok = await cubit.removeFromPlaylist(widget.playlist.id, id);
-      if (!ok) allSucceeded = false;
+    } catch (_) {
+      allSucceeded = false;
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
     }
 
     if (!mounted) return;
-    setState(() => _isSaving = false);
-    if (!allSucceeded) return;
+    if (!allSucceeded) {
+      AppSnackBar.show(
+        context,
+        AppLocalizations.of(context).tr('error'),
+        isError: true,
+      );
+      return;
+    }
     AppSnackBar.show(
       context,
       '${AppLocalizations.of(context).tr('updated')} "${widget.playlist.playlist}"',
@@ -103,13 +144,20 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
         final allSongs = homeState.songs;
         final filteredSongs = _filterSongs(allSongs);
 
-        return ThemedScaffold(
+        return PopScope(
+          canPop: _allowDiscardPop || !_hasUnsavedChanges || _isSaving,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && _hasUnsavedChanges && !_isSaving) {
+              _confirmDiscard();
+            }
+          },
+          child: ThemedScaffold(
           title: widget.playlist.playlist,
           actions: [
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: FilledButton(
-                onPressed: _isLoading || _isSaving
+                onPressed: _isLoading || _isSaving || !_hasUnsavedChanges
                     ? null
                     : () => _saveChanges(allSongs),
                 style: FilledButton.styleFrom(
@@ -174,18 +222,22 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
                       child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            '${_selectedSongIds.length} ${AppLocalizations.of(context).tr('selected')}',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: colorScheme.onSurface.withValues(
-                                alpha: 0.65,
+                          Expanded(
+                            child: Text(
+                              '${_selectedSongIds.length} ${AppLocalizations.of(context).tr('selected')}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: colorScheme.onSurface.withValues(
+                                  alpha: 0.65,
+                                ),
                               ),
                             ),
                           ),
+                          const SizedBox(width: 8),
                           TextButton(
                             onPressed: () {
                               setState(() {
@@ -219,6 +271,8 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
                               ).tr('noMatchingSongs'),
                             )
                           : ListView.builder(
+                              keyboardDismissBehavior:
+                                  ScrollViewKeyboardDismissBehavior.onDrag,
                               physics: const BouncingScrollPhysics(),
                               padding: const EdgeInsets.only(bottom: 24),
                               itemCount: filteredSongs.length,
@@ -245,6 +299,7 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
                     ),
                   ],
                 ),
+        ),
         );
       },
     );

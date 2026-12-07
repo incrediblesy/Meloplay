@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/router/app_router.dart';
+import 'package:meloplay/src/core/services/storage/app_storage.dart';
+import 'package:meloplay/src/core/services/storage/hive_box.dart';
 import 'package:meloplay/src/core/shared/songs/cached_artwork.dart';
 import 'package:meloplay/src/core/shared/songs/collection_actions.dart';
 import 'package:meloplay/src/core/shared/layout/empty_state_view.dart';
@@ -39,6 +44,20 @@ class _AlbumsViewState extends State<AlbumsView>
   @override
   void initState() {
     super.initState();
+    if (sl.isRegistered<AppStorage>()) {
+      final storage = sl<AppStorage>();
+      final sortIdx = storage.getValue<int>(
+        HiveBox.albumsSortKey,
+        defaultValue: 0,
+      );
+      if (sortIdx >= 0 && sortIdx < _AlbumSort.values.length) {
+        _sort = _AlbumSort.values[sortIdx];
+      }
+      _isGridView = storage.getValue<bool>(
+        HiveBox.albumsGridViewKey,
+        defaultValue: true,
+      );
+    }
     final bloc = context.read<HomeBloc>();
     if (bloc.state.albums.isEmpty) {
       bloc.add(GetAlbumsEvent());
@@ -96,7 +115,12 @@ class _AlbumsViewState extends State<AlbumsView>
           icon: Icons.format_list_numbered_rounded,
         ),
       ],
-      onSelected: (value) => setState(() => _sort = value),
+      onSelected: (value) {
+        setState(() => _sort = value);
+        if (sl.isRegistered<AppStorage>()) {
+          unawaited(sl<AppStorage>().setValue(HiveBox.albumsSortKey, value.index));
+        }
+      },
     );
   }
 
@@ -160,8 +184,18 @@ class _AlbumsViewState extends State<AlbumsView>
                       sortLabel: _sortLabel(l10n),
                       onSort: () => _openSortSheet(context),
                       isGridView: _isGridView,
-                      onToggleView: () =>
-                          setState(() => _isGridView = !_isGridView),
+                      onToggleView: () {
+                        final next = !_isGridView;
+                        setState(() => _isGridView = next);
+                        if (sl.isRegistered<AppStorage>()) {
+                          unawaited(
+                            sl<AppStorage>().setValue(
+                              HiveBox.albumsGridViewKey,
+                              next,
+                            ),
+                          );
+                        }
+                      },
                     ),
                   ),
                   if (_isGridView)
@@ -218,7 +252,7 @@ class _AlbumCard extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final l10n = AppLocalizations.of(context);
     final subtitle =
-        '${album.artist ?? 'Unknown'} • ${album.numOfSongs} ${l10n.tr(album.numOfSongs == 1 ? 'songSingular' : 'songPlural')}';
+        '${album.artist ?? l10n.tr('unknown')} • ${album.numOfSongs} ${l10n.tr(album.numOfSongs == 1 ? 'songSingular' : 'songPlural')}';
 
     Future<List<SongModel>> fetchSongs() =>
         context.read<HomeBloc>().repository.getSongsByAlbum(album.id);
@@ -324,7 +358,7 @@ class _AlbumListTile extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final l10n = AppLocalizations.of(context);
     final subtitle =
-        '${album.artist ?? 'Unknown'} • ${album.numOfSongs} ${l10n.tr(album.numOfSongs == 1 ? 'songSingular' : 'songPlural')}';
+        '${album.artist ?? l10n.tr('unknown')} • ${album.numOfSongs} ${l10n.tr(album.numOfSongs == 1 ? 'songSingular' : 'songPlural')}';
 
     Future<List<SongModel>> fetchSongs() =>
         context.read<HomeBloc>().repository.getSongsByAlbum(album.id);

@@ -5,6 +5,7 @@ import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 import 'package:meloplay/src/core/shared/layout/smart_collection_scaffold.dart';
+import 'package:meloplay/src/core/shared/songs/song_list_tile.dart';
 import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
 import 'package:meloplay/src/features/playlists/presentation/widgets/listening_insights_card.dart';
 
@@ -70,6 +71,14 @@ class _MostPlayedPageState extends State<MostPlayedPage> {
         playCounts: _playCounts,
         totalPlays: _totalPlays,
       ),
+      itemBuilder: (context, song, index) {
+        final plays = _playCounts[song.id.toString()] ?? 0;
+        return SongListTile(
+          song: song,
+          songs: _songs,
+          trailingBadge: plays > 0 ? '$plays×' : null,
+        );
+      },
       onRefresh: _loadMostPlayed,
     );
   }

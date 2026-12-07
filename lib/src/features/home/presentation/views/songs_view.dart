@@ -19,9 +19,14 @@ import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
 class SongsView extends StatefulWidget {
-  const SongsView({super.key, this.scrollController});
+  const SongsView({
+    super.key,
+    this.scrollController,
+    this.isActiveTab = true,
+  });
 
   final ScrollController? scrollController;
+  final bool isActiveTab;
 
   @override
   State<SongsView> createState() => _SongsViewState();
@@ -215,11 +220,12 @@ class _SongsViewState extends State<SongsView>
         final songs = state.songs;
         final isSortedByTitle = state.sortType == SongSortField.title.index;
         final isAscending =
+            !sl.isRegistered<AppStorage>() ||
             sl<AppStorage>().getValue<int>(
-              HiveBox.songOrderTypeKey,
-              defaultValue: SortOrder.ascending.index,
-            ) ==
-            SortOrder.ascending.index;
+                  HiveBox.songOrderTypeKey,
+                  defaultValue: SortOrder.ascending.index,
+                ) ==
+                SortOrder.ascending.index;
         final showScrubber =
             songs.length >= 20 &&
             !_isSelectionMode &&
@@ -229,7 +235,8 @@ class _SongsViewState extends State<SongsView>
         return LayoutBuilder(
           builder: (context, constraints) {
             final isWide = constraints.maxWidth >= 720;
-            final showWideScrubber = showScrubber && !isWide;
+            final showWideScrubber =
+                showScrubber && !isWide && constraints.maxHeight >= 360;
 
             Widget buildSongItem(BuildContext context, int index) {
               final song = songs[index];
@@ -256,9 +263,9 @@ class _SongsViewState extends State<SongsView>
                 songs.isNotEmpty && activeSelectedCount == songs.length;
 
             return PopScope(
-              canPop: !_isSelectionMode,
+              canPop: !(_isSelectionMode && widget.isActiveTab),
               onPopInvokedWithResult: (didPop, _) {
-                if (!didPop && _isSelectionMode) {
+                if (!didPop && _isSelectionMode && widget.isActiveTab) {
                   _exitSelectionMode();
                 }
               },
@@ -289,7 +296,14 @@ class _SongsViewState extends State<SongsView>
                       children: [
                         RefreshIndicator(
                           onRefresh: () async {
-                            context.read<HomeBloc>().add(GetSongsEvent());
+                            final bloc = context.read<HomeBloc>();
+                            bloc.add(GetSongsEvent());
+                            await bloc.stream
+                                .firstWhere((s) => !s.isLoading)
+                                .timeout(
+                                  const Duration(seconds: 5),
+                                  onTimeout: () => bloc.state,
+                                );
                           },
                           child: CustomScrollView(
                             controller: _scrollController,
@@ -328,13 +342,18 @@ class _SongsViewState extends State<SongsView>
                                   ),
                                 )
                               else
-                                SliverFixedExtentList(
-                                  itemExtent: _itemExtent,
-                                  delegate: SliverChildBuilderDelegate(
-                                    buildSongItem,
-                                    childCount: songs.length,
-                                    addAutomaticKeepAlives: false,
-                                    addRepaintBoundaries: true,
+                                SliverPadding(
+                                  padding: EdgeInsets.only(
+                                    right: showWideScrubber ? 24 : 0,
+                                  ),
+                                  sliver: SliverFixedExtentList(
+                                    itemExtent: _itemExtent,
+                                    delegate: SliverChildBuilderDelegate(
+                                      buildSongItem,
+                                      childCount: songs.length,
+                                      addAutomaticKeepAlives: false,
+                                      addRepaintBoundaries: true,
+                                    ),
                                   ),
                                 ),
                               SliverToBoxAdapter(
@@ -500,11 +519,11 @@ class _SongsViewState extends State<SongsView>
                 );
               },
               child: SizedBox(
-                width: 32,
-                height: 32,
+                width: 38,
+                height: 38,
                 child: Icon(
                   Icons.play_arrow_rounded,
-                  size: 19,
+                  size: 20,
                   color: colorScheme.primary,
                 ),
               ),
@@ -531,11 +550,11 @@ class _SongsViewState extends State<SongsView>
                 );
               },
               child: SizedBox(
-                width: 32,
-                height: 32,
+                width: 38,
+                height: 38,
                 child: Icon(
                   Icons.shuffle_rounded,
-                  size: 16,
+                  size: 17,
                   color: colorScheme.onSurface.withValues(alpha: 0.82),
                 ),
               ),

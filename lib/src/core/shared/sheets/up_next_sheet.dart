@@ -36,49 +36,61 @@ Future<void> showSaveQueueAsPlaylistDialog(
 
 /// Opens an in-place "Up Next" queue bottom sheet from Now Playing.
 Future<void> showUpNextSheet(BuildContext context) {
-  final queue = context.read<PlayerBloc>().state.playlist;
-  final queueLen = queue.length;
   final l10n = AppLocalizations.of(context);
   return showAppBottomSheet<void>(
     context: context,
     title: l10n.tr('upNext'),
-    subtitle:
-        '$queueLen ${l10n.tr(queueLen == 1 ? 'songSingular' : 'songPlural')}',
-    trailing: queueLen > 0
-        ? Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                icon: const Icon(Icons.playlist_add_rounded, size: 22),
-                tooltip: l10n.tr('saveAsPlaylist'),
-                visualDensity: VisualDensity.compact,
-                onPressed: () {
-                  final currentQueue = context
-                      .read<PlayerBloc>()
-                      .state
-                      .playlist;
-                  showSaveQueueAsPlaylistDialog(context, currentQueue);
-                },
+    trailing: BlocSelector<PlayerBloc, PlayerState, int>(
+      selector: (state) => state.playlist.length,
+      builder: (sheetCtx, queueLen) {
+        if (queueLen == 0) return const SizedBox.shrink();
+        final sheetL10n = AppLocalizations.of(sheetCtx);
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '$queueLen ${sheetL10n.tr(queueLen == 1 ? 'songSingular' : 'songPlural')}',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: Theme.of(
+                  sheetCtx,
+                ).colorScheme.onSurface.withValues(alpha: 0.6),
               ),
-              TextButton(
-                onPressed: () async {
-                  final confirmed = await showAppConfirmDialog(
-                    context: context,
-                    title: l10n.tr('clearQueue'),
-                    message: l10n.tr('clearQueueMsg'),
-                    confirmLabel: l10n.tr('clear'),
-                    isDestructive: true,
-                  );
-                  if (!confirmed || !context.mounted) return;
-                  context.read<PlayerBloc>().add(const PlayerClearQueue());
-                  Navigator.of(context).pop();
-                  AppSnackBar.show(context, l10n.tr('queueEmpty'));
-                },
-                child: Text(l10n.tr('clear')),
-              ),
-            ],
-          )
-        : null,
+            ),
+            const SizedBox(width: 4),
+            IconButton(
+              icon: const Icon(Icons.playlist_add_rounded, size: 22),
+              tooltip: sheetL10n.tr('saveAsPlaylist'),
+              visualDensity: VisualDensity.compact,
+              onPressed: () {
+                final currentQueue = sheetCtx
+                    .read<PlayerBloc>()
+                    .state
+                    .playlist;
+                showSaveQueueAsPlaylistDialog(sheetCtx, currentQueue);
+              },
+            ),
+            TextButton(
+              onPressed: () async {
+                final confirmed = await showAppConfirmDialog(
+                  context: sheetCtx,
+                  title: sheetL10n.tr('clearQueue'),
+                  message: sheetL10n.tr('clearQueueMsg'),
+                  confirmLabel: sheetL10n.tr('clear'),
+                  isDestructive: true,
+                );
+                if (!confirmed || !sheetCtx.mounted) return;
+                sheetCtx.read<PlayerBloc>().add(const PlayerClearQueue());
+                Navigator.of(sheetCtx).pop();
+                AppSnackBar.show(sheetCtx, sheetL10n.tr('queueEmpty'));
+              },
+              child: Text(sheetL10n.tr('clear')),
+            ),
+          ],
+        );
+      },
+    ),
     contentPadding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
     builder: (_) => const _UpNextBody(),
   );
@@ -153,9 +165,13 @@ class _UpNextBodyState extends State<_UpNextBody> {
             itemBuilder: (context, index) {
               final song = playlist[index];
               final isCurrent = index == state.currentIndex;
+              var occurrence = 0;
+              for (var i = 0; i < index; i++) {
+                if (playlist[i].id == song.id) occurrence++;
+              }
 
               return SizedBox(
-                key: ValueKey('upnext_${song.id}'),
+                key: ValueKey('upnext_${song.id}_$occurrence'),
                 height: _itemHeight,
                 child: Material(
                   color: isCurrent
@@ -212,7 +228,8 @@ class _UpNextBodyState extends State<_UpNextBody> {
                     ),
                   ),
                   subtitle: Text(
-                    song.artist ?? 'Unknown Artist',
+                    song.artist ??
+                        AppLocalizations.of(context).tr('unknownArtist'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -230,11 +247,18 @@ class _UpNextBodyState extends State<_UpNextBody> {
                         ),
                         visualDensity: VisualDensity.compact,
                       ),
+                      const SizedBox(width: 4),
                       ReorderableDragStartListener(
                         index: index,
-                        child: Icon(
-                          Icons.drag_handle_rounded,
-                          color: colorScheme.onSurface.withValues(alpha: 0.45),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 8,
+                          ),
+                          child: Icon(
+                            Icons.drag_handle_rounded,
+                            color: colorScheme.onSurface.withValues(alpha: 0.45),
+                          ),
                         ),
                       ),
                     ],

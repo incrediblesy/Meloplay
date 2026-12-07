@@ -90,7 +90,7 @@ class SongSelectionHeaderBar extends StatelessWidget {
 }
 
 /// Floating Material 3 bottom action bar with 5 thumb-reachable labeled actions
-/// (`Play Next`, `Queue`, `Playlist`, `Share`, `Delete`).
+/// (`Play Next`, `Queue`, `Playlist`, `Share`, `Delete` or `Remove`).
 class SongSelectionActionBar extends StatelessWidget {
   const SongSelectionActionBar({
     super.key,
@@ -101,6 +101,7 @@ class SongSelectionActionBar extends StatelessWidget {
     required this.onAddToPlaylist,
     required this.onShare,
     required this.onDelete,
+    this.onRemoveFromPlaylist,
   });
 
   final bool hasSelection;
@@ -110,6 +111,7 @@ class SongSelectionActionBar extends StatelessWidget {
   final VoidCallback onAddToPlaylist;
   final VoidCallback onShare;
   final VoidCallback onDelete;
+  final VoidCallback? onRemoveFromPlaylist;
 
   @override
   Widget build(BuildContext context) {
@@ -162,13 +164,22 @@ class SongSelectionActionBar extends StatelessWidget {
               enabled: enabled,
               onTap: onShare,
             ),
-            _ActionItem(
-              icon: Icons.delete_outline_rounded,
-              label: l10n.tr('delete'),
-              color: colorScheme.error,
-              enabled: enabled,
-              onTap: onDelete,
-            ),
+            if (onRemoveFromPlaylist != null)
+              _ActionItem(
+                icon: Icons.playlist_remove_rounded,
+                label: l10n.tr('remove'),
+                color: colorScheme.error,
+                enabled: enabled,
+                onTap: onRemoveFromPlaylist!,
+              )
+            else
+              _ActionItem(
+                icon: Icons.delete_outline_rounded,
+                label: l10n.tr('delete'),
+                color: colorScheme.error,
+                enabled: enabled,
+                onTap: onDelete,
+              ),
           ],
         ),
       ),
@@ -279,100 +290,115 @@ class SongBulkActions {
         ? state.playlists
         : const <Never>[];
     final l10n = AppLocalizations.of(context);
-    var completed = false;
 
-    await showAppBottomSheet<void>(
+    // Pop the sheet with the chosen playlist ID, or -1 to create a new playlist,
+    // then run the async DB operations *after* the sheet closes so callers
+    // reliably await completion before exiting selection mode.
+    final chosenId = await showAppBottomSheet<int>(
       context: context,
-      title:
-          '${l10n.tr('addToPlaylist')} (${selected.length})',
+      title: '${l10n.tr('addToPlaylist')} (${selected.length})',
       subtitle: l10n.tr('choosePlaylist'),
       builder: (sheetContext) {
+        final sheetL10n = AppLocalizations.of(sheetContext);
         if (playlists.isEmpty) {
           return Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(AppLocalizations.of(sheetContext).tr('noPlaylists')),
+                Text(sheetL10n.tr('noPlaylists')),
                 const SizedBox(height: AppSpacing.smMd),
                 FilledButton.icon(
-                  onPressed: () async {
-                    Navigator.of(sheetContext).pop();
-                    final name = await showAppTextInputDialog(
-                      context: context,
-                      title: l10n.tr('newPlaylist'),
-                      hintText: l10n.tr('playlistName'),
-                      confirmLabel: l10n.tr('create'),
-                    );
-                    if (name == null || !context.mounted) return;
-                    await cubit.createPlaylist(name);
-                    await cubit.queryPlaylists();
-                    final updated = cubit.state;
-                    if (updated is PlaylistsLoaded &&
-                        updated.playlists.isNotEmpty) {
-                      final target = updated.playlists.firstWhere(
-                        (p) => p.playlist == name,
-                        orElse: () => updated.playlists.last,
-                      );
-                      for (final song in selected) {
-                        await cubit.addToPlaylist(target.id, song);
-                      }
-                      completed = true;
-                      if (context.mounted) {
-                        AppSnackBar.show(
-                          context,
-                          '${AppLocalizations.of(context).tr('addedTo')} "$name"',
-                        );
-                      }
-                    }
-                  },
+                  onPressed: () => Navigator.of(sheetContext).pop(-1),
                   icon: const Icon(Icons.add_rounded),
-                  label: Text(
-                    AppLocalizations.of(sheetContext).tr('createPlaylist'),
-                  ),
+                  label: Text(sheetL10n.tr('createPlaylist')),
                 ),
               ],
             ),
           );
         }
 
-        return ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 280),
-          child: ListView.builder(
-            shrinkWrap: true,
-            itemCount: playlists.length,
-            itemBuilder: (_, index) {
-              final playlist = playlists[index];
-              return ListTile(
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FilledButton.tonalIcon(
+              onPressed: () => Navigator.of(sheetContext).pop(-1),
+              icon: const Icon(Icons.add_rounded, size: 20),
+              label: Text(sheetL10n.tr('newPlaylist')),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(44),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
-                leading: const Icon(Icons.playlist_play_rounded),
-                title: Text(playlist.playlist),
-                subtitle: Text(
-                  '${playlist.numOfSongs} ${AppLocalizations.of(sheetContext).tr(playlist.numOfSongs == 1 ? 'songSingular' : 'songPlural')}',
-                ),
-                onTap: () async {
-                  Navigator.of(sheetContext).pop();
-                  for (final song in selected) {
-                    await cubit.addToPlaylist(playlist.id, song);
-                  }
-                  completed = true;
-                  if (context.mounted) {
-                    AppSnackBar.show(
-                      context,
-                      '${AppLocalizations.of(context).tr('addedTo')} "${playlist.playlist}"',
-                    );
-                  }
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 260),
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: playlists.length,
+                itemBuilder: (_, index) {
+                  final playlist = playlists[index];
+                  return ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                    ),
+                    leading: const Icon(Icons.playlist_play_rounded),
+                    title: Text(
+                      playlist.playlist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      '${playlist.numOfSongs} ${sheetL10n.tr(playlist.numOfSongs == 1 ? 'songSingular' : 'songPlural')}',
+                    ),
+                    onTap: () => Navigator.of(sheetContext).pop(playlist.id),
+                  );
                 },
-              );
-            },
-          ),
+              ),
+            ),
+          ],
         );
       },
     );
 
-    return completed;
+    if (chosenId == null || !context.mounted) return false;
+
+    if (chosenId == -1) {
+      final name = await showAppTextInputDialog(
+        context: context,
+        title: l10n.tr('newPlaylist'),
+        hintText: l10n.tr('playlistName'),
+        confirmLabel: l10n.tr('create'),
+      );
+      if (name == null || !context.mounted) return false;
+      final createdId = await cubit.createPlaylistWithSongs(name, selected);
+      if (createdId == null) return false;
+      if (context.mounted) {
+        AppSnackBar.show(
+          context,
+          '${AppLocalizations.of(context).tr('addedTo')} "$name"',
+        );
+      }
+      return true;
+    }
+
+    final target = playlists.where((p) => p.id == chosenId).firstOrNull;
+    if (target == null) return false;
+    var anyAdded = false;
+    for (final song in selected) {
+      final ok = await cubit.addToPlaylist(target.id, song);
+      if (ok) anyAdded = true;
+    }
+    if (anyAdded && context.mounted) {
+      AppSnackBar.show(
+        context,
+        '${AppLocalizations.of(context).tr('addedTo')} "${target.playlist}"',
+      );
+    }
+    return anyAdded;
   }
 
   /// Shares all existing audio files in [selected]. Returns `true` if share

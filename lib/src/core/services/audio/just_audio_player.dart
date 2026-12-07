@@ -62,6 +62,7 @@ class JustAudioPlayer implements MusicPlayer {
   int _volumeRampEpoch = 0;
   double _targetVolume = 1.0;
   bool _isDucked = false;
+  bool _resumeAfterInterruption = false;
 
   double get _effectiveVolume => _isDucked ? 0.3 : _targetVolume;
 
@@ -222,8 +223,8 @@ class JustAudioPlayer implements MusicPlayer {
           androidNotificationChannelId: 'com.sy.meloplay.channel.audio',
           androidNotificationChannelName: 'Meloplay',
           androidNotificationIcon: 'drawable/ic_stat_meloplay',
-          androidNotificationOngoing: true,
-          androidStopForegroundOnPause: true,
+          androidNotificationOngoing: false,
+          androidStopForegroundOnPause: false,
         ),
       );
     } catch (e) {
@@ -372,13 +373,21 @@ class JustAudioPlayer implements MusicPlayer {
           if (event.type == AudioInterruptionType.duck) {
             _isDucked = true;
             _player.setVolume(0.3);
+          } else if (event.type == AudioInterruptionType.pause) {
+            _resumeAfterInterruption = _player.playing;
+            _player.pause();
           } else {
+            _resumeAfterInterruption = false;
             _player.pause();
           }
         } else {
           if (event.type == AudioInterruptionType.duck) {
             _isDucked = false;
             _player.setVolume(_targetVolume);
+          } else if (event.type == AudioInterruptionType.pause &&
+              _resumeAfterInterruption) {
+            _resumeAfterInterruption = false;
+            unawaited(_player.play());
           }
         }
       });
@@ -560,6 +569,7 @@ class JustAudioPlayer implements MusicPlayer {
 
   @override
   Future<void> pause() async {
+    _resumeAfterInterruption = false;
     _persistCurrentSongSnapshot();
     await _storage.setValue(
       HiveBox.lastPlayedPositionMsKey,
@@ -579,6 +589,7 @@ class JustAudioPlayer implements MusicPlayer {
 
   @override
   Future<void> stop() async {
+    _resumeAfterInterruption = false;
     _persistCurrentSongSnapshot();
     await _storage.setValue(
       HiveBox.lastPlayedPositionMsKey,

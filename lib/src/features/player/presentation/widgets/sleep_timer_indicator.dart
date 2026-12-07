@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
@@ -31,7 +32,7 @@ class SleepTimerIndicator extends StatelessWidget {
 
         return Container(
           margin: const EdgeInsets.only(top: 12),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          padding: const EdgeInsets.fromLTRB(14, 3, 6, 3),
           decoration: BoxDecoration(
             color: colorScheme.primary.withValues(alpha: 0.16),
             borderRadius: BorderRadius.circular(20),
@@ -50,13 +51,20 @@ class SleepTimerIndicator extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(width: 8),
-              GestureDetector(
-                onTap: () => context.read<PlayerBloc>().add(CancelSleepTimer()),
-                child: Icon(
-                  Icons.close_rounded,
-                  size: 15,
-                  color: colorScheme.onSurface,
+              const SizedBox(width: 2),
+              InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  context.read<PlayerBloc>().add(CancelSleepTimer());
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 16,
+                    color: colorScheme.onSurface,
+                  ),
                 ),
               ),
             ],

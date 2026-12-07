@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/services/native_file_picker.dart';
 import 'package:meloplay/src/core/services/storage/backup_service.dart';
 import 'package:meloplay/src/features/config/bloc/equalizer/equalizer_cubit.dart';
 import 'package:meloplay/src/features/config/bloc/locale/locale_cubit.dart';
@@ -32,6 +34,31 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  Future<void> _pasteFromClipboard() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text?.trim();
+    if (!mounted || text == null || text.isEmpty) return;
+    _controller.text = text;
+    setState(() {});
+  }
+
+  Future<void> _browseFile() async {
+    try {
+      final picked = await NativeFilePicker.pickTextFile();
+      if (!mounted || picked == null) return;
+      _controller.text = picked.content;
+      setState(() {});
+    } catch (_) {
+      if (mounted) {
+        AppSnackBar.show(
+          context,
+          AppLocalizations.of(context).tr('fileNotFound'),
+          isError: true,
+        );
+      }
+    }
   }
 
   Future<void> _restore() async {
@@ -111,26 +138,47 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final canRestore = !_isLoading && _controller.text.trim().isNotEmpty;
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TextField(
           controller: _controller,
+          onChanged: (_) => setState(() {}),
           maxLines: 5,
           minLines: 3,
           decoration: InputDecoration(
-            hintText: '{"version": 1, ...} or /storage/emulated/0/...',
+            hintText: l10n.tr('restoreBackupHint'),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
             ),
+            suffixIcon: IconButton(
+              icon: const Icon(Icons.content_paste_rounded, size: 20),
+              tooltip: l10n.tr('paste'),
+              onPressed: _isLoading ? null : _pasteFromClipboard,
+            ),
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: _isLoading ? null : _browseFile,
+          icon: const Icon(Icons.folder_open_rounded, size: 18),
+          label: Text(l10n.tr('browseFile')),
+        ),
+        const SizedBox(height: 10),
         FilledButton.icon(
-          onPressed: _isLoading ? null : _restore,
-          icon: const Icon(Icons.restore_rounded),
-          label: Text(AppLocalizations.of(context).tr('restore')),
+          onPressed: canRestore ? _restore : null,
+          icon: _isLoading
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.restore_rounded),
+          label: Text(l10n.tr('restore')),
         ),
       ],
     );

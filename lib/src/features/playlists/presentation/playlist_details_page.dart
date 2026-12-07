@@ -33,6 +33,7 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
   late String _playlistName;
   Color? _ambientColor;
   int? _lastColorSongId;
+  bool _isExporting = false;
 
   @override
   void initState() {
@@ -122,7 +123,30 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
     }
   }
 
+  Future<bool> _removeSelectedSongs(List<SongModel> selected) async {
+    final cubit = context.read<PlaylistsCubit>();
+    var removedCount = 0;
+    for (final song in selected) {
+      final ok = await cubit.removeFromPlaylist(widget.playlist.id, song.id);
+      if (ok) removedCount++;
+    }
+    if (!mounted) return false;
+    if (removedCount > 0) {
+      await cubit.queryPlaylistSongs(widget.playlist.id);
+      if (mounted) {
+        AppSnackBar.show(
+          context,
+          '${AppLocalizations.of(context).tr('removed')} ($removedCount)',
+        );
+      }
+      return true;
+    }
+    return false;
+  }
+
   Future<void> _exportPlaylist() async {
+    if (_isExporting) return;
+    _isExporting = true;
     try {
       final file = await M3uHelper.writeTempM3u(_playlistName, _songs);
       await SharePlus.instance.share(
@@ -139,6 +163,8 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
           isError: true,
         );
       }
+    } finally {
+      _isExporting = false;
     }
   }
 
@@ -287,6 +313,7 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
           onRefresh: () => context.read<PlaylistsCubit>().queryPlaylistSongs(
             widget.playlist.id,
           ),
+          onBulkRemoveFromPlaylist: _removeSelectedSongs,
           customHeader: Padding(
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
             child: Column(

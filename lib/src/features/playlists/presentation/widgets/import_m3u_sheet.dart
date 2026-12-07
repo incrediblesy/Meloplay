@@ -1,10 +1,12 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/helpers/m3u_helper.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/services/native_file_picker.dart';
 import 'package:meloplay/src/core/services/storage/playlist_db.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
@@ -20,17 +22,64 @@ class ImportM3uSheetContent extends StatefulWidget {
 }
 
 class _ImportM3uSheetContentState extends State<ImportM3uSheetContent> {
-  final TextEditingController _nameController = TextEditingController(
-    text: 'Imported Playlist',
-  );
+  final TextEditingController _nameController = TextEditingController();
   final TextEditingController _sourceController = TextEditingController();
+  bool _initializedDefaultName = false;
   bool _isLoading = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initializedDefaultName) {
+      _initializedDefaultName = true;
+      _nameController.text = AppLocalizations.of(
+        context,
+      ).tr('importedPlaylist');
+    }
+  }
 
   @override
   void dispose() {
     _nameController.dispose();
     _sourceController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pasteFromClipboard() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text?.trim();
+    if (!mounted || text == null || text.isEmpty) return;
+    _sourceController.text = text;
+    setState(() {});
+  }
+
+  Future<void> _browseFile() async {
+    try {
+      final picked = await NativeFilePicker.pickTextFile();
+      if (!mounted || picked == null) return;
+      _sourceController.text = picked.content;
+      final defaultName = AppLocalizations.of(context).tr('importedPlaylist');
+      final currentName = _nameController.text.trim();
+      if ((currentName.isEmpty || currentName == defaultName) &&
+          picked.name.isNotEmpty) {
+        final base = picked.name.replaceFirst(
+          RegExp(r'\.(m3u8?|txt)$', caseSensitive: false),
+          '',
+        );
+        if (base.trim().isNotEmpty) {
+          _nameController.text = base.trim();
+        }
+      }
+      setState(() {});
+    } catch (_) {
+      if (mounted) {
+        AppSnackBar.show(
+          context,
+          AppLocalizations.of(context).tr('fileNotFound'),
+          isError: true,
+        );
+      }
+    }
   }
 
   Future<void> _import() async {
@@ -117,14 +166,21 @@ class _ImportM3uSheetContentState extends State<ImportM3uSheetContent> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final canImport =
+        !_isLoading &&
+        _nameController.text.trim().isNotEmpty &&
+        _sourceController.text.trim().isNotEmpty;
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TextField(
           controller: _nameController,
+          onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
-            labelText: AppLocalizations.of(context).tr('playlistName'),
+            labelText: l10n.tr('playlistName'),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
             ),
@@ -133,20 +189,38 @@ class _ImportM3uSheetContentState extends State<ImportM3uSheetContent> {
         const SizedBox(height: 12),
         TextField(
           controller: _sourceController,
+          onChanged: (_) => setState(() {}),
           maxLines: 4,
           minLines: 2,
           decoration: InputDecoration(
-            hintText: '/storage/emulated/0/Music/list.m3u or #EXTM3U...',
+            hintText: l10n.tr('importM3uHint'),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
             ),
+            suffixIcon: IconButton(
+              icon: const Icon(Icons.content_paste_rounded, size: 20),
+              tooltip: l10n.tr('paste'),
+              onPressed: _isLoading ? null : _pasteFromClipboard,
+            ),
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: _isLoading ? null : _browseFile,
+          icon: const Icon(Icons.folder_open_rounded, size: 18),
+          label: Text(l10n.tr('browseFile')),
+        ),
+        const SizedBox(height: 10),
         FilledButton.icon(
-          onPressed: _isLoading ? null : _import,
-          icon: const Icon(Icons.file_download_done_rounded),
-          label: Text(AppLocalizations.of(context).tr('importM3u')),
+          onPressed: canImport ? _import : null,
+          icon: _isLoading
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.file_download_done_rounded),
+          label: Text(l10n.tr('importM3u')),
         ),
       ],
     );

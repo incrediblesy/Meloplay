@@ -198,10 +198,21 @@ class ThemeAccentTile extends StatelessWidget {
                       : null,
                 ),
                 child: isSelected
-                    ? Icon(
-                        Icons.check_rounded,
-                        size: 15,
-                        color: checkColor,
+                    ? Container(
+                        alignment: Alignment.center,
+                        decoration: isMonochrome
+                            ? BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: isDark
+                                    ? Colors.white.withValues(alpha: 0.92)
+                                    : Colors.black.withValues(alpha: 0.88),
+                              )
+                            : null,
+                        child: Icon(
+                          Icons.check_rounded,
+                          size: 15,
+                          color: checkColor,
+                        ),
                       )
                     : null,
               ),

@@ -76,5 +76,117 @@ void main() {
       );
       expect(await service.checkForUpdate(), isNull);
     });
+
+    test('selectBestApkUrl picks matching ABI in device priority order', () {
+      const splitAssets = [
+        {
+          'name': 'checksums.txt',
+          'browser_download_url': 'https://example.com/checksums.txt',
+        },
+        {
+          'name': 'meloplay-v2.3.1-armeabi-v7a.apk',
+          'browser_download_url': 'https://example.com/armeabi-v7a.apk',
+        },
+        {
+          'name': 'meloplay-v2.3.1-arm64-v8a.apk',
+          'browser_download_url': 'https://example.com/arm64-v8a.apk',
+        },
+        {
+          'name': 'meloplay-v2.3.1-x86_64.apk',
+          'browser_download_url': 'https://example.com/x86_64.apk',
+        },
+      ];
+
+      expect(
+        UpdateCheckService.selectBestApkUrl(
+          splitAssets,
+          const ['arm64-v8a', 'armeabi-v7a'],
+        ),
+        'https://example.com/arm64-v8a.apk',
+      );
+      expect(
+        UpdateCheckService.selectBestApkUrl(
+          splitAssets,
+          const ['armeabi-v7a'],
+        ),
+        'https://example.com/armeabi-v7a.apk',
+      );
+      expect(
+        UpdateCheckService.selectBestApkUrl(
+          splitAssets,
+          const ['x86_64'],
+        ),
+        'https://example.com/x86_64.apk',
+      );
+      // Unknown/empty ABI falls back to arm64-v8a when only split APKs exist.
+      expect(
+        UpdateCheckService.selectBestApkUrl(splitAssets, const []),
+        'https://example.com/arm64-v8a.apk',
+      );
+    });
+
+    test('selectBestApkUrl falls back to universal APK when ABI does not match', () {
+      const assetsWithUniversal = [
+        {
+          'name': 'meloplay-v2.3.1-arm64-v8a.apk',
+          'browser_download_url': 'https://example.com/arm64-v8a.apk',
+        },
+        {
+          'name': 'app-release.apk',
+          'browser_download_url': 'https://example.com/universal.apk',
+        },
+      ];
+
+      expect(
+        UpdateCheckService.selectBestApkUrl(
+          assetsWithUniversal,
+          const ['riscv64'],
+        ),
+        'https://example.com/universal.apk',
+      );
+      expect(
+        UpdateCheckService.selectBestApkUrl(const [], const ['arm64-v8a']),
+        isNull,
+      );
+    });
+
+    test('checkForUpdate selects ABI-matched APK from release assets', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+
+      server.listen((req) {
+        req.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..write(
+            jsonEncode({
+              'tag_name': 'v2.4.0',
+              'html_url': 'https://github.com/incrediblesy/Meloplay/releases/tag/v2.4.0',
+              'body': 'Split APKs',
+              'assets': [
+                {
+                  'name': 'meloplay-v2.4.0-armeabi-v7a.apk',
+                  'browser_download_url': 'https://example.com/v7a.apk',
+                },
+                {
+                  'name': 'meloplay-v2.4.0-arm64-v8a.apk',
+                  'browser_download_url': 'https://example.com/v8a.apk',
+                },
+              ],
+            }),
+          )
+          ..close();
+      });
+
+      final service = UpdateCheckService(
+        releaseUri: Uri.parse('http://127.0.0.1:${server.port}/releases/latest'),
+        currentVersionProvider: () async => '2.3.0',
+        supportedAbisProvider: () async => const ['arm64-v8a', 'armeabi-v7a'],
+      );
+      final info = await service.checkForUpdate();
+
+      expect(info, isNotNull);
+      expect(info!.downloadUrl, 'https://example.com/v8a.apk');
+    });
   });
 }

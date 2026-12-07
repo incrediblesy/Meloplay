@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 /// Metadata describing an available app update from GitHub Releases.
@@ -28,6 +29,7 @@ class UpdateCheckService {
     Uri? releaseUri,
     HttpClient Function()? httpClientFactory,
     Future<String> Function()? currentVersionProvider,
+    Future<List<String>> Function()? supportedAbisProvider,
     Duration timeout = const Duration(seconds: 8),
   }) : _releaseUri =
            releaseUri ??
@@ -37,19 +39,86 @@ class UpdateCheckService {
        _httpClientFactory = httpClientFactory ?? HttpClient.new,
        _currentVersionProvider =
            currentVersionProvider ?? _defaultCurrentVersion,
+       _supportedAbisProvider =
+           supportedAbisProvider ?? _defaultSupportedAbis,
        _timeout = timeout;
 
   final Uri _releaseUri;
   final HttpClient Function() _httpClientFactory;
   final Future<String> Function() _currentVersionProvider;
+  final Future<List<String>> Function() _supportedAbisProvider;
   final Duration _timeout;
 
   static const String _userAgent =
       'Meloplay-UpdateCheck (https://github.com/incrediblesy/Meloplay)';
 
+  static const List<String> _knownAbiMarkers = [
+    'arm64-v8a',
+    'armeabi-v7a',
+    'armeabi',
+    'arm64',
+    'x86_64',
+    'x86',
+    'mips',
+  ];
+
   static Future<String> _defaultCurrentVersion() async {
     final info = await PackageInfo.fromPlatform();
     return info.version;
+  }
+
+  static Future<List<String>> _defaultSupportedAbis() async {
+    if (!Platform.isAndroid) return const [];
+    try {
+      final androidInfo = await DeviceInfoPlugin().androidInfo;
+      return androidInfo.supportedAbis;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Selects the best matching APK download URL from GitHub Release [assets]
+  /// for the device's [supportedAbis] priority list.
+  static String? selectBestApkUrl(
+    List<dynamic> assets,
+    List<String> supportedAbis,
+  ) {
+    final apks = <(String name, String url)>[];
+    for (final asset in assets) {
+      if (asset is Map<String, dynamic>) {
+        final name = (asset['name'] as String?)?.toLowerCase() ?? '';
+        final url = asset['browser_download_url'] as String?;
+        if (name.endsWith('.apk') && url != null && url.isNotEmpty) {
+          apks.add((name, url));
+        }
+      }
+    }
+    if (apks.isEmpty) return null;
+
+    for (final rawAbi in supportedAbis) {
+      final abi = rawAbi.trim().toLowerCase();
+      if (abi.isEmpty) continue;
+      for (final apk in apks) {
+        if (apk.$1.contains(abi) ||
+            (abi == 'arm64-v8a' && apk.$1.contains('arm64'))) {
+          return apk.$2;
+        }
+      }
+    }
+
+    for (final apk in apks) {
+      final isUniversal = apk.$1.contains('universal') ||
+          !_knownAbiMarkers.any((marker) => apk.$1.contains(marker));
+      if (isUniversal) return apk.$2;
+    }
+
+    for (final apk in apks) {
+      if (apk.$1.contains('arm64-v8a') || apk.$1.contains('arm64')) {
+        return apk.$2;
+      }
+    }
+
+    return apks.first.$2;
   }
 
   /// Parses `v2.1.0+4` or `2.1.0` into `[major, minor, patch]`.
@@ -109,16 +178,8 @@ class UpdateCheckService {
       String? apkUrl;
       final assets = decoded['assets'];
       if (assets is List) {
-        for (final asset in assets) {
-          if (asset is Map<String, dynamic>) {
-            final name = (asset['name'] as String?)?.toLowerCase() ?? '';
-            final url = asset['browser_download_url'] as String?;
-            if (name.endsWith('.apk') && url != null && url.isNotEmpty) {
-              apkUrl = url;
-              break;
-            }
-          }
-        }
+        final abis = await _supportedAbisProvider();
+        apkUrl = selectBestApkUrl(assets, abis);
       }
 
       return AppUpdateInfo(

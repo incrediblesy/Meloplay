@@ -41,23 +41,28 @@ class PlayCountTracker {
       return false;
     }
 
+    // Detect loop-one / 1-song queue repeat / Previous-to-restart / completed-then-replay,
+    // including when the seek back to start happens while paused or during a loop wrap.
+    final isRestartJump =
+        _lastPosition != null &&
+        _lastPosition! >= PlaybackConstants.previousRestartThreshold &&
+        position < PlaybackConstants.replayPositionThreshold;
+
+    if (isRestartJump) {
+      _countedCurrentPlay = false;
+      _accumulatedPlayTime = Duration.zero;
+      _playingStartedAt = isPlaying ? timestamp : null;
+    }
+
     if (!isPlaying) {
-      _pauseAccumulation(timestamp);
+      if (!isRestartJump) {
+        _pauseAccumulation(timestamp);
+      }
       _lastPosition = position;
       return false;
     }
 
-    // Detect loop-one / 1-song queue repeat / Previous-to-restart.
-    if (_lastPosition != null &&
-        _lastPosition! >= PlaybackConstants.previousRestartThreshold &&
-        position < PlaybackConstants.replayPositionThreshold) {
-      _countedCurrentPlay = false;
-      _accumulatedPlayTime = Duration.zero;
-      _playingStartedAt = timestamp;
-    } else {
-      _playingStartedAt ??= timestamp;
-    }
-
+    _playingStartedAt ??= timestamp;
     _lastPosition = position;
 
     if (_countedCurrentPlay) return false;

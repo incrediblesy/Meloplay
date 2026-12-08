@@ -243,5 +243,125 @@ void main() {
         isTrue,
       );
     });
+
+    test('counts replay after track finishes and seeks to 0 while paused', () {
+      final tracker = PlayCountTracker();
+      final t0 = DateTime(2026, 1, 1, 12, 0, 0);
+
+      // First play counts at 10s and plays to end (30s).
+      tracker.update(
+        songId: '1',
+        isPlaying: true,
+        position: Duration.zero,
+        trackDuration: const Duration(seconds: 30),
+        now: t0,
+      );
+      expect(
+        tracker.update(
+          songId: '1',
+          isPlaying: true,
+          position: const Duration(seconds: 10),
+          trackDuration: const Duration(seconds: 30),
+          now: t0.add(const Duration(seconds: 10)),
+        ),
+        isTrue,
+      );
+      tracker.update(
+        songId: '1',
+        isPlaying: false,
+        position: const Duration(seconds: 30),
+        trackDuration: const Duration(seconds: 30),
+        now: t0.add(const Duration(seconds: 30)),
+      );
+
+      // User presses Play -> player seeks to 0:00 while still paused, then plays.
+      expect(
+        tracker.update(
+          songId: '1',
+          isPlaying: false,
+          position: Duration.zero,
+          trackDuration: const Duration(seconds: 30),
+          now: t0.add(const Duration(seconds: 35)),
+        ),
+        isFalse,
+      );
+      expect(
+        tracker.update(
+          songId: '1',
+          isPlaying: true,
+          position: Duration.zero,
+          trackDuration: const Duration(seconds: 30),
+          now: t0.add(const Duration(seconds: 36)),
+        ),
+        isFalse,
+      );
+      expect(
+        tracker.update(
+          songId: '1',
+          isPlaying: true,
+          position: const Duration(seconds: 10),
+          trackDuration: const Duration(seconds: 30),
+          now: t0.add(const Duration(seconds: 46)),
+        ),
+        isTrue,
+      );
+    });
+
+    test('counts LoopMode.one replay even if isPlaying briefly dips false on wrap', () {
+      final tracker = PlayCountTracker();
+      final t0 = DateTime(2026, 1, 1, 12, 0, 0);
+
+      tracker.update(
+        songId: '1',
+        isPlaying: true,
+        position: Duration.zero,
+        trackDuration: const Duration(seconds: 30),
+        now: t0,
+      );
+      expect(
+        tracker.update(
+          songId: '1',
+          isPlaying: true,
+          position: const Duration(seconds: 10),
+          trackDuration: const Duration(seconds: 30),
+          now: t0.add(const Duration(seconds: 10)),
+        ),
+        isTrue,
+      );
+      tracker.update(
+        songId: '1',
+        isPlaying: true,
+        position: const Duration(seconds: 29),
+        trackDuration: const Duration(seconds: 30),
+        now: t0.add(const Duration(seconds: 29)),
+      );
+
+      // Brief false dip during loop wrap back to 0:00.
+      tracker.update(
+        songId: '1',
+        isPlaying: false,
+        position: Duration.zero,
+        trackDuration: const Duration(seconds: 30),
+        now: t0.add(const Duration(seconds: 30)),
+      );
+      tracker.update(
+        songId: '1',
+        isPlaying: true,
+        position: Duration.zero,
+        trackDuration: const Duration(seconds: 30),
+        now: t0.add(const Duration(seconds: 30, milliseconds: 50)),
+      );
+
+      expect(
+        tracker.update(
+          songId: '1',
+          isPlaying: true,
+          position: const Duration(seconds: 10),
+          trackDuration: const Duration(seconds: 30),
+          now: t0.add(const Duration(seconds: 40, milliseconds: 50)),
+        ),
+        isTrue,
+      );
+    });
   });
 }

@@ -297,14 +297,29 @@ class _SettingsPageState extends State<SettingsPage>
           ),
           const SizedBox(height: 10),
         ],
-        DeveloperCard(
-          name: 'Shokh',
-          subtitle: 'Software Engineer',
-          followLabel: l10n.tr('follow'),
-          starLabel: l10n.tr('starRepo'),
-          onFollow: () => _launchUrl('https://github.com/incrediblesy'),
-          onStarRepo: () =>
-              _launchUrl('https://github.com/incrediblesy/Meloplay'),
+        SettingsGroup(
+          title: l10n.tr('appearanceAndLibrary'),
+          children: [
+            SettingsRow(
+              icon: Icons.palette_rounded,
+              title: l10n.tr('themes'),
+              subtitle: l10n.tr('themesSub'),
+              onTap: () =>
+                  Navigator.of(context).pushNamed(AppRouter.themesRoute),
+            ),
+            SettingsRow(
+              icon: Icons.translate_rounded,
+              title: l10n.tr('language'),
+              subtitle: currentLangLabel,
+              onTap: _showLanguageSheet,
+            ),
+            SettingsRow(
+              icon: Icons.radar_rounded,
+              title: l10n.tr('scanAndFilters'),
+              subtitle: l10n.tr('scanAndFiltersSub'),
+              onTap: () => Navigator.of(context).pushNamed(AppRouter.scanRoute),
+            ),
+          ],
         ),
         const SizedBox(height: 18),
         SettingsGroup(
@@ -336,31 +351,6 @@ class _SettingsPageState extends State<SettingsPage>
         ),
         const SizedBox(height: 18),
         SettingsGroup(
-          title: l10n.tr('appearanceAndLibrary'),
-          children: [
-            SettingsRow(
-              icon: Icons.palette_rounded,
-              title: l10n.tr('themes'),
-              subtitle: l10n.tr('themesSub'),
-              onTap: () =>
-                  Navigator.of(context).pushNamed(AppRouter.themesRoute),
-            ),
-            SettingsRow(
-              icon: Icons.translate_rounded,
-              title: l10n.tr('language'),
-              subtitle: currentLangLabel,
-              onTap: _showLanguageSheet,
-            ),
-            SettingsRow(
-              icon: Icons.radar_rounded,
-              title: l10n.tr('scanAndFilters'),
-              subtitle: l10n.tr('scanAndFiltersSub'),
-              onTap: () => Navigator.of(context).pushNamed(AppRouter.scanRoute),
-            ),
-          ],
-        ),
-        const SizedBox(height: 18),
-        SettingsGroup(
           title: l10n.tr('backupAndData'),
           children: [
             SettingsRow(
@@ -375,12 +365,6 @@ class _SettingsPageState extends State<SettingsPage>
               subtitle: l10n.tr('restoreBackupSub'),
               onTap: _showRestoreBackupSheet,
             ),
-            SettingsRow(
-              icon: Icons.article_outlined,
-              title: l10n.tr('errorLogs'),
-              subtitle: l10n.tr('errorLogsSub'),
-              onTap: _showErrorLogsSheet,
-            ),
           ],
         ),
         const SizedBox(height: 18),
@@ -388,22 +372,30 @@ class _SettingsPageState extends State<SettingsPage>
           title: l10n.tr('about'),
           children: [
             SettingsRow(
-              icon: Icons.share_rounded,
-              title: l10n.tr('shareMeloplay'),
-              subtitle: l10n.tr('shareMeloplaySub'),
-              onTap: _shareApp,
-            ),
-            SettingsRow(
-              icon: Icons.code_rounded,
-              title: l10n.tr('sourceCode'),
-              subtitle: 'github.com/incrediblesy/Meloplay',
-              onTap: () => _launchUrl('https://github.com/incrediblesy/Meloplay'),
+              icon: Icons.system_update_rounded,
+              title: l10n.tr('checkForUpdates'),
+              subtitle: _isCheckingUpdates
+                  ? l10n.tr('checkingForUpdates')
+                  : 'v${_packageInfo.version} (${_packageInfo.buildNumber}) • ${l10n.tr('checkForUpdatesSub')}',
+              onTap: _isCheckingUpdates ? null : _checkForUpdates,
             ),
             SettingsRow(
               icon: Icons.bug_report_outlined,
               title: l10n.tr('reportBug'),
               subtitle: l10n.tr('reportBugSub'),
               onTap: _reportBug,
+            ),
+            SettingsRow(
+              icon: Icons.article_outlined,
+              title: l10n.tr('errorLogs'),
+              subtitle: l10n.tr('errorLogsSub'),
+              onTap: _showErrorLogsSheet,
+            ),
+            SettingsRow(
+              icon: Icons.share_rounded,
+              title: l10n.tr('shareMeloplay'),
+              subtitle: l10n.tr('shareMeloplaySub'),
+              onTap: _shareApp,
             ),
             SettingsRow(
               icon: Icons.description_outlined,
@@ -415,21 +407,17 @@ class _SettingsPageState extends State<SettingsPage>
                 applicationVersion: _packageInfo.version,
               ),
             ),
-            SettingsRow(
-              icon: Icons.system_update_rounded,
-              title: l10n.tr('checkForUpdates'),
-              subtitle: _isCheckingUpdates
-                  ? l10n.tr('checkingForUpdates')
-                  : l10n.tr('checkForUpdatesSub'),
-              onTap: _isCheckingUpdates ? null : _checkForUpdates,
-            ),
-            SettingsRow(
-              icon: Icons.info_outline_rounded,
-              title: l10n.tr('version'),
-              subtitle: '${_packageInfo.version} (${_packageInfo.buildNumber})',
-              showChevron: false,
-            ),
           ],
+        ),
+        const SizedBox(height: 18),
+        DeveloperCard(
+          name: 'Shokh',
+          subtitle: 'Software Engineer',
+          followLabel: l10n.tr('follow'),
+          starLabel: l10n.tr('starRepo'),
+          onFollow: () => _launchUrl('https://github.com/incrediblesy'),
+          onStarRepo: () =>
+              _launchUrl('https://github.com/incrediblesy/Meloplay'),
         ),
       ],
     );

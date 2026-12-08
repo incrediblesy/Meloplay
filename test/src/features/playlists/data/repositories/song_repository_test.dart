@@ -64,33 +64,42 @@ void main() {
       );
     });
 
-    test('toggleFavorite updates storage and broadcasts on favoritesStream', () async {
-      final emitted = <Set<String>>[];
-      final sub = repo.favoritesStream.listen(emitted.add);
+    test(
+      'toggleFavorite updates storage and broadcasts on favoritesStream',
+      () async {
+        final emitted = <Set<String>>[];
+        final sub = repo.favoritesStream.listen(emitted.add);
 
-      expect(repo.isFavorite('1'), isFalse);
-      await repo.toggleFavorite('1');
-      expect(repo.isFavorite('1'), isTrue);
+        expect(repo.isFavorite('1'), isFalse);
+        await repo.toggleFavorite('1');
+        expect(repo.isFavorite('1'), isTrue);
 
-      await repo.toggleFavorite('1');
-      expect(repo.isFavorite('1'), isFalse);
+        await repo.toggleFavorite('1');
+        expect(repo.isFavorite('1'), isFalse);
 
-      await Future<void>.delayed(Duration.zero);
-      expect(emitted, [
-        {'1'},
-        <String>{},
-      ]);
-      await sub.cancel();
-    });
+        await Future<void>.delayed(Duration.zero);
+        expect(emitted, [
+          {'1'},
+          <String>{},
+        ]);
+        await sub.cancel();
+      },
+    );
 
     test('addToRecentlyPlayed deduplicates, preserves recency order, and caps at 50', () async {
       for (var i = 1; i <= 55; i++) {
         await repo.addToRecentlyPlayed(i.toString());
       }
-      expect(await repo.getRecentlyPlayedCount(), SongRepository.maxRecentlyPlayed);
+      expect(
+        await repo.getRecentlyPlayedCount(),
+        SongRepository.maxRecentlyPlayed,
+      );
 
       await repo.addToRecentlyPlayed('50');
-      expect(await repo.getRecentlyPlayedCount(), SongRepository.maxRecentlyPlayed);
+      expect(
+        await repo.getRecentlyPlayedCount(),
+        SongRepository.maxRecentlyPlayed,
+      );
     });
 
     test('getMostPlayedSongs sorts descending and getTotalPlaysForSongs ignores deleted ghost IDs', () async {

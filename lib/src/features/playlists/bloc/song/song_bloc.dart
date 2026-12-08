@@ -20,10 +20,7 @@ class SongBloc extends Bloc<SongEvent, SongState> {
 
   Stream<Set<String>> get favoritesStream => _repository.favoritesStream;
 
-  Future<void> _onDeleteSong(
-    DeleteSong event,
-    Emitter<SongState> emit,
-  ) async {
+  Future<void> _onDeleteSong(DeleteSong event, Emitter<SongState> emit) async {
     emit(DeleteSongInProgress());
     try {
       final deleted = await _repository.deleteSong(event.song);

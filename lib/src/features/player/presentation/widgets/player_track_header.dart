@@ -9,6 +9,7 @@ import 'package:meloplay/src/core/shared/layout/marquee_text.dart';
 import 'package:meloplay/src/core/shared/player/buttons/animated_favorite_button.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/song/song_bloc.dart';
+
 void openArtistFromPlayer(
   BuildContext context,
   MediaItem mediaItem,
@@ -89,11 +90,8 @@ class PlayerTrackHeader extends StatelessWidget {
                     Flexible(
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap: () => openArtistFromPlayer(
-                          context,
-                          mediaItem,
-                          songModel,
-                        ),
+                        onTap: () =>
+                            openArtistFromPlayer(context, mediaItem, songModel),
                         child: MarqueeText(
                           mediaItem.artist ??
                               AppLocalizations.of(context).tr('unknownArtist'),
@@ -153,4 +151,3 @@ class PlayerTrackHeader extends StatelessWidget {
     );
   }
 }
-

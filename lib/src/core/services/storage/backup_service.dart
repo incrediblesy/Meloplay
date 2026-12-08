@@ -404,7 +404,10 @@ class BackupService {
 
   /// Validates [rawJson] and computes matched/unmatched/skipped counts without
   /// mutating local storage.
-  Future<BackupRestorePreview> previewFromJson(String rawJson) async {
+  Future<BackupRestorePreview> previewFromJson(
+    String rawJson, {
+    BackupRestoreMode mode = BackupRestoreMode.merge,
+  }) async {
     final payload = decodeBackup(rawJson);
     await _playlistDb.init();
 
@@ -418,7 +421,9 @@ class BackupService {
     final cleanSettings = sanitizeSettings(payload.settings);
 
     final existing = await _playlistDb.getPlaylists();
-    final existingNames = existing.map((p) => p.playlist.toLowerCase()).toSet();
+    final existingNames = mode == BackupRestoreMode.replace
+        ? <String>{}
+        : existing.map((p) => p.playlist.toLowerCase()).toSet();
     var playlistsToImport = 0;
     var skippedPlaylists = 0;
     final seenNewNames = <String>{};
@@ -444,6 +449,13 @@ class BackupService {
     );
   }
 
+  /// Restores data from [rawJson].
+  /// - [BackupRestoreMode.merge]: unions favorites, merges play counts via max,
+  ///   applies validated settings, and imports only non-conflicting playlists.
+  /// - [BackupRestoreMode.replace]: replaces favorites and play counts with the
+  ///   imported values (even when empty), replaces all existing playlists with
+  ///   the imported playlists (with rollback snapshot on failure), and applies
+  ///   validated settings.
   Future<BackupRestoreSummary> restoreFromJson(
     String rawJson, {
     BackupRestoreMode mode = BackupRestoreMode.merge,
@@ -474,37 +486,42 @@ class BackupService {
       final cleanSettings = sanitizeSettings(payload.settings);
 
       final createdPlaylistIds = <int>[];
+      final deletedPlaylistsBackup = <({String name, List<SongModel> songs})>[];
       int restoredPlaylists = 0;
       int skippedPlaylists = 0;
       int unmatchedPlaylistTracks = 0;
 
       try {
-        if (favResult.matched.isNotEmpty) {
+        if (mode == BackupRestoreMode.replace) {
           snapshotKey(HiveBox.favoriteSongsKey);
-          final finalFavorites = mode == BackupRestoreMode.merge
-              ? _mergeFavorites(
-                  _storage.getValue<List<dynamic>>(
-                    HiveBox.favoriteSongsKey,
-                    defaultValue: const <String>[],
-                  ),
-                  favResult.matched,
-                )
-              : favResult.matched;
-          await _storage.setValue(HiveBox.favoriteSongsKey, finalFavorites);
-        }
+          await _storage.setValue(HiveBox.favoriteSongsKey, favResult.matched);
 
-        if (countsResult.matched.isNotEmpty) {
           snapshotKey(HiveBox.playCountsKey);
-          final finalCounts = mode == BackupRestoreMode.merge
-              ? _mergePlayCounts(
-                  _storage.getValue<Map<dynamic, dynamic>>(
-                    HiveBox.playCountsKey,
-                    defaultValue: const <String, int>{},
-                  ),
-                  countsResult.matched,
-                )
-              : countsResult.matched;
-          await _storage.setValue(HiveBox.playCountsKey, finalCounts);
+          await _storage.setValue(HiveBox.playCountsKey, countsResult.matched);
+        } else {
+          if (favResult.matched.isNotEmpty) {
+            snapshotKey(HiveBox.favoriteSongsKey);
+            final finalFavorites = _mergeFavorites(
+              _storage.getValue<List<dynamic>>(
+                HiveBox.favoriteSongsKey,
+                defaultValue: const <String>[],
+              ),
+              favResult.matched,
+            );
+            await _storage.setValue(HiveBox.favoriteSongsKey, finalFavorites);
+          }
+
+          if (countsResult.matched.isNotEmpty) {
+            snapshotKey(HiveBox.playCountsKey);
+            final finalCounts = _mergePlayCounts(
+              _storage.getValue<Map<dynamic, dynamic>>(
+                HiveBox.playCountsKey,
+                defaultValue: const <String, int>{},
+              ),
+              countsResult.matched,
+            );
+            await _storage.setValue(HiveBox.playCountsKey, finalCounts);
+          }
         }
 
         for (final entry in cleanSettings.entries) {
@@ -513,9 +530,21 @@ class BackupService {
         }
 
         final existing = await _playlistDb.getPlaylists();
-        final existingNames = existing
-            .map((p) => p.playlist.toLowerCase())
-            .toSet();
+        final existingNames = <String>{};
+        if (mode == BackupRestoreMode.replace) {
+          for (final oldPlaylist in existing) {
+            final oldSongs = await _playlistDb.getPlaylistSongs(oldPlaylist.id);
+            deletedPlaylistsBackup.add((
+              name: oldPlaylist.playlist,
+              songs: oldSongs,
+            ));
+          }
+          for (final oldPlaylist in existing) {
+            await _playlistDb.deletePlaylist(oldPlaylist.id);
+          }
+        } else {
+          existingNames.addAll(existing.map((p) => p.playlist.toLowerCase()));
+        }
 
         for (final playlist in payload.playlists) {
           if (playlist.name.isEmpty ||
@@ -548,6 +577,12 @@ class BackupService {
         }
         for (final id in createdPlaylistIds) {
           await _playlistDb.deletePlaylist(id);
+        }
+        for (final old in deletedPlaylistsBackup) {
+          final restoredId = await _playlistDb.createPlaylist(old.name);
+          for (final song in old.songs) {
+            await _playlistDb.addToPlaylist(restoredId, song);
+          }
         }
         rethrow;
       }

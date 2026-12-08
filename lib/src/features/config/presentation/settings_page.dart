@@ -182,8 +182,7 @@ class _SettingsPageState extends State<SettingsPage>
     try {
       await SharePlus.instance.share(
         ShareParams(
-          text:
-              'Check out Meloplay Music Player!\nhttps://github.com/incrediblesy/Meloplay/releases',
+          text: 'Check out Meloplay Music Player!\nhttps://github.com/incrediblesy/Meloplay/releases',
           subject: 'Meloplay Music Player',
         ),
       );
@@ -204,10 +203,7 @@ class _SettingsPageState extends State<SettingsPage>
     try {
       final file = await BackupService().writeBackupTempFile();
       await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile(file.path)],
-          subject: 'meloplay_backup.json',
-        ),
+        ShareParams(files: [XFile(file.path)], subject: 'meloplay_backup.json'),
       );
     } catch (e) {
       if (mounted) {

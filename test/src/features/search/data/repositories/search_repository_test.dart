@@ -108,17 +108,22 @@ void main() {
       );
     });
 
-    test('SearchRepository excludes blacklisted folders from all result types', () async {
-      await storage.setValue(HiveBox.excludedFoldersKey, ['/storage/WhatsApp']);
+    test(
+      'SearchRepository excludes blacklisted folders from all result types',
+      () async {
+        await storage.setValue(HiveBox.excludedFoldersKey, [
+          '/storage/WhatsApp',
+        ]);
 
-      final repo = SearchRepository(audioQuery: media, storage: storage);
-      final result = await repo.search('a');
+        final repo = SearchRepository(audioQuery: media, storage: storage);
+        final result = await repo.search('a');
 
-      expect(result.songs.map((s) => s.id).toList(), [1]);
-      expect(result.albums.map((a) => a.id).toList(), [100]);
-      expect(result.artists.map((a) => a.id).toList(), [10]);
-      expect(result.genres.map((g) => g.genre).toList(), ['Rock']);
-    });
+        expect(result.songs.map((s) => s.id).toList(), [1]);
+        expect(result.albums.map((a) => a.id).toList(), [100]);
+        expect(result.artists.map((a) => a.id).toList(), [10]);
+        expect(result.genres.map((g) => g.genre).toList(), ['Rock']);
+      },
+    );
 
     test('HomeRepository.getGenres filters by name on API < 30 and returns empty when all songs filtered', () async {
       await storage.setValue(HiveBox.excludedFoldersKey, ['/storage/WhatsApp']);

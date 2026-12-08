@@ -53,14 +53,20 @@ void main() {
       bloc.add(ToggleFavorite('2'));
       await expectLater(
         bloc.stream,
-        emitsInOrder([isA<ToggleFavoriteInProgress>(), isA<ToggleFavoriteSuccess>()]),
+        emitsInOrder([
+          isA<ToggleFavoriteInProgress>(),
+          isA<ToggleFavoriteSuccess>(),
+        ]),
       );
 
       repo.shouldThrow = true;
       bloc.add(ToggleFavorite('2'));
       await expectLater(
         bloc.stream,
-        emitsInOrder([isA<ToggleFavoriteInProgress>(), isA<ToggleFavoriteFailure>()]),
+        emitsInOrder([
+          isA<ToggleFavoriteInProgress>(),
+          isA<ToggleFavoriteFailure>(),
+        ]),
       );
     });
 

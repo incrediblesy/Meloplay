@@ -4,6 +4,7 @@ import 'package:meloplay/src/core/shared/player/buttons/play_pause_button.dart';
 import 'package:meloplay/src/core/shared/player/buttons/previous_button.dart';
 import 'package:meloplay/src/core/shared/player/buttons/repeat_button.dart';
 import 'package:meloplay/src/core/shared/player/buttons/shuffle_button.dart';
+
 class PlayerControlsRow extends StatelessWidget {
   const PlayerControlsRow({super.key});
 
@@ -55,4 +56,3 @@ class PlayerControlsRow extends StatelessWidget {
     );
   }
 }
-

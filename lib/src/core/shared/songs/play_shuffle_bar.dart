@@ -7,11 +7,7 @@ import 'package:meloplay/src/core/media/media_library.dart';
 
 /// Reusable Material 3 Shuffle + Play All action bar for song collections.
 class PlayShuffleBar extends StatelessWidget {
-  const PlayShuffleBar({
-    super.key,
-    required this.songs,
-    this.playLabel,
-  });
+  const PlayShuffleBar({super.key, required this.songs, this.playLabel});
 
   final List<SongModel> songs;
   final String? playLabel;

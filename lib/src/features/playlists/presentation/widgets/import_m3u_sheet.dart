@@ -32,9 +32,8 @@ class _ImportM3uSheetContentState extends State<ImportM3uSheetContent> {
     super.didChangeDependencies();
     if (!_initializedDefaultName) {
       _initializedDefaultName = true;
-      _nameController.text = AppLocalizations.of(
-        context,
-      ).tr('importedPlaylist');
+      _nameController.text = AppLocalizations.of(context)
+          .tr('importedPlaylist');
     }
   }
 
@@ -181,9 +180,7 @@ class _ImportM3uSheetContentState extends State<ImportM3uSheetContent> {
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
             labelText: l10n.tr('playlistName'),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
           ),
         ),
         const SizedBox(height: 12),
@@ -194,9 +191,7 @@ class _ImportM3uSheetContentState extends State<ImportM3uSheetContent> {
           minLines: 2,
           decoration: InputDecoration(
             hintText: l10n.tr('importM3uHint'),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
             suffixIcon: IconButton(
               icon: const Icon(Icons.content_paste_rounded, size: 20),
               tooltip: l10n.tr('paste'),

@@ -26,39 +26,54 @@ void main() {
         accent: AppAccents.monochrome,
         brightness: Brightness.light,
       );
-      expect(dark.colorScheme.primary.r, closeTo(dark.colorScheme.primary.g, 0.01));
-      expect(dark.colorScheme.primary.g, closeTo(dark.colorScheme.primary.b, 0.01));
-      expect(light.colorScheme.primary.r, closeTo(light.colorScheme.primary.g, 0.01));
-      expect(light.colorScheme.primary.g, closeTo(light.colorScheme.primary.b, 0.01));
+      expect(
+        dark.colorScheme.primary.r,
+        closeTo(dark.colorScheme.primary.g, 0.01),
+      );
+      expect(
+        dark.colorScheme.primary.g,
+        closeTo(dark.colorScheme.primary.b, 0.01),
+      );
+      expect(
+        light.colorScheme.primary.r,
+        closeTo(light.colorScheme.primary.g, 0.01),
+      );
+      expect(
+        light.colorScheme.primary.g,
+        closeTo(light.colorScheme.primary.b, 0.01),
+      );
     });
 
-    test('AppThemeData.build works for every accent in light, dark, and AMOLED', () {
-      for (final accent in AppAccents.values) {
-        final light = AppThemeData.build(
-          accent: accent,
-          brightness: Brightness.light,
-        );
-        final dark = AppThemeData.build(
-          accent: accent,
-          brightness: Brightness.dark,
-        );
-        final amoled = AppThemeData.build(
-          accent: accent,
-          brightness: Brightness.dark,
-          amoledBlack: true,
-        );
+    test(
+      'AppThemeData.build works for every accent in light, dark, and AMOLED',
+      () {
+        for (final accent in AppAccents.values) {
+          final light = AppThemeData.build(
+            accent: accent,
+            brightness: Brightness.light,
+          );
+          final dark = AppThemeData.build(
+            accent: accent,
+            brightness: Brightness.dark,
+          );
+          final amoled = AppThemeData.build(
+            accent: accent,
+            brightness: Brightness.dark,
+            amoledBlack: true,
+          );
 
-        expect(light.brightness, Brightness.light);
-        expect(light.extension<MeloplayThemeExtension>(), isNotNull);
-        expect(light.sliderTheme.activeTrackColor, isNot(Colors.white));
+          expect(light.brightness, Brightness.light);
+          expect(light.extension<MeloplayThemeExtension>(), isNotNull);
+          expect(light.sliderTheme.activeTrackColor, isNot(Colors.white));
 
-        expect(dark.brightness, Brightness.dark);
-        expect(dark.extension<MeloplayThemeExtension>()!.amoledBlack, false);
+          expect(dark.brightness, Brightness.dark);
+          expect(dark.extension<MeloplayThemeExtension>()!.amoledBlack, false);
 
-        expect(amoled.scaffoldBackgroundColor, const Color(0xFF000000));
-        expect(amoled.extension<MeloplayThemeExtension>()!.amoledBlack, true);
-      }
-    });
+          expect(amoled.scaffoldBackgroundColor, const Color(0xFF000000));
+          expect(amoled.extension<MeloplayThemeExtension>()!.amoledBlack, true);
+        }
+      },
+    );
 
     test('MeloplayThemeExtension lerp interpolates smoothly', () {
       final a = AppThemeData.build(

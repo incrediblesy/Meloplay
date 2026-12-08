@@ -44,7 +44,8 @@ class PlayPauseButton extends StatelessWidget {
               color: iconColor,
             ),
           ),
-          tooltip: AppLocalizations.of(context).tr(isPlaying ? 'pause' : 'play'),
+          tooltip: AppLocalizations.of(context)
+              .tr(isPlaying ? 'pause' : 'play'),
         );
       },
     );

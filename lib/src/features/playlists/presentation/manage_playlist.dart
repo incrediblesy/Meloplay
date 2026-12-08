@@ -152,154 +152,154 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
             }
           },
           child: ThemedScaffold(
-          title: widget.playlist.playlist,
-          actions: [
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: FilledButton(
-                onPressed: _isLoading || _isSaving || !_hasUnsavedChanges
-                    ? null
-                    : () => _saveChanges(allSongs),
-                style: FilledButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+            title: widget.playlist.playlist,
+            actions: [
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: FilledButton(
+                  onPressed: _isLoading || _isSaving || !_hasUnsavedChanges
+                      ? null
+                      : () => _saveChanges(allSongs),
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
                   ),
-                ),
-                child: _isSaving
-                    ? SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: colorScheme.onPrimary,
-                        ),
-                      )
-                    : Text(AppLocalizations.of(context).tr('save')),
-              ),
-            ),
-          ],
-          body: _isLoading
-              ? const Center(child: CircularProgressIndicator())
-              : Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-                      child: TextField(
-                        controller: _searchController,
-                        onChanged: (value) =>
-                            setState(() => _searchQuery = value.trim()),
-                        decoration: InputDecoration(
-                          hintText:
-                              AppLocalizations.of(context).tr('filterSongs'),
-                          prefixIcon: const Icon(Icons.search_rounded),
-                          suffixIcon: _searchQuery.isNotEmpty
-                              ? IconButton(
-                                  icon: const Icon(
-                                    Icons.close_rounded,
-                                    size: 18,
-                                  ),
-                                  onPressed: () {
-                                    _searchController.clear();
-                                    setState(() => _searchQuery = '');
-                                  },
-                                )
-                              : null,
-                          filled: true,
-                          fillColor: isDark
-                              ? Colors.white.withValues(alpha: 0.08)
-                              : Colors.black.withValues(alpha: 0.05),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: BorderSide.none,
+                  child: _isSaving
+                      ? SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: colorScheme.onPrimary,
                           ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            vertical: 10,
+                        )
+                      : Text(AppLocalizations.of(context).tr('save')),
+                ),
+              ),
+            ],
+            body: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                        child: TextField(
+                          controller: _searchController,
+                          onChanged: (value) =>
+                              setState(() => _searchQuery = value.trim()),
+                          decoration: InputDecoration(
+                            hintText: AppLocalizations.of(context)
+                                .tr('filterSongs'),
+                            prefixIcon: const Icon(Icons.search_rounded),
+                            suffixIcon: _searchQuery.isNotEmpty
+                                ? IconButton(
+                                    icon: const Icon(
+                                      Icons.close_rounded,
+                                      size: 18,
+                                    ),
+                                    onPressed: () {
+                                      _searchController.clear();
+                                      setState(() => _searchQuery = '');
+                                    },
+                                  )
+                                : null,
+                            filled: true,
+                            fillColor: isDark
+                                ? Colors.white.withValues(alpha: 0.08)
+                                : Colors.black.withValues(alpha: 0.05),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: BorderSide.none,
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 10,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              '${_selectedSongIds.length} ${AppLocalizations.of(context).tr('selected')}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: colorScheme.onSurface.withValues(
-                                  alpha: 0.65,
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${_selectedSongIds.length} ${AppLocalizations.of(context).tr('selected')}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: colorScheme.onSurface.withValues(
+                                    alpha: 0.65,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          TextButton(
-                            onPressed: () {
-                              setState(() {
-                                final allVisibleSelected = filteredSongs.every(
-                                  (s) => _selectedSongIds.contains(s.id),
-                                );
-                                if (allVisibleSelected) {
-                                  for (final s in filteredSongs) {
-                                    _selectedSongIds.remove(s.id);
+                            const SizedBox(width: 8),
+                            TextButton(
+                              onPressed: () {
+                                setState(() {
+                                  final allVisibleSelected = filteredSongs
+                                      .every(
+                                        (s) => _selectedSongIds.contains(s.id),
+                                      );
+                                  if (allVisibleSelected) {
+                                    for (final s in filteredSongs) {
+                                      _selectedSongIds.remove(s.id);
+                                    }
+                                  } else {
+                                    for (final s in filteredSongs) {
+                                      _selectedSongIds.add(s.id);
+                                    }
                                   }
-                                } else {
-                                  for (final s in filteredSongs) {
-                                    _selectedSongIds.add(s.id);
-                                  }
-                                }
-                              });
-                            },
-                            child: Text(
-                              AppLocalizations.of(context).tr('toggleAll'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: filteredSongs.isEmpty
-                          ? EmptyStateView(
-                              icon: Icons.music_off_rounded,
-                              title: AppLocalizations.of(
-                                context,
-                              ).tr('noMatchingSongs'),
-                            )
-                          : ListView.builder(
-                              keyboardDismissBehavior:
-                                  ScrollViewKeyboardDismissBehavior.onDrag,
-                              physics: const BouncingScrollPhysics(),
-                              padding: const EdgeInsets.only(bottom: 24),
-                              itemCount: filteredSongs.length,
-                              itemBuilder: (context, index) {
-                                final song = filteredSongs[index];
-                                final selected = _selectedSongIds.contains(
-                                  song.id,
-                                );
-                                return SongListTile(
-                                  song: song,
-                                  songs: filteredSongs,
-                                  isSelectionMode: true,
-                                  isSelected: selected,
-                                  onSelectionChanged: (_) {
-                                    setState(() {
-                                      if (!_selectedSongIds.add(song.id)) {
-                                        _selectedSongIds.remove(song.id);
-                                      }
-                                    });
-                                  },
-                                );
+                                });
                               },
+                              child: Text(
+                                AppLocalizations.of(context).tr('toggleAll'),
+                              ),
                             ),
-                    ),
-                  ],
-                ),
-        ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: filteredSongs.isEmpty
+                            ? EmptyStateView(
+                                icon: Icons.music_off_rounded,
+                                title: AppLocalizations.of(context)
+                                    .tr('noMatchingSongs'),
+                              )
+                            : ListView.builder(
+                                keyboardDismissBehavior:
+                                    ScrollViewKeyboardDismissBehavior.onDrag,
+                                physics: const BouncingScrollPhysics(),
+                                padding: const EdgeInsets.only(bottom: 24),
+                                itemCount: filteredSongs.length,
+                                itemBuilder: (context, index) {
+                                  final song = filteredSongs[index];
+                                  final selected = _selectedSongIds.contains(
+                                    song.id,
+                                  );
+                                  return SongListTile(
+                                    song: song,
+                                    songs: filteredSongs,
+                                    isSelectionMode: true,
+                                    isSelected: selected,
+                                    onSelectionChanged: (_) {
+                                      setState(() {
+                                        if (!_selectedSongIds.add(song.id)) {
+                                          _selectedSongIds.remove(song.id);
+                                        }
+                                      });
+                                    },
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
+                  ),
+          ),
         );
       },
     );

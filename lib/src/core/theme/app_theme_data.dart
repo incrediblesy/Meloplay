@@ -148,8 +148,6 @@ class AppThemeData {
   }
 
   /// Default dark theme helper.
-  static ThemeData getTheme() => build(
-    accent: AppAccents.violet,
-    brightness: Brightness.dark,
-  );
+  static ThemeData getTheme() =>
+      build(accent: AppAccents.violet, brightness: Brightness.dark);
 }

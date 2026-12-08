@@ -42,6 +42,12 @@ class MainActivity : AudioServiceActivity() {
         super.onCreate(savedInstanceState)
         // Preserve system adaptive refresh rate policy by default instead of
         // forcing max refresh rate on all screens.
+        fileIoExecutor.execute {
+            try {
+                Id3TagEditor.recoverPendingWrites(applicationContext)
+            } catch (_: Exception) {
+            }
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

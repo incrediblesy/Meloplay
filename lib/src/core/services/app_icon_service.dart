@@ -23,7 +23,9 @@ enum AppIconVariant {
 class AppIconService {
   AppIconService._();
 
-  static const MethodChannel _channel = MethodChannel('com.sy.meloplay/app_icon');
+  static const MethodChannel _channel = MethodChannel(
+    'com.sy.meloplay/app_icon',
+  );
 
   static Future<AppIconVariant> getCurrentIcon() async {
     try {

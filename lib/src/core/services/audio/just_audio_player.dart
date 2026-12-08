@@ -64,6 +64,21 @@ class JustAudioPlayer implements MusicPlayer {
   double _targetVolume = 1.0;
   bool _isDucked = false;
   bool _resumeAfterInterruption = false;
+  Future<void> _queueOpChain = Future<void>.value();
+
+  /// Serializes queue mutations and loads so concurrent calls cannot interleave
+  /// or leave observable queue state out of sync with ExoPlayer.
+  Future<T> _runSerializedQueueOp<T>(Future<T> Function() op) {
+    final completer = Completer<T>();
+    _queueOpChain = _queueOpChain.then((_) async {
+      try {
+        completer.complete(await op());
+      } catch (e, st) {
+        completer.completeError(e, st);
+      }
+    });
+    return completer.future;
+  }
 
   double get _effectiveVolume => _isDucked
       ? (_targetVolume * 0.3).clamp(0.0, _targetVolume)
@@ -108,33 +123,46 @@ class JustAudioPlayer implements MusicPlayer {
   int get queueSize => _currentPlaylist.length;
 
   @override
-  Future<void> addToQueue(SongModel song) async {
+  Future<void> addToQueue(SongModel song) => _runSerializedQueueOp(() async {
     final existingIndex = _currentPlaylist.indexWhere((s) => s.id == song.id);
 
     if (existingIndex != -1) {
-      await moveInQueue(existingIndex, _currentPlaylist.length - 1);
+      await _moveInQueueUnlocked(existingIndex, _currentPlaylist.length - 1);
       return;
     }
 
     final newSource = _convertSingleToAudioSource(song);
     if (newSource == null) return;
 
+    await _player.addAudioSource(newSource);
     _currentPlaylist.add(song);
     _queueController.add(List.unmodifiable(_currentPlaylist));
-    await _player.addAudioSource(newSource);
     _syncHandlerQueue();
     await savePlaylist();
-  }
+  });
 
   @override
-  Future<void> addToQueueNext(SongModel song) async {
+  Future<void> addToQueueNext(
+    SongModel song,
+  ) => _runSerializedQueueOp(() async {
     final currentIdx = _player.currentIndex;
     if (currentIdx == null) {
-      await addToQueue(song);
+      final existingIndex = _currentPlaylist.indexWhere((s) => s.id == song.id);
+      if (existingIndex != -1) {
+        await _moveInQueueUnlocked(existingIndex, _currentPlaylist.length - 1);
+        return;
+      }
+      final newSource = _convertSingleToAudioSource(song);
+      if (newSource == null) return;
+      await _player.addAudioSource(newSource);
+      _currentPlaylist.add(song);
+      _queueController.add(List.unmodifiable(_currentPlaylist));
+      _syncHandlerQueue();
+      await savePlaylist();
       return;
     }
 
-    final insertIndex = currentIdx + 1;
+    final insertIndex = (currentIdx + 1).clamp(0, _currentPlaylist.length);
     final existingIndex = _currentPlaylist.indexWhere((s) => s.id == song.id);
 
     if (existingIndex != -1) {
@@ -143,7 +171,7 @@ class JustAudioPlayer implements MusicPlayer {
       final targetIndex = existingIndex < insertIndex
           ? insertIndex - 1
           : insertIndex;
-      await moveInQueue(existingIndex, targetIndex);
+      await _moveInQueueUnlocked(existingIndex, targetIndex);
       return;
     }
 
@@ -155,10 +183,10 @@ class JustAudioPlayer implements MusicPlayer {
     _queueController.add(List.unmodifiable(_currentPlaylist));
     _syncHandlerQueue();
     await savePlaylist();
-  }
+  });
 
   @override
-  Future<void> removeFromQueue(int index) async {
+  Future<void> removeFromQueue(int index) => _runSerializedQueueOp(() async {
     if (index < 0 || index >= _currentPlaylist.length) return;
 
     await _player.removeAudioSourceAt(index);
@@ -166,7 +194,7 @@ class JustAudioPlayer implements MusicPlayer {
     _queueController.add(List.unmodifiable(_currentPlaylist));
     _syncHandlerQueue();
     await savePlaylist();
-  }
+  });
 
   @override
   Future<void> removeSongById(int songId) async {
@@ -180,8 +208,7 @@ class JustAudioPlayer implements MusicPlayer {
     await removeFromQueue(index);
   }
 
-  @override
-  Future<void> moveInQueue(int oldIndex, int newIndex) async {
+  Future<void> _moveInQueueUnlocked(int oldIndex, int newIndex) async {
     if (oldIndex == newIndex) return;
     if (oldIndex < 0 || oldIndex >= _currentPlaylist.length) return;
     if (newIndex < 0 || newIndex >= _currentPlaylist.length) return;
@@ -195,14 +222,18 @@ class JustAudioPlayer implements MusicPlayer {
   }
 
   @override
-  Future<void> clearQueue() async {
+  Future<void> moveInQueue(int oldIndex, int newIndex) =>
+      _runSerializedQueueOp(() => _moveInQueueUnlocked(oldIndex, newIndex));
+
+  @override
+  Future<void> clearQueue() => _runSerializedQueueOp(() async {
     await _player.stop();
+    await _player.setAudioSources(const []);
     _currentPlaylist.clear();
     _queueController.add(const []);
-    await _player.setAudioSources([]);
     _syncHandlerQueue();
     await savePlaylist();
-  }
+  });
 
   // ==================== INIT & LOAD METHODS ====================
 
@@ -479,29 +510,28 @@ class JustAudioPlayer implements MusicPlayer {
     MediaItem mediaItem,
     List<SongModel> playlist, {
     bool play = true,
-  }) async {
+  }) => _runSerializedQueueOp(() async {
     _hasUserLoaded = true;
     _restoredIndex = null;
     _restoredPosition = null;
     await _ensureAudioService();
     _isLoadingSequence = true;
     try {
-      final playableSongs = playlist
-          .where((s) => s.uri != null && s.uri!.isNotEmpty)
-          .toList();
-      _currentPlaylist = playableSongs;
-      _queueController.add(List.unmodifiable(_currentPlaylist));
+      // Build validated track/source pairs once before mutating observable state.
+      final validSongs = <SongModel>[];
+      final sources = <AudioSource>[];
+      for (final song in playlist) {
+        final source = _convertSingleToAudioSource(song);
+        if (source != null) {
+          validSongs.add(song);
+          sources.add(source);
+        }
+      }
 
-      final sources = _convertToAudioSources(_currentPlaylist);
-      final initialIndex = _currentPlaylist.indexWhere(
+      final initialIndex = validSongs.indexWhere(
         (song) => song.id.toString() == mediaItem.id,
       );
       final safeIndex = initialIndex >= 0 ? initialIndex : 0;
-
-      _playCountTracker.reset();
-      if (play) {
-        _lastRecentSongId = null;
-      }
 
       if (sources.isNotEmpty) {
         await _player.setAudioSources(
@@ -512,6 +542,14 @@ class JustAudioPlayer implements MusicPlayer {
         unawaited(_restoreEqualizerSettings());
       } else {
         await _player.setAudioSources(const []);
+      }
+
+      // Commit observable queue state ONLY after ExoPlayer confirms success.
+      _currentPlaylist = validSongs;
+      _queueController.add(List.unmodifiable(_currentPlaylist));
+      _playCountTracker.reset();
+      if (play) {
+        _lastRecentSongId = null;
       }
 
       _syncHandlerQueue(currentIndex: initialIndex >= 0 ? initialIndex : null);
@@ -531,7 +569,7 @@ class JustAudioPlayer implements MusicPlayer {
     } finally {
       _isLoadingSequence = false;
     }
-  }
+  });
 
   @override
   Future<void> savePlaylist() async {

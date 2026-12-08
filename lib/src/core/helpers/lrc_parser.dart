@@ -11,7 +11,9 @@ class LrcLine {
 class LrcParser {
   const LrcParser._();
 
-  static final RegExp _tagRegex = RegExp(r'\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]');
+  static final RegExp _tagRegex = RegExp(
+    r'\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]',
+  );
 
   /// Parses raw `.lrc` text into chronologically sorted [LrcLine] entries.
   static List<LrcLine> parse(String content) {

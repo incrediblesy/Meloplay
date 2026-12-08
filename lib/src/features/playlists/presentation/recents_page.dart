@@ -48,7 +48,9 @@ class _RecentsPageState extends State<RecentsPage> {
       },
       child: BlocBuilder<RecentsBloc, RecentsState>(
         builder: (context, state) {
-          final songs = state is RecentsLoaded ? state.songs : const <SongModel>[];
+          final songs = state is RecentsLoaded
+              ? state.songs
+              : const <SongModel>[];
           return SmartCollectionScaffold(
             title: l10n.tr('recentlyPlayed'),
             icon: Icons.history_rounded,

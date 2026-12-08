@@ -85,10 +85,10 @@ Future<void> showCollectionActionsSheet({
               if (!context.mounted) return;
               if (songs.isEmpty) {
                 AppSnackBar.show(
-      context,
-      AppLocalizations.of(context).tr('noSongsFound'),
-      isError: true,
-    );
+                  context,
+                  AppLocalizations.of(context).tr('noSongsFound'),
+                  isError: true,
+                );
                 return;
               }
               for (final song in songs.reversed) {
@@ -111,10 +111,10 @@ Future<void> showCollectionActionsSheet({
               if (!context.mounted) return;
               if (songs.isEmpty) {
                 AppSnackBar.show(
-      context,
-      AppLocalizations.of(context).tr('noSongsFound'),
-      isError: true,
-    );
+                  context,
+                  AppLocalizations.of(context).tr('noSongsFound'),
+                  isError: true,
+                );
                 return;
               }
               for (final song in songs) {
@@ -149,10 +149,7 @@ class _ActionTile extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     return ListTile(
       leading: Icon(icon, color: colorScheme.primary),
-      title: Text(
-        label,
-        style: const TextStyle(fontWeight: FontWeight.w600),
-      ),
+      title: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       onTap: onTap,
     );

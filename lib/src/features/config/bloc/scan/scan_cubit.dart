@@ -9,15 +9,11 @@ class ScanCubit extends Cubit<ScanState> {
 
   final AppStorage _storage;
 
-  int get minDurationSec => _storage.getValue<int>(
-    HiveBox.minSongDurationKey,
-    defaultValue: 0,
-  );
+  int get minDurationSec =>
+      _storage.getValue<int>(HiveBox.minSongDurationKey, defaultValue: 0);
 
-  int get minSizeKb => _storage.getValue<int>(
-    HiveBox.minSongSizeKey,
-    defaultValue: 0,
-  );
+  int get minSizeKb =>
+      _storage.getValue<int>(HiveBox.minSongSizeKey, defaultValue: 0);
 
   List<String> get excludedFolders {
     final raw = _storage.getValue<List<dynamic>>(

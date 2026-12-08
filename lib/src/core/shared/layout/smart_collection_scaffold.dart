@@ -110,7 +110,9 @@ class _SmartCollectionScaffoldState extends State<SmartCollectionScaffold> {
   List<SongModel> get _selectedSongs =>
       widget.songs.where((s) => _selectedIds.contains(s.id)).toList();
 
-  Future<void> _runBulkAction(Future<bool> Function(List<SongModel>) action) async {
+  Future<void> _runBulkAction(
+    Future<bool> Function(List<SongModel>) action,
+  ) async {
     if (_isBulkBusy) return;
     final selected = _selectedSongs;
     if (selected.isEmpty) return;

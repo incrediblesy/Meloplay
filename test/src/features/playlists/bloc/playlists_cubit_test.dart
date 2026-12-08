@@ -53,17 +53,20 @@ void main() {
 
     tearDown(() => cubit.close());
 
-    test('createPlaylist, queryPlaylists, and deletePlaylist update state', () async {
-      await cubit.createPlaylist('Workout');
-      expect(cubit.state, isA<PlaylistsLoaded>());
-      final loaded = cubit.state as PlaylistsLoaded;
-      expect(loaded.playlists.length, 1);
-      expect(loaded.playlists.first.playlist, 'Workout');
+    test(
+      'createPlaylist, queryPlaylists, and deletePlaylist update state',
+      () async {
+        await cubit.createPlaylist('Workout');
+        expect(cubit.state, isA<PlaylistsLoaded>());
+        final loaded = cubit.state as PlaylistsLoaded;
+        expect(loaded.playlists.length, 1);
+        expect(loaded.playlists.first.playlist, 'Workout');
 
-      await cubit.deletePlaylist(loaded.playlists.first.id);
-      expect(cubit.state, isA<PlaylistsLoaded>());
-      expect((cubit.state as PlaylistsLoaded).playlists, isEmpty);
-    });
+        await cubit.deletePlaylist(loaded.playlists.first.id);
+        expect(cubit.state, isA<PlaylistsLoaded>());
+        expect((cubit.state as PlaylistsLoaded).playlists, isEmpty);
+      },
+    );
 
     test('renamePlaylist emits PlaylistUpdated', () async {
       await cubit.createPlaylist('Chill');
@@ -73,7 +76,10 @@ void main() {
       expect(cubit.state, isA<PlaylistUpdated>());
 
       await cubit.queryPlaylists();
-      expect((cubit.state as PlaylistsLoaded).playlists.first.playlist, 'Late Night');
+      expect(
+        (cubit.state as PlaylistsLoaded).playlists.first.playlist,
+        'Late Night',
+      );
     });
   });
 }

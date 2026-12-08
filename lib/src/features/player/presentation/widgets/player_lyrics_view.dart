@@ -221,7 +221,8 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
     final l10n = AppLocalizations.of(context);
     final targetSongId = widget.song.id;
     final targetStorageKey = _storageKey;
-    final initialText = _plainLyrics ??
+    final initialText =
+        _plainLyrics ??
         _lines
             .map(
               (l) =>
@@ -601,8 +602,9 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
             selector: (state) => state.position,
             builder: (context, position) {
               final rawEffective = position + Duration(milliseconds: _offsetMs);
-              final effectivePos =
-                  rawEffective.isNegative ? Duration.zero : rawEffective;
+              final effectivePos = rawEffective.isNegative
+                  ? Duration.zero
+                  : rawEffective;
               final activeIdx = LrcParser.activeLineIndex(_lines, effectivePos);
               _syncLineKeys(_lines.length);
               WidgetsBinding.instance.addPostFrameCallback(

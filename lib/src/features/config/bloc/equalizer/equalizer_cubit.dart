@@ -216,8 +216,9 @@ class EqualizerCubit extends Cubit<EqualizerState> {
     final updated = Map<String, List<double>>.from(state.customPresets)
       ..remove(name);
     await _persistCustomPresets(updated);
-    final nextSelected =
-        state.selectedPreset == name ? 'Custom' : state.selectedPreset;
+    final nextSelected = state.selectedPreset == name
+        ? 'Custom'
+        : state.selectedPreset;
     if (nextSelected != state.selectedPreset) {
       await _storage.setValue(HiveBox.equalizerPresetKey, nextSelected);
     }

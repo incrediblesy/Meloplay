@@ -3,11 +3,7 @@ import 'package:meloplay/src/core/theme/theme_colors.dart';
 
 /// Grouped card container with a section title for Settings rows.
 class SettingsGroup extends StatelessWidget {
-  const SettingsGroup({
-    super.key,
-    required this.title,
-    required this.children,
-  });
+  const SettingsGroup({super.key, required this.title, required this.children});
 
   final String title;
   final List<Widget> children;

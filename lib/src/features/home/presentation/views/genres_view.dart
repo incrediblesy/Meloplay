@@ -250,9 +250,9 @@ class _GenreCard extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
-          onTap: () => Navigator.of(
-            context,
-          ).pushNamed(AppRouter.genreRoute, arguments: genre),
+          onTap: () =>
+              Navigator.of(context)
+                  .pushNamed(AppRouter.genreRoute, arguments: genre),
           onLongPress: () => showCollectionActionsSheet(
             context: context,
             title: genre.genre,
@@ -332,9 +332,8 @@ class _GenreCard extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11.5,
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurface.withValues(alpha: 0.65),
+                                color: Theme.of(context).colorScheme.onSurface
+                                    .withValues(alpha: 0.65),
                               ),
                             ),
                           ],

@@ -131,9 +131,7 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar>
                             sourceRect: _measureBarRect(),
                           );
                         }
-                        _activeDrag!.update(
-                          -details.delta.dy / screenHeight,
-                        );
+                        _activeDrag!.update(-details.delta.dy / screenHeight);
                       },
                       onVerticalDragEnd: (details) {
                         final drag = _activeDrag;
@@ -239,9 +237,8 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar>
                                         const SizedBox(height: 1.5),
                                         MarqueeText(
                                           mediaItem.artist ??
-                                              AppLocalizations.of(
-                                                context,
-                                              ).tr('unknownArtist'),
+                                              AppLocalizations.of(context)
+                                                  .tr('unknownArtist'),
                                           style: TextStyle(
                                             fontSize: 12,
                                             color: colorScheme.onSurface
@@ -253,75 +250,18 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar>
                                   ),
                                 ),
                               ),
-                            const SizedBox(width: 4),
-                            IconButton(
-                              onPressed: () {
-                                HapticFeedback.selectionClick();
-                                context.read<PlayerBloc>().add(
-                                  const PlayerPrevious(),
-                                );
-                              },
-                              icon: const Icon(Icons.skip_previous_rounded),
-                              iconSize: 21,
-                              tooltip: AppLocalizations.of(
-                                context,
-                              ).tr('previous'),
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 32,
-                                minHeight: 32,
-                              ),
-                            ),
-                            Container(
-                              width: 42,
-                              height: 42,
-                              margin: const EdgeInsets.symmetric(horizontal: 3),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: accent.withValues(
-                                  alpha: isDark ? 0.28 : 0.16,
-                                ),
-                              ),
-                              child: PlayPauseButton(
-                                width: 22,
-                                color: colorScheme.onSurface,
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints.tightFor(
-                                  width: 42,
-                                  height: 42,
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              onPressed: () {
-                                HapticFeedback.selectionClick();
-                                context.read<PlayerBloc>().add(PlayerNext());
-                              },
-                              icon: const Icon(Icons.skip_next_rounded),
-                              iconSize: 21,
-                              tooltip: AppLocalizations.of(context).tr('next'),
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 32,
-                                minHeight: 32,
-                              ),
-                            ),
-                            if (ModalRoute.of(context)?.settings.name !=
-                                AppRouter.queueRoute)
+                              const SizedBox(width: 4),
                               IconButton(
                                 onPressed: () {
                                   HapticFeedback.selectionClick();
-                                  Navigator.of(
-                                    context,
-                                  ).pushNamed(AppRouter.queueRoute);
+                                  context.read<PlayerBloc>().add(
+                                    const PlayerPrevious(),
+                                  );
                                 },
-                                icon: const Icon(Icons.queue_music_rounded),
-                                iconSize: 20,
-                                tooltip: AppLocalizations.of(
-                                  context,
-                                ).tr('playQueue'),
+                                icon: const Icon(Icons.skip_previous_rounded),
+                                iconSize: 21,
+                                tooltip: AppLocalizations.of(context)
+                                    .tr('previous'),
                                 visualDensity: VisualDensity.compact,
                                 padding: EdgeInsets.zero,
                                 constraints: const BoxConstraints(
@@ -329,6 +269,63 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar>
                                   minHeight: 32,
                                 ),
                               ),
+                              Container(
+                                width: 42,
+                                height: 42,
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: accent.withValues(
+                                    alpha: isDark ? 0.28 : 0.16,
+                                  ),
+                                ),
+                                child: PlayPauseButton(
+                                  width: 22,
+                                  color: colorScheme.onSurface,
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints.tightFor(
+                                    width: 42,
+                                    height: 42,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                onPressed: () {
+                                  HapticFeedback.selectionClick();
+                                  context.read<PlayerBloc>().add(PlayerNext());
+                                },
+                                icon: const Icon(Icons.skip_next_rounded),
+                                iconSize: 21,
+                                tooltip: AppLocalizations.of(context)
+                                    .tr('next'),
+                                visualDensity: VisualDensity.compact,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                  minWidth: 32,
+                                  minHeight: 32,
+                                ),
+                              ),
+                              if (ModalRoute.of(context)?.settings.name !=
+                                  AppRouter.queueRoute)
+                                IconButton(
+                                  onPressed: () {
+                                    HapticFeedback.selectionClick();
+                                    Navigator.of(context)
+                                        .pushNamed(AppRouter.queueRoute);
+                                  },
+                                  icon: const Icon(Icons.queue_music_rounded),
+                                  iconSize: 20,
+                                  tooltip: AppLocalizations.of(context)
+                                      .tr('playQueue'),
+                                  visualDensity: VisualDensity.compact,
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 32,
+                                    minHeight: 32,
+                                  ),
+                                ),
                             ],
                           ),
                         ),
@@ -406,8 +403,9 @@ class _MiniProgressBarState extends State<_MiniProgressBar> {
         builder: (context, state) {
           final totalMs = state.duration.inMilliseconds;
           final posMs = state.position.inMilliseconds;
-          final liveProgress =
-              totalMs > 0 ? (posMs / totalMs).clamp(0.0, 1.0) : 0.0;
+          final liveProgress = totalMs > 0
+              ? (posMs / totalMs).clamp(0.0, 1.0)
+              : 0.0;
           if (_pendingSeekProgress != null &&
               (liveProgress - _pendingSeekProgress!).abs() < 0.03) {
             _pendingSeekProgress = null;
@@ -468,7 +466,13 @@ class _MiniProgressBarState extends State<_MiniProgressBar> {
                         ),
                         Positioned(
                           left: (width * progress - (isDragging ? 6.0 : 4.0))
-                              .clamp(0.0, (width - (isDragging ? 12.0 : 8.0)).clamp(0.0, double.infinity)),
+                              .clamp(
+                                0.0,
+                                (width - (isDragging ? 12.0 : 8.0)).clamp(
+                                  0.0,
+                                  double.infinity,
+                                ),
+                              ),
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 120),
                             width: isDragging ? 12 : 8,

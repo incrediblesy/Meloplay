@@ -487,5 +487,73 @@ void main() {
         {'500': 10, '1': 4},
       );
     });
+
+    test('replace mode replaces playlists, favorites, and play counts even when empty', () async {
+      final storage = FakeAppStorage();
+      final db = _InMemoryPlaylistDB();
+      await storage.setValue(HiveBox.favoriteSongsKey, ['10', '20']);
+      await storage.setValue(HiveBox.playCountsKey, {'10': 8});
+      final oldId = await db.createPlaylist('Chill');
+      await db.addToPlaylist(oldId, SongModel({'_id': 10, 'title': 'Old'}));
+      await db.createPlaylist('ToBeRemoved');
+
+      final rawJson = BackupService.encodeBackup(
+        const BackupPayload(
+          version: 1,
+          exportedAt: '2026-12-09T00:00:00Z',
+          favoriteIds: [],
+          playCounts: {},
+          settings: {},
+          playlists: [
+            BackupPlaylist(
+              name: 'Chill',
+              songs: [
+                {'_id': 99, 'title': 'New Track', '_data': '/new.mp3'},
+              ],
+            ),
+          ],
+        ),
+      );
+
+      final service = BackupService(
+        storage: storage,
+        playlistDb: db,
+        loadLibrarySongs: () async => [
+          SongModel({'_id': 99, 'title': 'New Track', '_data': '/new.mp3'}),
+        ],
+      );
+
+      final preview = await service.previewFromJson(
+        rawJson,
+        mode: BackupRestoreMode.replace,
+      );
+      expect(preview.playlistsToImport, 1);
+      expect(preview.skippedPlaylistsCount, 0);
+
+      final summary = await service.restoreFromJson(
+        rawJson,
+        mode: BackupRestoreMode.replace,
+      );
+      expect(summary.playlistsCount, 1);
+      expect(summary.favoritesCount, 0);
+      expect(
+        storage.getValue<List<dynamic>>(
+          HiveBox.favoriteSongsKey,
+          defaultValue: const ['nonempty'],
+        ),
+        isEmpty,
+      );
+      expect(
+        storage.getValue<Map<dynamic, dynamic>>(
+          HiveBox.playCountsKey,
+          defaultValue: const {'nonempty': 1},
+        ),
+        isEmpty,
+      );
+      final playlists = await db.getPlaylists();
+      expect(playlists.map((p) => p.playlist).toList(), ['Chill']);
+      final chillSongs = await db.getPlaylistSongs(playlists.single.id);
+      expect(chillSongs.single.id, 99);
+    });
   });
 }

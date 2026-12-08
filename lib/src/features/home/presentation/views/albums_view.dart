@@ -118,7 +118,9 @@ class _AlbumsViewState extends State<AlbumsView>
       onSelected: (value) {
         setState(() => _sort = value);
         if (sl.isRegistered<AppStorage>()) {
-          unawaited(sl<AppStorage>().setValue(HiveBox.albumsSortKey, value.index));
+          unawaited(
+            sl<AppStorage>().setValue(HiveBox.albumsSortKey, value.index),
+          );
         }
       },
     );
@@ -259,9 +261,9 @@ class _AlbumCard extends StatelessWidget {
 
     return InkWell(
       borderRadius: BorderRadius.circular(14),
-      onTap: () => Navigator.of(
-        context,
-      ).pushNamed(AppRouter.albumRoute, arguments: album),
+      onTap: () =>
+          Navigator.of(context)
+              .pushNamed(AppRouter.albumRoute, arguments: album),
       onLongPress: () => showCollectionActionsSheet(
         context: context,
         title: album.album,
@@ -365,9 +367,9 @@ class _AlbumListTile extends StatelessWidget {
 
     return InkWell(
       borderRadius: BorderRadius.circular(14),
-      onTap: () => Navigator.of(
-        context,
-      ).pushNamed(AppRouter.albumRoute, arguments: album),
+      onTap: () =>
+          Navigator.of(context)
+              .pushNamed(AppRouter.albumRoute, arguments: album),
       onLongPress: () => showCollectionActionsSheet(
         context: context,
         title: album.album,

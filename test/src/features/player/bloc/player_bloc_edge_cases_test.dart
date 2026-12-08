@@ -206,68 +206,62 @@ void main() {
       await player.dispose();
     });
 
-    test(
-      'tapping a song while PlayerInit is still in-flight is never overwritten by slow init()',
-      () async {
-        player.initCompleter = Completer<void>();
-        final oldSaved = [_song(1, 'Old Saved Track')];
-        final userTapped = [_song(2, 'User Tapped Track')];
+    test('tapping a song while PlayerInit is still in-flight is never overwritten by slow init()', () async {
+      player.initCompleter = Completer<void>();
+      final oldSaved = [_song(1, 'Old Saved Track')];
+      final userTapped = [_song(2, 'User Tapped Track')];
 
-        // Start cold-start init (slow).
-        bloc.add(PlayerInit());
-        await Future<void>.delayed(Duration.zero);
+      // Start cold-start init (slow).
+      bloc.add(PlayerInit());
+      await Future<void>.delayed(Duration.zero);
 
-        // User taps a song before init() finishes.
-        bloc.add(
-          PlayerLoadPlaylist(
-            mediaItem: player.getMediaItemFromSong(userTapped.first),
-            playlist: userTapped,
-          ),
-        );
-        await Future<void>.delayed(Duration.zero);
+      // User taps a song before init() finishes.
+      bloc.add(
+        PlayerLoadPlaylist(
+          mediaItem: player.getMediaItemFromSong(userTapped.first),
+          playlist: userTapped,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
 
-        // Now slow init finishes with old saved queue still referenced.
-        player.currentQueue = oldSaved;
-        player.songIndex = 0;
-        player.initCompleter!.complete();
-        await Future<void>.delayed(const Duration(milliseconds: 10));
+      // Now slow init finishes with old saved queue still referenced.
+      player.currentQueue = oldSaved;
+      player.songIndex = 0;
+      player.initCompleter!.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
 
-        // User's tapped song must remain active!
-        expect(bloc.state.currentSong?.id, '2');
-        expect(bloc.state.currentSong?.title, 'User Tapped Track');
-        expect(bloc.state.isPlaying, isTrue);
-      },
-    );
+      // User's tapped song must remain active!
+      expect(bloc.state.currentSong?.id, '2');
+      expect(bloc.state.currentSong?.title, 'User Tapped Track');
+      expect(bloc.state.isPlaying, isTrue);
+    });
 
-    test(
-      'PlayerMoveInQueue keeps currentIndex tracking the playing song across reorders',
-      () async {
-        final songs = [_song(1, 'One'), _song(2, 'Two'), _song(3, 'Three')];
-        bloc.add(PlayerInit());
-        await Future<void>.delayed(Duration.zero);
+    test('PlayerMoveInQueue keeps currentIndex tracking the playing song across reorders', () async {
+      final songs = [_song(1, 'One'), _song(2, 'Two'), _song(3, 'Three')];
+      bloc.add(PlayerInit());
+      await Future<void>.delayed(Duration.zero);
 
-        bloc.add(
-          PlayerLoadPlaylist(
-            mediaItem: player.getMediaItemFromSong(songs[1]),
-            playlist: songs,
-          ),
-        );
-        await Future<void>.delayed(Duration.zero);
-        expect(bloc.state.currentIndex, 1);
+      bloc.add(
+        PlayerLoadPlaylist(
+          mediaItem: player.getMediaItemFromSong(songs[1]),
+          playlist: songs,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(bloc.state.currentIndex, 1);
 
-        // Move playing song from index 1 to index 0.
-        bloc.add(const PlayerMoveInQueue(oldIndex: 1, newIndex: 0));
-        await Future<void>.delayed(Duration.zero);
-        expect(bloc.state.currentIndex, 0);
-        expect(bloc.state.playlist.map((s) => s.id).toList(), [2, 1, 3]);
+      // Move playing song from index 1 to index 0.
+      bloc.add(const PlayerMoveInQueue(oldIndex: 1, newIndex: 0));
+      await Future<void>.delayed(Duration.zero);
+      expect(bloc.state.currentIndex, 0);
+      expect(bloc.state.playlist.map((s) => s.id).toList(), [2, 1, 3]);
 
-        // Move song from index 2 to index 0 -> playing song shifts from 0 to 1.
-        bloc.add(const PlayerMoveInQueue(oldIndex: 2, newIndex: 0));
-        await Future<void>.delayed(Duration.zero);
-        expect(bloc.state.currentIndex, 1);
-        expect(bloc.state.playlist.map((s) => s.id).toList(), [3, 2, 1]);
-      },
-    );
+      // Move song from index 2 to index 0 -> playing song shifts from 0 to 1.
+      bloc.add(const PlayerMoveInQueue(oldIndex: 2, newIndex: 0));
+      await Future<void>.delayed(Duration.zero);
+      expect(bloc.state.currentIndex, 1);
+      expect(bloc.state.playlist.map((s) => s.id).toList(), [3, 2, 1]);
+    });
 
     test(
       'PlayerSetShuffle and PlayerSetLoopMode sync state from player streams',
@@ -284,144 +278,133 @@ void main() {
       },
     );
 
-    test(
-      'PlayerQueueChanged with empty list resets currentSong, position, and playing',
-      () async {
-        final songs = [_song(1, 'Only Song')];
-        bloc.add(PlayerInit());
-        await Future<void>.delayed(Duration.zero);
-        bloc.add(
-          PlayerLoadPlaylist(
-            mediaItem: player.getMediaItemFromSong(songs.first),
-            playlist: songs,
-          ),
-        );
-        await Future<void>.delayed(Duration.zero);
-        expect(bloc.state.currentSong?.id, '1');
+    test('PlayerQueueChanged with empty list resets currentSong, position, and playing', () async {
+      final songs = [_song(1, 'Only Song')];
+      bloc.add(PlayerInit());
+      await Future<void>.delayed(Duration.zero);
+      bloc.add(
+        PlayerLoadPlaylist(
+          mediaItem: player.getMediaItemFromSong(songs.first),
+          playlist: songs,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(bloc.state.currentSong?.id, '1');
 
-        player.queueController.add(const []);
-        await Future<void>.delayed(Duration.zero);
+      player.queueController.add(const []);
+      await Future<void>.delayed(Duration.zero);
 
-        expect(bloc.state.playlist, isEmpty);
-        expect(bloc.state.currentSong, isNull);
-        expect(bloc.state.isPlaying, isFalse);
-        expect(bloc.state.position, Duration.zero);
-      },
-    );
+      expect(bloc.state.playlist, isEmpty);
+      expect(bloc.state.currentSong, isNull);
+      expect(bloc.state.isPlaying, isFalse);
+      expect(bloc.state.position, Duration.zero);
+    });
 
-    test(
-      'PlayerPrevious restarts track when past threshold, skips when under threshold, and forceSkip always skips',
-      () async {
-        final songs = [_song(1, 'Track A'), _song(2, 'Track B')];
-        bloc.add(PlayerInit());
-        await Future<void>.delayed(Duration.zero);
-        bloc.add(
-          PlayerLoadPlaylist(
-            mediaItem: player.getMediaItemFromSong(songs[1]),
-            playlist: songs,
-          ),
-        );
-        await Future<void>.delayed(Duration.zero);
+    test('PlayerPrevious restarts track when past threshold, skips when under threshold, and forceSkip always skips', () async {
+      final songs = [_song(1, 'Track A'), _song(2, 'Track B')];
+      bloc.add(PlayerInit());
+      await Future<void>.delayed(Duration.zero);
+      bloc.add(
+        PlayerLoadPlaylist(
+          mediaItem: player.getMediaItemFromSong(songs[1]),
+          playlist: songs,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
 
-        // Past threshold (5s > 3s): default Back button restarts track.
-        player.posState = const Duration(seconds: 5);
-        bloc.add(const PlayerPrevious());
-        await Future<void>.delayed(Duration.zero);
-        expect(player.lastSeekPosition, Duration.zero);
-        expect(player.seekToPreviousCalls, 0);
+      // Past threshold (5s > 3s): default Back button restarts track.
+      player.posState = const Duration(seconds: 5);
+      bloc.add(const PlayerPrevious());
+      await Future<void>.delayed(Duration.zero);
+      expect(player.lastSeekPosition, Duration.zero);
+      expect(player.seekToPreviousCalls, 0);
 
-        // Under threshold (1s <= 3s): default Back button skips previous.
-        player.posState = const Duration(seconds: 1);
-        bloc.add(const PlayerPrevious());
-        await Future<void>.delayed(Duration.zero);
-        expect(player.seekToPreviousCalls, 1);
+      // Under threshold (1s <= 3s): default Back button skips previous.
+      player.posState = const Duration(seconds: 1);
+      bloc.add(const PlayerPrevious());
+      await Future<void>.delayed(Duration.zero);
+      expect(player.seekToPreviousCalls, 1);
 
-        // Swipe gesture (forceSkip: true) past threshold: always skips previous.
-        player.posState = const Duration(seconds: 25);
-        bloc.add(const PlayerPrevious(forceSkip: true));
-        await Future<void>.delayed(Duration.zero);
-        expect(player.seekToPreviousCalls, 2);
-      },
-    );
+      // Swipe gesture (forceSkip: true) past threshold: always skips previous.
+      player.posState = const Duration(seconds: 25);
+      bloc.add(const PlayerPrevious(forceSkip: true));
+      await Future<void>.delayed(Duration.zero);
+      expect(player.seekToPreviousCalls, 2);
+    });
 
-    test(
-      'PlayerIndexChanged ignores stale/random index when authoritative currentMediaItem disagrees (pause glitch guard)',
-      () async {
-        final songs = [_song(1, 'Track A'), _song(2, 'Track B'), _song(3, 'Track C')];
-        bloc.add(PlayerInit());
-        await Future<void>.delayed(Duration.zero);
-        bloc.add(
-          PlayerLoadPlaylist(
-            mediaItem: player.getMediaItemFromSong(songs[1]),
-            playlist: songs,
-          ),
-        );
-        await Future<void>.delayed(Duration.zero);
-        expect(bloc.state.currentSong?.id, '2');
+    test('PlayerIndexChanged ignores stale/random index when authoritative currentMediaItem disagrees (pause glitch guard)', () async {
+      final songs = [
+        _song(1, 'Track A'),
+        _song(2, 'Track B'),
+        _song(3, 'Track C'),
+      ];
+      bloc.add(PlayerInit());
+      await Future<void>.delayed(Duration.zero);
+      bloc.add(
+        PlayerLoadPlaylist(
+          mediaItem: player.getMediaItemFromSong(songs[1]),
+          playlist: songs,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(bloc.state.currentSong?.id, '2');
 
-        // Player holds Track B authoritatively, but emits transient index 0 on pause.
-        player.authoritativeMediaItem = player.getMediaItemFromSong(songs[1]);
-        player.indexController.add(0);
-        await Future<void>.delayed(Duration.zero);
+      // Player holds Track B authoritatively, but emits transient index 0 on pause.
+      player.authoritativeMediaItem = player.getMediaItemFromSong(songs[1]);
+      player.indexController.add(0);
+      await Future<void>.delayed(Duration.zero);
 
-        // UI must stay locked on Track B, NOT jump to Track A!
-        expect(bloc.state.currentIndex, 1);
-        expect(bloc.state.currentSong?.id, '2');
-      },
-    );
+      // UI must stay locked on Track B, NOT jump to Track A!
+      expect(bloc.state.currentIndex, 1);
+      expect(bloc.state.currentSong?.id, '2');
+    });
 
-    test(
-      'PlayerQueueChanged reconciles currentIndex when removing a song before the active track',
-      () async {
-        final songs = [_song(1, 'A'), _song(2, 'B'), _song(3, 'C')];
-        bloc.add(PlayerInit());
-        await Future<void>.delayed(Duration.zero);
-        bloc.add(
-          PlayerLoadPlaylist(
-            mediaItem: player.getMediaItemFromSong(songs[2]),
-            playlist: songs,
-          ),
-        );
-        await Future<void>.delayed(Duration.zero);
-        expect(bloc.state.currentIndex, 2);
+    test('PlayerQueueChanged reconciles currentIndex when removing a song before the active track', () async {
+      final songs = [_song(1, 'A'), _song(2, 'B'), _song(3, 'C')];
+      bloc.add(PlayerInit());
+      await Future<void>.delayed(Duration.zero);
+      bloc.add(
+        PlayerLoadPlaylist(
+          mediaItem: player.getMediaItemFromSong(songs[2]),
+          playlist: songs,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(bloc.state.currentIndex, 2);
 
-        // Simulate removing index 0 (song A) while playing song C.
-        player.songIndex = 1;
-        await player.removeFromQueue(0);
-        await Future<void>.delayed(Duration.zero);
+      // Simulate removing index 0 (song A) while playing song C.
+      player.songIndex = 1;
+      await player.removeFromQueue(0);
+      await Future<void>.delayed(Duration.zero);
 
-        expect(bloc.state.playlist.map((s) => s.id).toList(), [2, 3]);
-        expect(bloc.state.currentIndex, 1);
-        expect(bloc.state.currentSong?.id, '3');
-      },
-    );
+      expect(bloc.state.playlist.map((s) => s.id).toList(), [2, 3]);
+      expect(bloc.state.currentIndex, 1);
+      expect(bloc.state.currentSong?.id, '3');
+    });
 
-    test(
-      'ProcessingState.completed with LoopMode.off clears isPlaying and sleepAtEndOfTrack',
-      () async {
-        final songs = [_song(1, 'Last Track')];
-        bloc.add(PlayerInit());
-        await Future<void>.delayed(Duration.zero);
-        bloc.add(
-          PlayerLoadPlaylist(
-            mediaItem: player.getMediaItemFromSong(songs.first),
-            playlist: songs,
-          ),
-        );
-        bloc.add(const StartSleepTimerEndOfTrack());
-        await Future<void>.delayed(Duration.zero);
-        expect(bloc.state.isPlaying, isTrue);
-        expect(bloc.state.sleepAtEndOfTrack, isTrue);
+    test('ProcessingState.completed with LoopMode.off clears isPlaying and sleepAtEndOfTrack', () async {
+      final songs = [_song(1, 'Last Track')];
+      bloc.add(PlayerInit());
+      await Future<void>.delayed(Duration.zero);
+      bloc.add(
+        PlayerLoadPlaylist(
+          mediaItem: player.getMediaItemFromSong(songs.first),
+          playlist: songs,
+        ),
+      );
+      bloc.add(const StartSleepTimerEndOfTrack());
+      await Future<void>.delayed(Duration.zero);
+      expect(bloc.state.isPlaying, isTrue);
+      expect(bloc.state.sleepAtEndOfTrack, isTrue);
 
-        player.processingStateController.add(ProcessingState.completed);
-        await Future<void>.delayed(Duration.zero);
+      player.processingStateController.add(ProcessingState.completed);
+      await Future<void>.delayed(Duration.zero);
 
-        expect(bloc.state.isPlaying, isFalse);
-        expect(bloc.state.sleepAtEndOfTrack, isFalse);
-        expect(bloc.state.isSleepTimerActive, isFalse);
-        expect(player.stopCalls, 1);
-      },
-    );
+      expect(bloc.state.isPlaying, isFalse);
+      expect(bloc.state.sleepAtEndOfTrack, isFalse);
+      expect(bloc.state.isSleepTimerActive, isFalse);
+      expect(player.stopCalls, 1);
+    });
 
     test(
       'sleepAtEndOfTrack triggers on LoopMode.one position wrap-around',

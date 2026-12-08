@@ -62,9 +62,8 @@ class QuickCollectionCard extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: 11.5,
-            color: Theme.of(
-              context,
-            ).colorScheme.onSurface.withValues(alpha: 0.62),
+            color: Theme.of(context).colorScheme.onSurface
+                .withValues(alpha: 0.62),
           ),
         ),
       ],
@@ -93,9 +92,8 @@ class QuickCollectionCard extends StatelessWidget {
                     Icon(
                       Icons.chevron_right_rounded,
                       size: 20,
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.onSurface.withValues(alpha: 0.45),
+                      color: Theme.of(context).colorScheme.onSurface
+                          .withValues(alpha: 0.45),
                     ),
                   ],
                 )

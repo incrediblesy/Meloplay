@@ -20,7 +20,8 @@ class _FakeMusicPlayer implements MusicPlayer {
   }
 
   @override
-  Future<AndroidEqualizerParameters?> getEqualizerParameters() async => eqParams;
+  Future<AndroidEqualizerParameters?> getEqualizerParameters() async =>
+      eqParams;
 
   @override
   Future<void> setEqualizerBandLevel(int bandIndex, double gain) async {

@@ -47,7 +47,7 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
       return;
     }
     try {
-      final preview = await BackupService().previewFromJson(input);
+      final preview = await BackupService().previewFromJson(input, mode: _mode);
       if (mounted && _controller.text.trim() == input) {
         setState(() => _preview = preview);
       }
@@ -207,7 +207,10 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
           selected: {_mode},
           onSelectionChanged: _isLoading
               ? null
-              : (selection) => setState(() => _mode = selection.first),
+              : (selection) {
+                  setState(() => _mode = selection.first);
+                  unawaited(_updatePreview());
+                },
         ),
         if (_preview != null) ...[
           const SizedBox(height: 8),

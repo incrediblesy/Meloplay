@@ -33,33 +33,36 @@ void main() {
       ]);
     });
 
-    test('matchLibrarySongs prefers exact path and skips ambiguous filenames', () {
-      final songA = SongModel({
-        '_id': 1,
-        'title': 'Song A',
-        '_data': '/storage/A/song.mp3',
-      });
-      final songB = SongModel({
-        '_id': 2,
-        'title': 'Song B',
-        '_data': '/storage/B/song.mp3',
-      });
-      final uniqueSong = SongModel({
-        '_id': 3,
-        'title': 'Unique',
-        '_data': '/storage/C/unique.mp3',
-      });
+    test(
+      'matchLibrarySongs prefers exact path and skips ambiguous filenames',
+      () {
+        final songA = SongModel({
+          '_id': 1,
+          'title': 'Song A',
+          '_data': '/storage/A/song.mp3',
+        });
+        final songB = SongModel({
+          '_id': 2,
+          'title': 'Song B',
+          '_data': '/storage/B/song.mp3',
+        });
+        final uniqueSong = SongModel({
+          '_id': 3,
+          'title': 'Unique',
+          '_data': '/storage/C/unique.mp3',
+        });
 
-      final matched = M3uHelper.matchLibrarySongs(
-        [
-          '/old/path/song.mp3',
-          '/storage/A/song.mp3',
-          '/other/folder/unique.mp3',
-        ],
-        [songA, songB, uniqueSong],
-      );
+        final matched = M3uHelper.matchLibrarySongs(
+          [
+            '/old/path/song.mp3',
+            '/storage/A/song.mp3',
+            '/other/folder/unique.mp3',
+          ],
+          [songA, songB, uniqueSong],
+        );
 
-      expect(matched.map((s) => s.id).toList(), [1, 3]);
-    });
+        expect(matched.map((s) => s.id).toList(), [1, 3]);
+      },
+    );
   });
 }

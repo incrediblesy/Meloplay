@@ -135,7 +135,9 @@ class _MarqueeTextState extends State<MarqueeText> {
   }
 
   Future<void> _scrollToEnd() async {
-    if (!mounted || !_isAnimating || !(_scrollController?.hasClients ?? false)) {
+    if (!mounted ||
+        !_isAnimating ||
+        !(_scrollController?.hasClients ?? false)) {
       return;
     }
     final maxScroll = _scrollController!.position.maxScrollExtent;
@@ -154,7 +156,9 @@ class _MarqueeTextState extends State<MarqueeText> {
 
     _pauseTimer?.cancel();
     _pauseTimer = Timer(widget.pauseDuration, () {
-      if (!mounted || !_isAnimating || !(_scrollController?.hasClients ?? false)) {
+      if (!mounted ||
+          !_isAnimating ||
+          !(_scrollController?.hasClients ?? false)) {
         return;
       }
       _scrollController!.jumpTo(0);
@@ -164,7 +168,8 @@ class _MarqueeTextState extends State<MarqueeText> {
 
   @override
   Widget build(BuildContext context) {
-    final effectiveStyle = DefaultTextStyle.of(context).style.merge(widget.style);
+    final effectiveStyle = DefaultTextStyle.of(context).style
+        .merge(widget.style);
 
     return LayoutBuilder(
       builder: (context, constraints) {

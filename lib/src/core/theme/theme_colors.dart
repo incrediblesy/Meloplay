@@ -41,8 +41,7 @@ class ThemeColors {
   static LinearGradient gradient(BuildContext context) =>
       _ext(context).gradient;
 
-  static Color primaryColor(BuildContext context) =>
-      _ext(context).primaryColor;
+  static Color primaryColor(BuildContext context) => _ext(context).primaryColor;
 
   static Color secondaryColor(BuildContext context) =>
       _ext(context).secondaryColor;

@@ -114,9 +114,7 @@ class LibrarySectionBar extends StatelessWidget {
                 onToggleView!();
               },
               icon: Icon(
-                isGridView!
-                    ? Icons.view_list_rounded
-                    : Icons.grid_view_rounded,
+                isGridView! ? Icons.view_list_rounded : Icons.grid_view_rounded,
                 size: 20,
                 color: colorScheme.onSurface.withValues(alpha: 0.78),
               ),

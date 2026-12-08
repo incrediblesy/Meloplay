@@ -106,10 +106,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             final baseAccent = AppAccents.byName(state.accentName);
             final effectiveAccent =
                 state.useArtworkColor && state.artworkSeedColor != null
-                ? AppAccent(
-                    name: 'Artwork',
-                    seedColor: state.artworkSeedColor!,
-                  )
+                ? AppAccent(name: 'Artwork', seedColor: state.artworkSeedColor!)
                 : baseAccent;
 
             return BlocListener<PlayerBloc, PlayerState>(

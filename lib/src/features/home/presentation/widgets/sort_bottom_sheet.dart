@@ -138,57 +138,57 @@ class _SortBottomSheetState extends State<SortBottomSheet> {
           ),
         ),
         const SizedBox(height: 8),
-          SegmentedButton<int>(
-            showSelectedIcon: false,
-            style: appSegmentedButtonStyle(context),
-            segments: [
-              ButtonSegment<int>(
-                value: 0,
-                label: Text(l10n.tr('ascending')),
-                icon: const Icon(Icons.arrow_upward_rounded, size: 18),
+        SegmentedButton<int>(
+          showSelectedIcon: false,
+          style: appSegmentedButtonStyle(context),
+          segments: [
+            ButtonSegment<int>(
+              value: 0,
+              label: Text(l10n.tr('ascending')),
+              icon: const Icon(Icons.arrow_upward_rounded, size: 18),
+            ),
+            ButtonSegment<int>(
+              value: 1,
+              label: Text(l10n.tr('descending')),
+              icon: const Icon(Icons.arrow_downward_rounded, size: 18),
+            ),
+          ],
+          selected: {_currentOrderType},
+          onSelectionChanged: (selection) {
+            setState(() => _currentOrderType = selection.first);
+          },
+        ),
+        const SizedBox(height: 20),
+        Row(
+          children: [
+            Expanded(
+              child: TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(l10n.tr('cancel')),
               ),
-              ButtonSegment<int>(
-                value: 1,
-                label: Text(l10n.tr('descending')),
-                icon: const Icon(Icons.arrow_downward_rounded, size: 18),
-              ),
-            ],
-            selected: {_currentOrderType},
-            onSelectionChanged: (selection) {
-              setState(() => _currentOrderType = selection.first);
-            },
-          ),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              Expanded(
-                child: TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: Text(l10n.tr('cancel')),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                flex: 2,
-                child: FilledButton(
-                  onPressed: () {
-                    context.read<HomeBloc>().add(
-                      SortSongsEvent(_currentSortType, _currentOrderType),
-                    );
-                    Navigator.of(context).pop();
-                  },
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(42),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 2,
+              child: FilledButton(
+                onPressed: () {
+                  context.read<HomeBloc>().add(
+                    SortSongsEvent(_currentSortType, _currentOrderType),
+                  );
+                  Navigator.of(context).pop();
+                },
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(42),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Text(l10n.tr('apply')),
                 ),
+                child: Text(l10n.tr('apply')),
               ),
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

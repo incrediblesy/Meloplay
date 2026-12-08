@@ -160,6 +160,58 @@ class Id3TagEditorTest {
         assertEquals(Mp3TagPatcher.StageStatus.MALFORMED, r5.status)
     }
 
+    @Test
+    fun `recovery journal restores corrupted target and verifies full-file SHA-256 before cleanup`() {
+        val originalBytes = buildMp3WithId3v2(
+            3,
+            listOf(buildTextFrameV23("TIT2", "Original")),
+            ByteArray(8192) { i -> (i and 0xFF).toByte() },
+        )
+        val backupFile = tempFolder.newFile("backup.mp3").apply { writeBytes(originalBytes) }
+        val targetFile = tempFolder.newFile("target.mp3").apply {
+            // Simulate a crash mid-write leaving truncated/damaged bytes in target.
+            writeBytes(originalBytes.copyOfRange(0, 120))
+        }
+        val journalFile = File(tempFolder.root, "journal_1.properties")
+        val originalFullSha = Mp3TagPatcher.sha256File(backupFile)!!
+
+        TagRecoveryJournal.write(
+            journalFile,
+            TagRecoveryJournal.Entry(
+                uriString = "content://media/external/audio/media/42",
+                backupPath = backupFile.absolutePath,
+                backupFullSha256 = originalFullSha,
+                stagedFullSha256 = "0000000000000000000000000000000000000000000000000000000000000000",
+                expectedAudioSha256 = "abc",
+                expectedAudioLength = 8192L,
+            ),
+        )
+
+        // First simulate a failing restore write -> backup and journal MUST be retained.
+        val failedRestore = TagRecoveryJournal.reconcileEntry(
+            journalFile = journalFile,
+            readTargetFullSha256 = { Mp3TagPatcher.sha256File(targetFile) },
+            writeBackupToTarget = { false },
+        )
+        assertEquals(false, failedRestore)
+        assertTrue(backupFile.exists())
+        assertTrue(journalFile.exists())
+
+        // Now perform a real restore -> target must match original byte-for-byte and cleanup runs.
+        val succeededRestore = TagRecoveryJournal.reconcileEntry(
+            journalFile = journalFile,
+            readTargetFullSha256 = { Mp3TagPatcher.sha256File(targetFile) },
+            writeBackupToTarget = { backup ->
+                targetFile.writeBytes(backup.readBytes())
+                true
+            },
+        )
+        assertEquals(true, succeededRestore)
+        assertArrayEquals(originalBytes, targetFile.readBytes())
+        assertEquals(false, backupFile.exists())
+        assertEquals(false, journalFile.exists())
+    }
+
     private fun buildMp3WithId3v2(
         majorVersion: Int,
         frames: List<ByteArray>,

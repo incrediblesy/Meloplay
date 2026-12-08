@@ -365,7 +365,6 @@ class InteractivePlayerSheetDrag {
 
 /// Opens [PlayerPage] expanding smoothly out of [sourceRect] (the mini-player bar).
 Future<void> showPlayerSheet(BuildContext context, {Rect? sourceRect}) {
-  return Navigator.of(
-    context,
-  ).push<void>(PlayerSheetRoute(sourceRect: sourceRect));
+  return Navigator.of(context)
+      .push<void>(PlayerSheetRoute(sourceRect: sourceRect));
 }

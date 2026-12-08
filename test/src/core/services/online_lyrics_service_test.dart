@@ -59,60 +59,57 @@ void main() {
       expect(result.syncedLyrics, '[00:01.00] Hello world');
     });
 
-    test(
-      'falls back to /api/search when /api/get returns 404 and prefers synced + closest duration',
-      () async {
-        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-        addTearDown(server.close);
+    test('falls back to /api/search when /api/get returns 404 and prefers synced + closest duration', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
 
-        server.listen((req) {
-          if (req.uri.path == '/api/get') {
-            req.response
-              ..statusCode = HttpStatus.notFound
-              ..close();
-          } else if (req.uri.path == '/api/search') {
-            req.response
-              ..statusCode = HttpStatus.ok
-              ..headers.contentType = ContentType.json
-              ..write(
-                jsonEncode([
-                  {
-                    'duration': 200,
-                    'plainLyrics': 'Plain only',
-                    'syncedLyrics': null,
-                    'instrumental': false,
-                  },
-                  {
-                    'duration': 310,
-                    'syncedLyrics': '[00:05.00] Far duration synced',
-                    'plainLyrics': 'Far duration',
-                    'instrumental': false,
-                  },
-                  {
-                    'duration': 201,
-                    'syncedLyrics': '[00:02.00] Exact duration synced',
-                    'plainLyrics': 'Exact duration',
-                    'instrumental': false,
-                  },
-                ]),
-              )
-              ..close();
-          }
-        });
+      server.listen((req) {
+        if (req.uri.path == '/api/get') {
+          req.response
+            ..statusCode = HttpStatus.notFound
+            ..close();
+        } else if (req.uri.path == '/api/search') {
+          req.response
+            ..statusCode = HttpStatus.ok
+            ..headers.contentType = ContentType.json
+            ..write(
+              jsonEncode([
+                {
+                  'duration': 200,
+                  'plainLyrics': 'Plain only',
+                  'syncedLyrics': null,
+                  'instrumental': false,
+                },
+                {
+                  'duration': 310,
+                  'syncedLyrics': '[00:05.00] Far duration synced',
+                  'plainLyrics': 'Far duration',
+                  'instrumental': false,
+                },
+                {
+                  'duration': 201,
+                  'syncedLyrics': '[00:02.00] Exact duration synced',
+                  'plainLyrics': 'Exact duration',
+                  'instrumental': false,
+                },
+              ]),
+            )
+            ..close();
+        }
+      });
 
-        final service = OnlineLyricsService(
-          baseUri: Uri.parse('http://127.0.0.1:${server.port}'),
-        );
-        final result = await service.fetchLyrics(
-          title: 'Track',
-          artist: 'Artist',
-          durationMs: 200000,
-        );
+      final service = OnlineLyricsService(
+        baseUri: Uri.parse('http://127.0.0.1:${server.port}'),
+      );
+      final result = await service.fetchLyrics(
+        title: 'Track',
+        artist: 'Artist',
+        durationMs: 200000,
+      );
 
-        expect(result, isNotNull);
-        expect(result!.syncedLyrics, '[00:02.00] Exact duration synced');
-      },
-    );
+      expect(result, isNotNull);
+      expect(result!.syncedLyrics, '[00:02.00] Exact duration synced');
+    });
 
     test('handles instrumental tracks cleanly', () async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

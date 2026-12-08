@@ -39,13 +39,14 @@ class SongSelectionHeaderBar extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 4),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: 4,
+      ),
       decoration: BoxDecoration(
         color: colorScheme.primary.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(
-          color: colorScheme.primary.withValues(alpha: 0.24),
-        ),
+        border: Border.all(color: colorScheme.primary.withValues(alpha: 0.24)),
       ),
       child: Row(
         children: [

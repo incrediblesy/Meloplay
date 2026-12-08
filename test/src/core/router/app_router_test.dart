@@ -25,22 +25,24 @@ void main() {
       expect(recentlyAddedRoute.pageBuilder, isNotNull);
     });
 
-    testWidgets('returns Navigation Error page when required arguments are missing', (
-      tester,
-    ) async {
-      final route = AppRouter.generateRoute(
-        const RouteSettings(name: AppRouter.artistRoute, arguments: 'invalid'),
-      ) as MaterialPageRoute<dynamic>;
+    testWidgets(
+      'returns Navigation Error page when required arguments are missing',
+      (tester) async {
+        final route = AppRouter.generateRoute(
+          const RouteSettings(
+            name: AppRouter.artistRoute,
+            arguments: 'invalid',
+          ),
+        ) as MaterialPageRoute<dynamic>;
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Builder(builder: route.builder),
-        ),
-      );
+        await tester.pumpWidget(
+          MaterialApp(home: Builder(builder: route.builder)),
+        );
 
-      expect(find.text('Navigation Error'), findsOneWidget);
-      expect(find.text('Missing artist details'), findsOneWidget);
-    });
+        expect(find.text('Navigation Error'), findsOneWidget);
+        expect(find.text('Missing artist details'), findsOneWidget);
+      },
+    );
 
     test('resolves managePlaylistRoute with ManagePlaylistArgs', () {
       final playlist = Playlist(id: 1, playlist: 'Favorites', numOfSongs: 0);

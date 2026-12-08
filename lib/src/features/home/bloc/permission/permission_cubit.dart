@@ -6,9 +6,7 @@ import 'package:permission_handler/permission_handler.dart';
 enum MediaPermissionStatus { checking, granted, denied }
 
 class PermissionState extends Equatable {
-  const PermissionState({
-    this.status = MediaPermissionStatus.checking,
-  });
+  const PermissionState({this.status = MediaPermissionStatus.checking});
 
   final MediaPermissionStatus status;
 

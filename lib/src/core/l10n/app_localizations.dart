@@ -17,7 +17,7 @@ class AppLocalizations {
       _AppLocalizationsDelegate();
 
   static const LocalizationsDelegate<CupertinoLocalizations>
-      fallbackCupertinoDelegate = _FallbackCupertinoLocalizationsDelegate();
+  fallbackCupertinoDelegate = _FallbackCupertinoLocalizationsDelegate();
 
   static const List<Locale> supportedLocales = [
     Locale('en'),
@@ -67,8 +67,9 @@ class _AppLocalizationsDelegate
   const _AppLocalizationsDelegate();
 
   @override
-  bool isSupported(Locale locale) => AppLocalizations.supportedLocales
-      .any((l) => l.languageCode == locale.languageCode);
+  bool isSupported(Locale locale) => AppLocalizations.supportedLocales.any(
+    (l) => l.languageCode == locale.languageCode,
+  );
 
   @override
   Future<AppLocalizations> load(Locale locale) async =>

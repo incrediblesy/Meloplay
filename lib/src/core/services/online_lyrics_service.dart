@@ -108,10 +108,7 @@ class OnlineLyricsService {
 
     // 2. Fallback search.
     final searchParams = cleanArtist != null
-        ? <String, String>{
-            'track_name': cleanTitle,
-            'artist_name': cleanArtist,
-          }
+        ? <String, String>{'track_name': cleanTitle, 'artist_name': cleanArtist}
         : <String, String>{'q': cleanTitle};
 
     final search = await _getJson('/api/search', searchParams);

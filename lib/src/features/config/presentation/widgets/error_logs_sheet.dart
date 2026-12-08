@@ -80,10 +80,7 @@ class _ErrorLogsSheetContentState extends State<ErrorLogsSheetContent> {
       await _logger.clear();
       if (!mounted) return;
       setState(() => _logText = '');
-      AppSnackBar.show(
-        context,
-        AppLocalizations.of(context).tr('logsCleared'),
-      );
+      AppSnackBar.show(context, AppLocalizations.of(context).tr('logsCleared'));
     } finally {
       if (mounted) setState(() => _isBusy = false);
     }

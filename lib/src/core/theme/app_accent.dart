@@ -4,10 +4,7 @@ import 'package:material_ui/material_ui.dart';
 /// both Light and Dark (including AMOLED True Black) modes.
 @immutable
 class AppAccent {
-  const AppAccent({
-    required this.name,
-    required this.seedColor,
-  });
+  const AppAccent({required this.name, required this.seedColor});
 
   final String name;
   final Color seedColor;

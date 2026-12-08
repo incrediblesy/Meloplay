@@ -58,7 +58,10 @@ class M3uHelper {
   static String _baseNameLower(String path) =>
       path.split(RegExp(r'[/\\]')).last.toLowerCase();
 
-  static Future<File> writeTempM3u(String playlistName, List<SongModel> songs) async {
+  static Future<File> writeTempM3u(
+    String playlistName,
+    List<SongModel> songs,
+  ) async {
     final safeName = playlistName
         .replaceAll(RegExp(r'[^\w\s-]'), '')
         .trim()

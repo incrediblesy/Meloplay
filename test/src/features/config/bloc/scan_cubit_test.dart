@@ -93,40 +93,43 @@ void main() {
   });
 
   group('HomeRepository folder blacklist filtering', () {
-    test('excludes songs in blacklisted folders while keeping others', () async {
-      final storage = FakeAppStorage();
-      await storage.setValue(HiveBox.excludedFoldersKey, [
-        '/storage/emulated/0/WhatsApp/Audio',
-      ]);
+    test(
+      'excludes songs in blacklisted folders while keeping others',
+      () async {
+        final storage = FakeAppStorage();
+        await storage.setValue(HiveBox.excludedFoldersKey, [
+          '/storage/emulated/0/WhatsApp/Audio',
+        ]);
 
-      final songs = [
-        _song(
-          id: 1,
-          title: 'Track 1',
-          data: '/storage/emulated/0/Music/track1.mp3',
-        ),
-        _song(
-          id: 2,
-          title: 'Voice Note',
-          data: '/storage/emulated/0/WhatsApp/Audio/ptt.opus',
-        ),
-        _song(
-          id: 3,
-          title: 'Track 2',
-          data: '/storage/emulated/0/Downloads/track2.mp3',
-        ),
-      ];
+        final songs = [
+          _song(
+            id: 1,
+            title: 'Track 1',
+            data: '/storage/emulated/0/Music/track1.mp3',
+          ),
+          _song(
+            id: 2,
+            title: 'Voice Note',
+            data: '/storage/emulated/0/WhatsApp/Audio/ptt.opus',
+          ),
+          _song(
+            id: 3,
+            title: 'Track 2',
+            data: '/storage/emulated/0/Downloads/track2.mp3',
+          ),
+        ];
 
-      final repo = HomeRepository(
-        audioQuery: _FakeAudioQuery(songs),
-        storage: storage,
-      );
+        final repo = HomeRepository(
+          audioQuery: _FakeAudioQuery(songs),
+          storage: storage,
+        );
 
-      final filtered = await repo.getSongs();
-      expect(filtered.map((s) => s.id), [1, 3]);
+        final filtered = await repo.getSongs();
+        expect(filtered.map((s) => s.id), [1, 3]);
 
-      final unfiltered = await repo.getAllSongsUnfiltered();
-      expect(unfiltered.map((s) => s.id), [1, 2, 3]);
-    });
+        final unfiltered = await repo.getAllSongsUnfiltered();
+        expect(unfiltered.map((s) => s.id), [1, 2, 3]);
+      },
+    );
   });
 }

@@ -76,8 +76,7 @@ class _ArtistsViewState extends State<ArtistsView>
         );
       case _ArtistSort.mostTracks:
         list.sort(
-          (a, b) =>
-              (b.numberOfTracks ?? 0).compareTo(a.numberOfTracks ?? 0),
+          (a, b) => (b.numberOfTracks ?? 0).compareTo(a.numberOfTracks ?? 0),
         );
     }
     return list;
@@ -156,9 +155,7 @@ class _ArtistsViewState extends State<ArtistsView>
 
         return RefreshIndicator(
           onRefresh: () async {
-            context.read<HomeBloc>().add(
-              GetArtistsEvent(forceRefresh: true),
-            );
+            context.read<HomeBloc>().add(GetArtistsEvent(forceRefresh: true));
           },
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -267,9 +264,9 @@ class _ArtistCard extends StatelessWidget {
 
     return InkWell(
       borderRadius: BorderRadius.circular(16),
-      onTap: () => Navigator.of(
-        context,
-      ).pushNamed(AppRouter.artistRoute, arguments: artist),
+      onTap: () =>
+          Navigator.of(context)
+              .pushNamed(AppRouter.artistRoute, arguments: artist),
       onLongPress: () => showCollectionActionsSheet(
         context: context,
         title: artist.artist,
@@ -377,9 +374,9 @@ class _ArtistListTile extends StatelessWidget {
 
     return InkWell(
       borderRadius: BorderRadius.circular(14),
-      onTap: () => Navigator.of(
-        context,
-      ).pushNamed(AppRouter.artistRoute, arguments: artist),
+      onTap: () =>
+          Navigator.of(context)
+              .pushNamed(AppRouter.artistRoute, arguments: artist),
       onLongPress: () => showCollectionActionsSheet(
         context: context,
         title: artist.artist,

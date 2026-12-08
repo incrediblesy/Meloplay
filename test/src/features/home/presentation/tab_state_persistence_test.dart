@@ -52,7 +52,10 @@ class _TestTabShellState extends State<_TestTabShell>
         selectedIndex: _navIndex,
         onDestinationSelected: (i) => setState(() => _navIndex = i),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.library_music), label: 'Library'),
+          NavigationDestination(
+            icon: Icon(Icons.library_music),
+            label: 'Library',
+          ),
           NavigationDestination(icon: Icon(Icons.settings), label: 'Settings'),
         ],
       ),

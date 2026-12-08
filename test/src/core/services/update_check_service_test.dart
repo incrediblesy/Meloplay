@@ -15,43 +15,48 @@ void main() {
       expect(UpdateCheckService.isNewerVersion('v2.0.2+5', '2.0.2'), isFalse);
     });
 
-    test('returns AppUpdateInfo with APK asset when a newer release exists', () async {
-      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      addTearDown(server.close);
+    test(
+      'returns AppUpdateInfo with APK asset when a newer release exists',
+      () async {
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(server.close);
 
-      server.listen((req) {
-        req.response
-          ..statusCode = HttpStatus.ok
-          ..headers.contentType = ContentType.json
-          ..write(
-            jsonEncode({
-              'tag_name': 'v2.1.0',
-              'html_url': 'https://github.com/incrediblesy/Meloplay/releases/tag/v2.1.0',
-              'body': '- Folder Blacklist\n- Home Widget',
-              'assets': [
-                {
-                  'name': 'meloplay-v2.1.0-arm64.apk',
-                  'browser_download_url':
-                      'https://github.com/incrediblesy/Meloplay/releases/download/v2.1.0/meloplay-v2.1.0-arm64.apk',
-                },
-              ],
-            }),
-          )
-          ..close();
-      });
+        server.listen((req) {
+          req.response
+            ..statusCode = HttpStatus.ok
+            ..headers.contentType = ContentType.json
+            ..write(
+              jsonEncode({
+                'tag_name': 'v2.1.0',
+                'html_url': 'https://github.com/incrediblesy/Meloplay/releases/tag/v2.1.0',
+                'body': '- Folder Blacklist\n- Home Widget',
+                'assets': [
+                  {
+                    'name': 'meloplay-v2.1.0-arm64.apk',
+                    'browser_download_url': 'https://github.com/incrediblesy/Meloplay/releases/download/v2.1.0/meloplay-v2.1.0-arm64.apk',
+                  },
+                ],
+              }),
+            )
+            ..close();
+        });
 
-      final service = UpdateCheckService(
-        releaseUri: Uri.parse('http://127.0.0.1:${server.port}/releases/latest'),
-        currentVersionProvider: () async => '2.0.2',
-      );
-      final info = await service.checkForUpdate();
+        final service = UpdateCheckService(
+          releaseUri: Uri.parse(
+            'http://127.0.0.1:${server.port}/releases/latest',
+          ),
+          currentVersionProvider: () async => '2.0.2',
+          supportedAbisProvider: () async => const ['arm64-v8a'],
+        );
+        final info = await service.checkForUpdate();
 
-      expect(info, isNotNull);
-      expect(info!.latestVersion, '2.1.0');
-      expect(info.currentVersion, '2.0.2');
-      expect(info.downloadUrl, endsWith('.apk'));
-      expect(info.releaseNotes, contains('Folder Blacklist'));
-    });
+        expect(info, isNotNull);
+        expect(info!.latestVersion, '2.1.0');
+        expect(info.currentVersion, '2.0.2');
+        expect(info.downloadUrl, endsWith('.apk'));
+        expect(info.releaseNotes, contains('Folder Blacklist'));
+      },
+    );
 
     test('returns null when already on latest version', () async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -71,7 +76,9 @@ void main() {
       });
 
       final service = UpdateCheckService(
-        releaseUri: Uri.parse('http://127.0.0.1:${server.port}/releases/latest'),
+        releaseUri: Uri.parse(
+          'http://127.0.0.1:${server.port}/releases/latest',
+        ),
         currentVersionProvider: () async => '2.0.2',
       );
       expect(await service.checkForUpdate(), isNull);
@@ -98,95 +105,101 @@ void main() {
       ];
 
       expect(
-        UpdateCheckService.selectBestApkUrl(
-          splitAssets,
-          const ['arm64-v8a', 'armeabi-v7a'],
-        ),
+        UpdateCheckService.selectBestApkUrl(splitAssets, const [
+          'arm64-v8a',
+          'armeabi-v7a',
+        ]),
         'https://example.com/arm64-v8a.apk',
       );
       expect(
-        UpdateCheckService.selectBestApkUrl(
-          splitAssets,
-          const ['armeabi-v7a'],
-        ),
+        UpdateCheckService.selectBestApkUrl(splitAssets, const ['armeabi-v7a']),
         'https://example.com/armeabi-v7a.apk',
       );
       expect(
-        UpdateCheckService.selectBestApkUrl(
-          splitAssets,
-          const ['x86_64'],
-        ),
+        UpdateCheckService.selectBestApkUrl(splitAssets, const ['x86_64']),
         'https://example.com/x86_64.apk',
       );
-      // Unknown/empty ABI falls back to arm64-v8a when only split APKs exist.
+      // Unknown/empty ABI with only split APKs returns null (opens release page).
       expect(
         UpdateCheckService.selectBestApkUrl(splitAssets, const []),
-        'https://example.com/arm64-v8a.apk',
+        isNull,
       );
-    });
-
-    test('selectBestApkUrl falls back to universal APK when ABI does not match', () {
-      const assetsWithUniversal = [
-        {
-          'name': 'meloplay-v2.3.1-arm64-v8a.apk',
-          'browser_download_url': 'https://example.com/arm64-v8a.apk',
-        },
-        {
-          'name': 'app-release.apk',
-          'browser_download_url': 'https://example.com/universal.apk',
-        },
-      ];
-
+      // Incompatible ABI with only split APKs returns null (never guesses ARM64).
       expect(
-        UpdateCheckService.selectBestApkUrl(
-          assetsWithUniversal,
-          const ['riscv64'],
-        ),
-        'https://example.com/universal.apk',
-      );
-      expect(
-        UpdateCheckService.selectBestApkUrl(const [], const ['arm64-v8a']),
+        UpdateCheckService.selectBestApkUrl(splitAssets, const ['riscv64']),
         isNull,
       );
     });
 
-    test('checkForUpdate selects ABI-matched APK from release assets', () async {
-      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      addTearDown(server.close);
+    test(
+      'selectBestApkUrl falls back to universal APK when ABI does not match',
+      () {
+        const assetsWithUniversal = [
+          {
+            'name': 'meloplay-v2.3.1-arm64-v8a.apk',
+            'browser_download_url': 'https://example.com/arm64-v8a.apk',
+          },
+          {
+            'name': 'app-release.apk',
+            'browser_download_url': 'https://example.com/universal.apk',
+          },
+        ];
 
-      server.listen((req) {
-        req.response
-          ..statusCode = HttpStatus.ok
-          ..headers.contentType = ContentType.json
-          ..write(
-            jsonEncode({
-              'tag_name': 'v2.4.0',
-              'html_url': 'https://github.com/incrediblesy/Meloplay/releases/tag/v2.4.0',
-              'body': 'Split APKs',
-              'assets': [
-                {
-                  'name': 'meloplay-v2.4.0-armeabi-v7a.apk',
-                  'browser_download_url': 'https://example.com/v7a.apk',
-                },
-                {
-                  'name': 'meloplay-v2.4.0-arm64-v8a.apk',
-                  'browser_download_url': 'https://example.com/v8a.apk',
-                },
-              ],
-            }),
-          )
-          ..close();
-      });
+        expect(
+          UpdateCheckService.selectBestApkUrl(assetsWithUniversal, const [
+            'riscv64',
+          ]),
+          'https://example.com/universal.apk',
+        );
+        expect(
+          UpdateCheckService.selectBestApkUrl(const [], const ['arm64-v8a']),
+          isNull,
+        );
+      },
+    );
 
-      final service = UpdateCheckService(
-        releaseUri: Uri.parse('http://127.0.0.1:${server.port}/releases/latest'),
-        currentVersionProvider: () async => '2.3.0',
-        supportedAbisProvider: () async => const ['arm64-v8a', 'armeabi-v7a'],
-      );
-      final info = await service.checkForUpdate();
+    test(
+      'checkForUpdate selects ABI-matched APK from release assets',
+      () async {
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(server.close);
 
-      expect(info, isNotNull);
-      expect(info!.downloadUrl, 'https://example.com/v8a.apk');
-    });
+        server.listen((req) {
+          req.response
+            ..statusCode = HttpStatus.ok
+            ..headers.contentType = ContentType.json
+            ..write(
+              jsonEncode({
+                'tag_name': 'v2.4.0',
+                'html_url': 'https://github.com/incrediblesy/Meloplay/releases/tag/v2.4.0',
+                'body': 'Split APKs',
+                'assets': [
+                  {
+                    'name': 'meloplay-v2.4.0-armeabi-v7a.apk',
+                    'browser_download_url': 'https://example.com/v7a.apk',
+                  },
+                  {
+                    'name': 'meloplay-v2.4.0-arm64-v8a.apk',
+                    'browser_download_url': 'https://example.com/v8a.apk',
+                  },
+                ],
+              }),
+            )
+            ..close();
+        });
+
+        final service = UpdateCheckService(
+          releaseUri: Uri.parse(
+            'http://127.0.0.1:${server.port}/releases/latest',
+          ),
+          currentVersionProvider: () async => '2.3.0',
+          supportedAbisProvider: () async => const ['arm64-v8a', 'armeabi-v7a'],
+        );
+        final info = await service.checkForUpdate();
+
+        expect(info, isNotNull);
+        expect(info!.downloadUrl, 'https://example.com/v8a.apk');
+      },
+    );
   });
 }

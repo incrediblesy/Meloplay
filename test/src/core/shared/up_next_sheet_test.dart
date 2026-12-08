@@ -32,8 +32,9 @@ class _StubPlayer implements MusicPlayer {
   @override
   int? get currentSongIndex => _index;
   @override
-  MediaItem? get currentMediaItem =>
-      _index >= 0 && _index < _queue.length ? _queue[_index].toMediaItem() : null;
+  MediaItem? get currentMediaItem => _index >= 0 && _index < _queue.length
+      ? _queue[_index].toMediaItem()
+      : null;
   @override
   bool get isPlaying => false;
   @override
@@ -137,46 +138,47 @@ void main() {
     expect(find.text('Queue Track 1'), findsNothing);
   });
 
-  testWidgets('UpNextSheet handles duplicate song IDs without duplicate key crash', (
-    tester,
-  ) async {
-    final dupSong = SongModel({
-      '_id': 42,
-      'title': 'Repeated Song',
-      'artist': 'Artist',
-      '_data': '/storage/emulated/0/Music/repeated.mp3',
-      'duration': 180000,
-    });
-    final queue = [dupSong, dupSong];
-    final stub = _StubPlayer(queue, 0);
-    final bloc = PlayerBloc(stub)..add(PlayerInit());
-    addTearDown(() async {
-      await bloc.close();
-      await stub.dispose();
-    });
+  testWidgets(
+    'UpNextSheet handles duplicate song IDs without duplicate key crash',
+    (tester) async {
+      final dupSong = SongModel({
+        '_id': 42,
+        'title': 'Repeated Song',
+        'artist': 'Artist',
+        '_data': '/storage/emulated/0/Music/repeated.mp3',
+        'duration': 180000,
+      });
+      final queue = [dupSong, dupSong];
+      final stub = _StubPlayer(queue, 0);
+      final bloc = PlayerBloc(stub)..add(PlayerInit());
+      addTearDown(() async {
+        await bloc.close();
+        await stub.dispose();
+      });
 
-    await tester.pumpWidget(
-      BlocProvider<PlayerBloc>.value(
-        value: bloc,
-        child: MaterialApp(
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => ElevatedButton(
-                onPressed: () => showUpNextSheet(context),
-                child: const Text('Open Queue'),
+      await tester.pumpWidget(
+        BlocProvider<PlayerBloc>.value(
+          value: bloc,
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => ElevatedButton(
+                  onPressed: () => showUpNextSheet(context),
+                  child: const Text('Open Queue'),
+                ),
               ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Open Queue'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.text('Open Queue'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
 
-    expect(find.text('Repeated Song'), findsNWidgets(2));
-    expect(tester.takeException(), isNull);
-  });
+      expect(find.text('Repeated Song'), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

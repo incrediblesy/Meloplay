@@ -16,6 +16,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
+import java.util.Properties
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -554,15 +555,174 @@ object Mp3TagPatcher {
         }
     }
 
+    /**
+     * Computes full-file SHA-256 hex digest of [file].
+     */
+    fun sha256File(file: File): String? {
+        if (!file.exists() || !file.isFile) return null
+        return FileInputStream(file).use { sha256Stream(it) }
+    }
+
+    /**
+     * Computes full-stream SHA-256 hex digest of [input].
+     */
+    fun sha256Stream(input: InputStream): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(IO_BUFFER_SIZE)
+        while (true) {
+            val read = input.read(buffer)
+            if (read <= 0) break
+            digest.update(buffer, 0, read)
+        }
+        return digest.digest().toHex()
+    }
+
     private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
 }
 
 /**
- * Android coordinator for safe staged MP3 tag editing with backup/recovery and
- * MediaStore synchronization.
+ * Pure-JVM persistent transaction journal for crash-safe MP3 tag writes.
+ * Stored in persistent app storage (`noBackupFilesDir/tag_recovery`) so Android
+ * cache eviction cannot discard an in-flight recovery backup.
+ */
+object TagRecoveryJournal {
+    const val JOURNAL_PREFIX = "journal_"
+    const val JOURNAL_SUFFIX = ".properties"
+
+    data class Entry(
+        val uriString: String,
+        val backupPath: String,
+        val backupFullSha256: String,
+        val stagedFullSha256: String,
+        val expectedAudioSha256: String,
+        val expectedAudioLength: Long,
+    )
+
+    fun write(journalFile: File, entry: Entry) {
+        val props = Properties().apply {
+            setProperty("uri", entry.uriString)
+            setProperty("backupPath", entry.backupPath)
+            setProperty("backupFullSha256", entry.backupFullSha256)
+            setProperty("stagedFullSha256", entry.stagedFullSha256)
+            setProperty("expectedAudioSha256", entry.expectedAudioSha256)
+            setProperty("expectedAudioLength", entry.expectedAudioLength.toString())
+        }
+        FileOutputStream(journalFile).use { fos ->
+            props.store(fos, "Meloplay MP3 Tag Recovery Journal")
+            fos.flush()
+            fos.fd.sync()
+        }
+    }
+
+    fun read(journalFile: File): Entry? {
+        if (!journalFile.exists() || !journalFile.isFile) return null
+        return try {
+            val props = Properties()
+            FileInputStream(journalFile).use { props.load(it) }
+            val uri = props.getProperty("uri")?.takeIf { it.isNotBlank() } ?: return null
+            val backupPath = props.getProperty("backupPath")?.takeIf { it.isNotBlank() } ?: return null
+            val backupFullSha = props.getProperty("backupFullSha256")?.takeIf { it.isNotBlank() } ?: return null
+            val stagedFullSha = props.getProperty("stagedFullSha256")?.takeIf { it.isNotBlank() } ?: return null
+            val audioSha = props.getProperty("expectedAudioSha256")?.takeIf { it.isNotBlank() } ?: return null
+            val audioLen = props.getProperty("expectedAudioLength")?.toLongOrNull() ?: return null
+            Entry(
+                uriString = uri,
+                backupPath = backupPath,
+                backupFullSha256 = backupFullSha,
+                stagedFullSha256 = stagedFullSha,
+                expectedAudioSha256 = audioSha,
+                expectedAudioLength = audioLen,
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun listJournals(recoveryDir: File): List<File> {
+        if (!recoveryDir.exists() || !recoveryDir.isDirectory) return emptyList()
+        return recoveryDir.listFiles { file ->
+            file.isFile &&
+                file.name.startsWith(JOURNAL_PREFIX) &&
+                file.name.endsWith(JOURNAL_SUFFIX)
+        }?.toList() ?: emptyList()
+    }
+
+    /**
+     * Pure-JVM recovery reconciliation for a single [journalFile] against a
+     * target file or URI abstraction. Returns `true` only when the target is
+     * verified intact (either matching [Entry.stagedFullSha256] or restored and
+     * verified against [Entry.backupFullSha256]) and the journal/backup have
+     * been cleaned up.
+     */
+    fun reconcileEntry(
+        journalFile: File,
+        readTargetFullSha256: () -> String?,
+        writeBackupToTarget: (File) -> Boolean,
+    ): Boolean {
+        val entry = read(journalFile) ?: return false
+        val backupFile = File(entry.backupPath)
+        val currentSha = readTargetFullSha256()
+
+        // Target already matches either the committed staged file or the intact original.
+        if (currentSha == entry.stagedFullSha256 || currentSha == entry.backupFullSha256) {
+            backupFile.delete()
+            journalFile.delete()
+            return true
+        }
+
+        // Target is damaged/partial: verify backup integrity before attempting restore.
+        val backupSha = Mp3TagPatcher.sha256File(backupFile)
+        if (backupSha != entry.backupFullSha256) {
+            return false
+        }
+
+        val restored = writeBackupToTarget(backupFile)
+        if (!restored) return false
+
+        // Independently verify full-file SHA-256 of the restored target BEFORE
+        // deleting the recovery backup or journal.
+        val verifiedRestoredSha = readTargetFullSha256()
+        if (verifiedRestoredSha != entry.backupFullSha256) {
+            return false
+        }
+
+        backupFile.delete()
+        journalFile.delete()
+        return true
+    }
+}
+
+/**
+ * Android coordinator for crash-safe staged MP3 tag editing with persistent
+ * transaction journaling, startup recovery, full-file SHA-256 verification,
+ * and MediaStore synchronization.
  */
 object Id3TagEditor {
     private const val IO_BUFFER_SIZE = 32 * 1024
+
+    private fun recoveryDir(context: Context): File =
+        File(context.noBackupFilesDir, "tag_recovery").apply { mkdirs() }
+
+    /**
+     * Reconciles any incomplete MP3 tag write transactions left behind after a
+     * process crash or power loss. Safe to run on a background thread at startup.
+     */
+    fun recoverPendingWrites(context: Context): Int {
+        val dir = recoveryDir(context)
+        val resolver = context.contentResolver
+        var recovered = 0
+        for (journalFile in TagRecoveryJournal.listJournals(dir)) {
+            val entry = TagRecoveryJournal.read(journalFile) ?: continue
+            val uri = Uri.parse(entry.uriString)
+            val ok = TagRecoveryJournal.reconcileEntry(
+                journalFile = journalFile,
+                readTargetFullSha256 = { readUriFullSha256(resolver, uri) },
+                writeBackupToTarget = { backup -> writeFileToUri(resolver, uri, backup) },
+            )
+            if (ok) recovered++
+        }
+        return recovered
+    }
 
     fun applyTags(
         context: Context,
@@ -626,13 +786,15 @@ object Id3TagEditor {
         uri: Uri,
         fields: TagFields,
     ): TagUpdateResult {
-        val recoveryDir = File(context.cacheDir, "tag_recovery").apply { mkdirs() }
+        val dir = recoveryDir(context)
         val stamp = System.currentTimeMillis()
-        val backupFile = File(recoveryDir, "backup_$stamp.mp3")
-        val stagedFile = File(recoveryDir, "staged_$stamp.mp3")
+        val backupFile = File(dir, "backup_$stamp.mp3")
+        val stagedFile = File(dir, "staged_$stamp.mp3")
+        val journalFile = File(dir, "${TagRecoveryJournal.JOURNAL_PREFIX}$stamp${TagRecoveryJournal.JOURNAL_SUFFIX}")
 
         try {
-            // 1. Create a verified recovery backup copy of the original content URI.
+            // 1. Create a persistent recovery backup copy in noBackupFilesDir and
+            //    compute its full-file SHA-256 digest before touching the target URI.
             val copiedBytes = resolver.openInputStream(uri)?.use { input ->
                 BufferedOutputStream(FileOutputStream(backupFile), IO_BUFFER_SIZE).use { out ->
                     copyStream(input, out)
@@ -643,6 +805,8 @@ object Id3TagEditor {
                 backupFile.delete()
                 return TagUpdateResult(TagUpdateStatus.FAILED, "Empty source file")
             }
+            val backupFullSha256 = Mp3TagPatcher.sha256File(backupFile)
+                ?: return TagUpdateResult(TagUpdateStatus.FAILED, "Failed hashing recovery backup")
 
             // 2. Validate & stage the patched MP3 without touching the original URI.
             val stageResult = Mp3TagPatcher.stagePatchedMp3(
@@ -656,11 +820,7 @@ object Id3TagEditor {
                     stagedFile.delete()
                     return TagUpdateResult(TagUpdateStatus.UNSUPPORTED, stageResult.detail)
                 }
-                Mp3TagPatcher.StageStatus.MALFORMED -> {
-                    backupFile.delete()
-                    stagedFile.delete()
-                    return TagUpdateResult(TagUpdateStatus.FAILED, stageResult.detail)
-                }
+                Mp3TagPatcher.StageStatus.MALFORMED,
                 Mp3TagPatcher.StageStatus.IO_ERROR -> {
                     backupFile.delete()
                     stagedFile.delete()
@@ -671,49 +831,84 @@ object Id3TagEditor {
 
             val expectedAudio = stageResult.originalAudio
                 ?: return TagUpdateResult(TagUpdateStatus.FAILED, "Missing audio fingerprint")
+            val stagedFullSha256 = Mp3TagPatcher.sha256File(stagedFile)
+                ?: return TagUpdateResult(TagUpdateStatus.FAILED, "Failed hashing staged candidate")
 
-            // 3. Write staged bytes into the authorized URI, then verify final audio hash.
+            // 3. Persist & fsync the transaction journal BEFORE mutating the target URI.
+            TagRecoveryJournal.write(
+                journalFile = journalFile,
+                entry = TagRecoveryJournal.Entry(
+                    uriString = uri.toString(),
+                    backupPath = backupFile.absolutePath,
+                    backupFullSha256 = backupFullSha256,
+                    stagedFullSha256 = stagedFullSha256,
+                    expectedAudioSha256 = expectedAudio.sha256Hex,
+                    expectedAudioLength = expectedAudio.audioLength,
+                ),
+            )
+
+            // 4. Write staged bytes into the authorized URI, then independently verify
+            //    BOTH full-file SHA-256 AND audio payload SHA-256.
             val writeOk = writeFileToUri(resolver, uri, stagedFile)
             val verifiedAfterWrite = if (writeOk) {
-                resolver.openInputStream(uri)?.use { input ->
-                    val finalFp = Mp3TagPatcher.verifyAudioPayloadStream(input)
-                    finalFp != null &&
-                        finalFp.audioLength == expectedAudio.audioLength &&
-                        finalFp.sha256Hex == expectedAudio.sha256Hex
-                } ?: false
+                val finalFullSha = readUriFullSha256(resolver, uri)
+                val finalAudioFp = resolver.openInputStream(uri)?.use { input ->
+                    Mp3TagPatcher.verifyAudioPayloadStream(input)
+                }
+                finalFullSha == stagedFullSha256 &&
+                    finalAudioFp != null &&
+                    finalAudioFp.audioLength == expectedAudio.audioLength &&
+                    finalAudioFp.sha256Hex == expectedAudio.sha256Hex
             } else {
                 false
             }
 
             if (!verifiedAfterWrite) {
-                // Attempt recovery from the verified backup copy.
-                val restored = writeFileToUri(resolver, uri, backupFile)
                 stagedFile.delete()
-                if (restored) {
-                    backupFile.delete()
-                    return TagUpdateResult(
+                val restoredAndVerified = TagRecoveryJournal.reconcileEntry(
+                    journalFile = journalFile,
+                    readTargetFullSha256 = { readUriFullSha256(resolver, uri) },
+                    writeBackupToTarget = { backup -> writeFileToUri(resolver, uri, backup) },
+                )
+                return if (restoredAndVerified) {
+                    TagUpdateResult(
                         TagUpdateStatus.FAILED,
-                        "Write verification failed; original audio restored",
+                        "Write verification failed; original audio restored and verified",
+                    )
+                } else {
+                    // Retain persistent journal + backup in noBackupFilesDir for startup recovery.
+                    TagUpdateResult(
+                        TagUpdateStatus.FAILED,
+                        "Write verification failed; persistent recovery backup retained",
                     )
                 }
-                // Keep backupFile on disk for manual/startup recovery if restore also failed.
-                return TagUpdateResult(
-                    TagUpdateStatus.FAILED,
-                    "Write verification failed; recovery backup retained",
-                )
             }
 
             stagedFile.delete()
             backupFile.delete()
+            journalFile.delete()
             return TagUpdateResult(TagUpdateStatus.EMBEDDED_WRITTEN)
         } catch (e: SecurityException) {
             stagedFile.delete()
-            backupFile.delete()
+            if (!journalFile.exists()) {
+                backupFile.delete()
+            }
             return TagUpdateResult(TagUpdateStatus.PERMISSION_DENIED, e.message)
         } catch (e: Exception) {
             stagedFile.delete()
-            // Preserve backup if it exists and write may have started.
+            // If journal exists, keep persistent backup + journal for startup recovery.
+            if (!journalFile.exists()) {
+                backupFile.delete()
+            }
             return TagUpdateResult(TagUpdateStatus.FAILED, e.message)
+        }
+    }
+
+    private fun readUriFullSha256(resolver: ContentResolver, uri: Uri): String? {
+        return try {
+            resolver.openInputStream(uri)?.use { Mp3TagPatcher.sha256Stream(it) }
+        } catch (_: Exception) {
+            null
         }
     }
 

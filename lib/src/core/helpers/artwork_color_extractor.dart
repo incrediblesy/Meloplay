@@ -16,8 +16,7 @@ class ArtworkColorExtractor {
 
   static Color? peek(int songId) => _cache[_key(songId, ArtworkKind.audio)];
 
-  static Color? peekArtwork(int id, ArtworkKind kind) =>
-      _cache[_key(id, kind)];
+  static Color? peekArtwork(int id, ArtworkKind kind) => _cache[_key(id, kind)];
 
   static Future<Color?> extractForSong(int songId) =>
       extractForArtwork(songId, ArtworkKind.audio);
@@ -28,11 +27,7 @@ class ArtworkColorExtractor {
       return _cache[key];
     }
 
-    final bytes = await ArtworkMemoryCache.load(
-      id: id,
-      type: kind,
-      size: 96,
-    );
+    final bytes = await ArtworkMemoryCache.load(id: id, type: kind, size: 96);
     if (bytes == null || bytes.isEmpty) {
       _cache[key] = null;
       return null;

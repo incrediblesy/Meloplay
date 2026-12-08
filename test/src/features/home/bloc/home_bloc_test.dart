@@ -105,27 +105,24 @@ void main() {
       },
     );
 
-    test(
-      'GetArtistsEvent and GetGenresEvent respect forceRefresh',
-      () async {
-        bloc.add(GetArtistsEvent());
-        bloc.add(GetGenresEvent());
-        await Future<void>.delayed(Duration.zero);
-        expect(repository.getArtistsCalls, 1);
-        expect(repository.getGenresCalls, 1);
+    test('GetArtistsEvent and GetGenresEvent respect forceRefresh', () async {
+      bloc.add(GetArtistsEvent());
+      bloc.add(GetGenresEvent());
+      await Future<void>.delayed(Duration.zero);
+      expect(repository.getArtistsCalls, 1);
+      expect(repository.getGenresCalls, 1);
 
-        bloc.add(GetArtistsEvent());
-        bloc.add(GetGenresEvent());
-        await Future<void>.delayed(Duration.zero);
-        expect(repository.getArtistsCalls, 1);
-        expect(repository.getGenresCalls, 1);
+      bloc.add(GetArtistsEvent());
+      bloc.add(GetGenresEvent());
+      await Future<void>.delayed(Duration.zero);
+      expect(repository.getArtistsCalls, 1);
+      expect(repository.getGenresCalls, 1);
 
-        bloc.add(GetArtistsEvent(forceRefresh: true));
-        bloc.add(GetGenresEvent(forceRefresh: true));
-        await Future<void>.delayed(Duration.zero);
-        expect(repository.getArtistsCalls, 2);
-        expect(repository.getGenresCalls, 2);
-      },
-    );
+      bloc.add(GetArtistsEvent(forceRefresh: true));
+      bloc.add(GetGenresEvent(forceRefresh: true));
+      await Future<void>.delayed(Duration.zero);
+      expect(repository.getArtistsCalls, 2);
+      expect(repository.getGenresCalls, 2);
+    });
   });
 }

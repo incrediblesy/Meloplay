@@ -150,10 +150,7 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
     try {
       final file = await M3uHelper.writeTempM3u(_playlistName, _songs);
       await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile(file.path)],
-          subject: '$_playlistName.m3u',
-        ),
+        ShareParams(files: [XFile(file.path)], subject: '$_playlistName.m3u'),
       );
     } catch (e) {
       if (mounted) {

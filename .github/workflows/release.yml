@@ -33,8 +33,9 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_SIGNING_CERT_SHA256: ${{ secrets.ANDROID_SIGNING_CERT_SHA256 }}
         run: |
-          for var in ANDROID_KEYSTORE_BASE64 ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD ANDROID_STORE_PASSWORD; do
+          for var in ANDROID_KEYSTORE_BASE64 ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD ANDROID_STORE_PASSWORD ANDROID_SIGNING_CERT_SHA256; do
             if [ -z "${!var}" ]; then
               echo "::error::Missing required official release signing secret: $var"
               exit 1
@@ -50,6 +51,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.50.1'
           channel: stable
           cache: true
 
@@ -111,13 +113,11 @@ jobs:
               echo "::error::Refusing to publish debug-signed APK: $apk"
               exit 1
             fi
-            if [ -n "$EXPECTED_CERT_SHA256" ]; then
-              ACTUAL_SHA="$(echo "$CERT_OUTPUT" | grep -i "certificate SHA-256 digest" | head -n1 | awk '{print tolower($NF)}')"
-              EXPECTED_NORM="$(echo "$EXPECTED_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-              if [ "$ACTUAL_SHA" != "$EXPECTED_NORM" ]; then
-                echo "::error::APK signer SHA-256 mismatch for $apk"
-                exit 1
-              fi
+            ACTUAL_SHA="$(echo "$CERT_OUTPUT" | grep -i "certificate SHA-256 digest" | head -n1 | awk '{print tolower($NF)}')"
+            EXPECTED_NORM="$(echo "$EXPECTED_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            if [ -z "$ACTUAL_SHA" ] || [ "$ACTUAL_SHA" != "$EXPECTED_NORM" ]; then
+              echo "::error::APK signer SHA-256 mismatch for $apk"
+              exit 1
             fi
           done
           (cd release-apks && sha256sum *.apk > SHA256SUMS.txt)

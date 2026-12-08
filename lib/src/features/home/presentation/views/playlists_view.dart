@@ -56,36 +56,36 @@ class _PlaylistsViewState extends State<PlaylistsView> {
                       subtitle: l10n.tr('favoritesSub'),
                       icon: Icons.favorite_rounded,
                       accent: const Color(0xFFEF4444),
-                      onTap: () => Navigator.of(
-                        context,
-                      ).pushNamed(AppRouter.favoritesRoute),
+                      onTap: () =>
+                          Navigator.of(context)
+                              .pushNamed(AppRouter.favoritesRoute),
                     ),
                     QuickCollectionCard(
                       title: l10n.tr('recents'),
                       subtitle: l10n.tr('recentsSub'),
                       icon: Icons.history_rounded,
                       accent: const Color(0xFFF59E0B),
-                      onTap: () => Navigator.of(
-                        context,
-                      ).pushNamed(AppRouter.recentsRoute),
+                      onTap: () =>
+                          Navigator.of(context)
+                              .pushNamed(AppRouter.recentsRoute),
                     ),
                     QuickCollectionCard(
                       title: l10n.tr('mostPlayed'),
                       subtitle: l10n.tr('mostPlayedSub'),
                       icon: Icons.trending_up_rounded,
                       accent: const Color(0xFF10B981),
-                      onTap: () => Navigator.of(
-                        context,
-                      ).pushNamed(AppRouter.mostPlayedRoute),
+                      onTap: () =>
+                          Navigator.of(context)
+                              .pushNamed(AppRouter.mostPlayedRoute),
                     ),
                     QuickCollectionCard(
                       title: l10n.tr('recentlyAdded'),
                       subtitle: l10n.tr('recentlyAddedSub'),
                       icon: Icons.new_releases_rounded,
                       accent: const Color(0xFF3B82F6),
-                      onTap: () => Navigator.of(
-                        context,
-                      ).pushNamed(AppRouter.recentlyAddedRoute),
+                      onTap: () =>
+                          Navigator.of(context)
+                              .pushNamed(AppRouter.recentlyAddedRoute),
                     ),
                   ];
                   if (constraints.maxWidth >= 720) {

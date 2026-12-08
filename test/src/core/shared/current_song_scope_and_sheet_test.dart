@@ -30,10 +30,8 @@ void main() {
           MaterialApp(
             home: ValueListenableBuilder<String?>(
               valueListenable: currentId,
-              builder: (_, id, child) => CurrentSongScope(
-                currentSongId: id,
-                child: child!,
-              ),
+              builder: (_, id, child) =>
+                  CurrentSongScope(currentSongId: id, child: child!),
               child: Column(
                 children: [
                   _TrackingRow(
@@ -95,7 +93,8 @@ void main() {
                         mainAxisSize: MainAxisSize.min,
                         children: List.generate(
                           10,
-                          (i) => ListTile(dense: true, title: Text('Action $i')),
+                          (i) =>
+                              ListTile(dense: true, title: Text('Action $i')),
                         ),
                       ),
                     );

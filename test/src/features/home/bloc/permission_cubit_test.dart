@@ -31,11 +31,15 @@ void main() {
       );
 
       final states = <PermissionStatus>[];
-      final sub = cubit.stream.listen((s) => states.add(
-        s.isChecking
-            ? PermissionStatus.checking
-            : (s.isGranted ? PermissionStatus.granted : PermissionStatus.denied),
-      ));
+      final sub = cubit.stream.listen(
+        (s) => states.add(
+          s.isChecking
+              ? PermissionStatus.checking
+              : (s.isGranted
+                    ? PermissionStatus.granted
+                    : PermissionStatus.denied),
+        ),
+      );
 
       await cubit.checkAndRequest(retry: true);
       await Future<void>.delayed(Duration.zero);

@@ -54,8 +54,11 @@ class AppSizing {
   static const double caption = 12;
 
   // Responsive grid breakpoints
-  static int gridColumns(double maxWidth) =>
-      maxWidth >= 900 ? 4 : maxWidth >= 600 ? 3 : 2;
+  static int gridColumns(double maxWidth) => maxWidth >= 900
+      ? 4
+      : maxWidth >= 600
+      ? 3
+      : 2;
 }
 
 /// Reactive theme extension exposing Meloplay's custom surface, gradient,

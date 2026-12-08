@@ -135,13 +135,9 @@ class UpdateCheckService {
       if (isUniversal) return apk.$2;
     }
 
-    for (final apk in apks) {
-      if (apk.$1.contains('arm64-v8a') || apk.$1.contains('arm64')) {
-        return apk.$2;
-      }
-    }
-
-    return apks.first.$2;
+    // No compatible ABI or universal APK found — return null so the UI opens
+    // the GitHub Releases page instead of recommending an incompatible APK.
+    return null;
   }
 
   /// Parses `v2.1.0+4` or `2.1.0` into `[major, minor, patch]`.

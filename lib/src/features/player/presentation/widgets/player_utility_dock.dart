@@ -14,6 +14,7 @@ import 'package:meloplay/src/features/config/bloc/equalizer/equalizer_cubit.dart
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/features/player/presentation/widgets/playback_speed_sheet.dart';
 import 'package:meloplay/src/features/player/presentation/widgets/player_dock_action.dart';
+
 class PlayerUtilityDock extends StatelessWidget {
   const PlayerUtilityDock({
     super.key,

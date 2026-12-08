@@ -9,6 +9,7 @@ import 'package:meloplay/src/core/shared/layout/marquee_text.dart';
 import 'package:meloplay/src/core/shared/sheets/up_next_sheet.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/features/player/presentation/widgets/player_track_header.dart';
+
 void _openAlbumFromPlayer(
   BuildContext context,
   MediaItem mediaItem,
@@ -194,4 +195,3 @@ class PlayerTopHeader extends StatelessWidget {
     );
   }
 }
-

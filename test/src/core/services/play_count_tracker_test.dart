@@ -307,61 +307,64 @@ void main() {
       );
     });
 
-    test('counts LoopMode.one replay even if isPlaying briefly dips false on wrap', () {
-      final tracker = PlayCountTracker();
-      final t0 = DateTime(2026, 1, 1, 12, 0, 0);
+    test(
+      'counts LoopMode.one replay even if isPlaying briefly dips false on wrap',
+      () {
+        final tracker = PlayCountTracker();
+        final t0 = DateTime(2026, 1, 1, 12, 0, 0);
 
-      tracker.update(
-        songId: '1',
-        isPlaying: true,
-        position: Duration.zero,
-        trackDuration: const Duration(seconds: 30),
-        now: t0,
-      );
-      expect(
         tracker.update(
           songId: '1',
           isPlaying: true,
-          position: const Duration(seconds: 10),
+          position: Duration.zero,
           trackDuration: const Duration(seconds: 30),
-          now: t0.add(const Duration(seconds: 10)),
-        ),
-        isTrue,
-      );
-      tracker.update(
-        songId: '1',
-        isPlaying: true,
-        position: const Duration(seconds: 29),
-        trackDuration: const Duration(seconds: 30),
-        now: t0.add(const Duration(seconds: 29)),
-      );
-
-      // Brief false dip during loop wrap back to 0:00.
-      tracker.update(
-        songId: '1',
-        isPlaying: false,
-        position: Duration.zero,
-        trackDuration: const Duration(seconds: 30),
-        now: t0.add(const Duration(seconds: 30)),
-      );
-      tracker.update(
-        songId: '1',
-        isPlaying: true,
-        position: Duration.zero,
-        trackDuration: const Duration(seconds: 30),
-        now: t0.add(const Duration(seconds: 30, milliseconds: 50)),
-      );
-
-      expect(
+          now: t0,
+        );
+        expect(
+          tracker.update(
+            songId: '1',
+            isPlaying: true,
+            position: const Duration(seconds: 10),
+            trackDuration: const Duration(seconds: 30),
+            now: t0.add(const Duration(seconds: 10)),
+          ),
+          isTrue,
+        );
         tracker.update(
           songId: '1',
           isPlaying: true,
-          position: const Duration(seconds: 10),
+          position: const Duration(seconds: 29),
           trackDuration: const Duration(seconds: 30),
-          now: t0.add(const Duration(seconds: 40, milliseconds: 50)),
-        ),
-        isTrue,
-      );
-    });
+          now: t0.add(const Duration(seconds: 29)),
+        );
+
+        // Brief false dip during loop wrap back to 0:00.
+        tracker.update(
+          songId: '1',
+          isPlaying: false,
+          position: Duration.zero,
+          trackDuration: const Duration(seconds: 30),
+          now: t0.add(const Duration(seconds: 30)),
+        );
+        tracker.update(
+          songId: '1',
+          isPlaying: true,
+          position: Duration.zero,
+          trackDuration: const Duration(seconds: 30),
+          now: t0.add(const Duration(seconds: 30, milliseconds: 50)),
+        );
+
+        expect(
+          tracker.update(
+            songId: '1',
+            isPlaying: true,
+            position: const Duration(seconds: 10),
+            trackDuration: const Duration(seconds: 30),
+            now: t0.add(const Duration(seconds: 40, milliseconds: 50)),
+          ),
+          isTrue,
+        );
+      },
+    );
   });
 }

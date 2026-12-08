@@ -136,79 +136,82 @@ void main() {
       expect(decoded.playCounts, {'1': 3, '2': 0});
     });
 
-    test(
-      'exportToJson and restoreFromJson roundtrip Material You, locale, equalizer, and deduplicate playlists',
-      () async {
-        final sourceStorage = FakeAppStorage();
-        final sourceDb = _InMemoryPlaylistDB();
-        await sourceStorage.setValue(HiveBox.favoriteSongsKey, ['1', '2']);
-        await sourceStorage.setValue(HiveBox.playCountsKey, {'1': 7});
-        await sourceStorage.setValue(HiveBox.dynamicColorKey, true);
-        await sourceStorage.setValue(HiveBox.artworkColorKey, true);
-        await sourceStorage.setValue(HiveBox.localeKey, 'ru');
-        await sourceStorage.setValue(HiveBox.equalizerEnabledKey, true);
-        await sourceStorage.setValue(HiveBox.equalizerPresetKey, 'Rock');
-        await sourceStorage.setValue(HiveBox.equalizerBandsKey, [
-          1.0,
-          0.5,
-          0.0,
-          0.5,
-          1.0,
-        ]);
+    test('exportToJson and restoreFromJson roundtrip Material You, locale, equalizer, and deduplicate playlists', () async {
+      final sourceStorage = FakeAppStorage();
+      final sourceDb = _InMemoryPlaylistDB();
+      await sourceStorage.setValue(HiveBox.favoriteSongsKey, ['1', '2']);
+      await sourceStorage.setValue(HiveBox.playCountsKey, {'1': 7});
+      await sourceStorage.setValue(HiveBox.dynamicColorKey, true);
+      await sourceStorage.setValue(HiveBox.artworkColorKey, true);
+      await sourceStorage.setValue(HiveBox.localeKey, 'ru');
+      await sourceStorage.setValue(HiveBox.equalizerEnabledKey, true);
+      await sourceStorage.setValue(HiveBox.equalizerPresetKey, 'Rock');
+      await sourceStorage.setValue(HiveBox.equalizerBandsKey, [
+        1.0,
+        0.5,
+        0.0,
+        0.5,
+        1.0,
+      ]);
 
-        final pid = await sourceDb.createPlaylist('Workout');
-        await sourceDb.addToPlaylist(
-          pid,
-          SongModel({'_id': 1, 'title': 'Pump It', '_data': '/a.mp3'}),
-        );
+      final pid = await sourceDb.createPlaylist('Workout');
+      await sourceDb.addToPlaylist(
+        pid,
+        SongModel({'_id': 1, 'title': 'Pump It', '_data': '/a.mp3'}),
+      );
 
-        final exporter = BackupService(
-          storage: sourceStorage,
-          playlistDb: sourceDb,
-        );
-        final json = await exporter.exportToJson();
+      final exporter = BackupService(
+        storage: sourceStorage,
+        playlistDb: sourceDb,
+      );
+      final json = await exporter.exportToJson();
 
-        final targetStorage = FakeAppStorage();
-        final targetDb = _InMemoryPlaylistDB();
-        final restorer = BackupService(
-          storage: targetStorage,
-          playlistDb: targetDb,
-        );
-        final summary = await restorer.restoreFromJson(json);
+      final targetStorage = FakeAppStorage();
+      final targetDb = _InMemoryPlaylistDB();
+      final restorer = BackupService(
+        storage: targetStorage,
+        playlistDb: targetDb,
+      );
+      final summary = await restorer.restoreFromJson(json);
 
-        expect(summary.favoritesCount, 2);
-        expect(summary.playlistsCount, 1);
-        expect(summary.playCountsCount, 1);
-        expect(
-          targetStorage.getValue<bool>(HiveBox.dynamicColorKey, defaultValue: false),
-          true,
-        );
-        expect(
-          targetStorage.getValue<bool>(HiveBox.artworkColorKey, defaultValue: false),
-          true,
-        );
-        expect(targetStorage.getNullable<String>(HiveBox.localeKey), 'ru');
-        expect(
-          targetStorage.getValue<bool>(
-            HiveBox.equalizerEnabledKey,
-            defaultValue: false,
-          ),
-          true,
-        );
-        expect(
-          targetStorage.getValue<String>(
-            HiveBox.equalizerPresetKey,
-            defaultValue: '',
-          ),
-          'Rock',
-        );
+      expect(summary.favoritesCount, 2);
+      expect(summary.playlistsCount, 1);
+      expect(summary.playCountsCount, 1);
+      expect(
+        targetStorage.getValue<bool>(
+          HiveBox.dynamicColorKey,
+          defaultValue: false,
+        ),
+        true,
+      );
+      expect(
+        targetStorage.getValue<bool>(
+          HiveBox.artworkColorKey,
+          defaultValue: false,
+        ),
+        true,
+      );
+      expect(targetStorage.getNullable<String>(HiveBox.localeKey), 'ru');
+      expect(
+        targetStorage.getValue<bool>(
+          HiveBox.equalizerEnabledKey,
+          defaultValue: false,
+        ),
+        true,
+      );
+      expect(
+        targetStorage.getValue<String>(
+          HiveBox.equalizerPresetKey,
+          defaultValue: '',
+        ),
+        'Rock',
+      );
 
-        // Restoring the same backup again must not duplicate existing playlists
-        final secondSummary = await restorer.restoreFromJson(json);
-        expect(secondSummary.playlistsCount, 0);
-        expect(await targetDb.getPlaylists(), hasLength(1));
-      },
-    );
+      // Restoring the same backup again must not duplicate existing playlists
+      final secondSummary = await restorer.restoreFromJson(json);
+      expect(secondSummary.playlistsCount, 0);
+      expect(await targetDb.getPlaylists(), hasLength(1));
+    });
 
     test('restoreFromJson rolls back storage writes when an intermediate write fails', () async {
       final storage = _FailingStorage(failOnKey: HiveBox.playCountsKey);
@@ -222,9 +225,7 @@ void main() {
         favoriteIds: ['new1', 'new2'],
         playCounts: {'new1': 3},
         settings: {'theme': 'Ocean'},
-        playlists: [
-          BackupPlaylist(name: 'ShouldNotPersist', songs: []),
-        ],
+        playlists: [BackupPlaylist(name: 'ShouldNotPersist', songs: [])],
       );
 
       final service = BackupService(storage: storage, playlistDb: db);
@@ -322,80 +323,168 @@ void main() {
       expect(restoredSongs.single.id, 5001);
     });
 
-    test('cross-device restore remaps correctly even on MediaStore ID collisions', () async {
-      final deviceASongs = [
+    test(
+      'cross-device restore remaps correctly even on MediaStore ID collisions',
+      () async {
+        final deviceASongs = [
+          SongModel({
+            '_id': 10,
+            'title': 'Midnight City',
+            'artist': 'M83',
+            '_data': '/storage/deviceA/midnight.mp3',
+          }),
+        ];
+
+        final sourceStorage = FakeAppStorage();
+        final sourceDb = _InMemoryPlaylistDB();
+        await sourceStorage.setValue(HiveBox.favoriteSongsKey, ['10']);
+        await sourceStorage.setValue(HiveBox.playCountsKey, {'10': 7});
+        final pid = await sourceDb.createPlaylist('Favorites Mix');
+        await sourceDb.addToPlaylist(pid, deviceASongs.first);
+
+        final exporter = BackupService(
+          storage: sourceStorage,
+          playlistDb: sourceDb,
+          loadLibrarySongs: () async => deviceASongs,
+        );
+        final json = await exporter.exportToJson();
+
+        // Device B has a DIFFERENT song at _id 10, while Midnight City is at _id 99.
+        final deviceBSongs = [
+          SongModel({
+            '_id': 10,
+            'title': 'Completely Different Song',
+            'artist': 'Other Artist',
+            '_data': '/sdcard/Music/other.mp3',
+          }),
+          SongModel({
+            '_id': 99,
+            'title': 'Midnight City',
+            'artist': 'M83',
+            '_data': '/sdcard/Music/midnight.mp3',
+          }),
+        ];
+
+        final targetStorage = FakeAppStorage();
+        final targetDb = _InMemoryPlaylistDB();
+        final restorer = BackupService(
+          storage: targetStorage,
+          playlistDb: targetDb,
+          loadLibrarySongs: () async => deviceBSongs,
+        );
+        await restorer.restoreFromJson(json);
+
+        expect(
+          targetStorage.getValue<List<dynamic>>(
+            HiveBox.favoriteSongsKey,
+            defaultValue: const [],
+          ),
+          ['99'],
+        );
+        expect(
+          targetStorage.getValue<Map<dynamic, dynamic>>(
+            HiveBox.playCountsKey,
+            defaultValue: const {},
+          ),
+          {'99': 7},
+        );
+        final restoredPlaylists = await targetDb.getPlaylists();
+        final restoredSongs = await targetDb.getPlaylistSongs(
+          restoredPlaylists.first.id,
+        );
+        expect(restoredSongs.single.id, 99);
+      },
+    );
+
+    test(
+      'BackupService.allowedSettingsKeys matches HiveBox.backupPreferenceKeys',
+      () {
+        expect(BackupService.allowedSettingsKeys, HiveBox.backupPreferenceKeys);
+      },
+    );
+
+    test('sanitizeSettings drops invalid types and out-of-range values', () {
+      final clean = BackupService.sanitizeSettings({
+        HiveBox.amoledBlackKey: 'not-a-bool',
+        HiveBox.minSongDurationKey: -50,
+        HiveBox.equalizerBandsKey: [0.0, 999.0],
+        HiveBox.themeKey: 'Emerald',
+        HiveBox.equalizerEnabledKey: true,
+        'unknownKey': 'malicious',
+      });
+      expect(clean, {
+        HiveBox.themeKey: 'Emerald',
+        HiveBox.equalizerEnabledKey: true,
+      });
+    });
+
+    test('merge mode preserves existing favorites and play counts; colliding IDs stay unmatched', () async {
+      final storage = FakeAppStorage();
+      final db = _InMemoryPlaylistDB();
+      await storage.setValue(HiveBox.favoriteSongsKey, ['500']);
+      await storage.setValue(HiveBox.playCountsKey, {'500': 10, '1': 4});
+
+      // On this device, ID 1 belongs to a DIFFERENT song than the backup's ID 1.
+      final deviceSongs = [
         SongModel({
-          '_id': 10,
-          'title': 'Midnight City',
-          'artist': 'M83',
-          '_data': '/storage/deviceA/midnight.mp3',
-        }),
-      ];
-
-      final sourceStorage = FakeAppStorage();
-      final sourceDb = _InMemoryPlaylistDB();
-      await sourceStorage.setValue(HiveBox.favoriteSongsKey, ['10']);
-      await sourceStorage.setValue(HiveBox.playCountsKey, {'10': 7});
-      final pid = await sourceDb.createPlaylist('Favorites Mix');
-      await sourceDb.addToPlaylist(pid, deviceASongs.first);
-
-      final exporter = BackupService(
-        storage: sourceStorage,
-        playlistDb: sourceDb,
-        loadLibrarySongs: () async => deviceASongs,
-      );
-      final json = await exporter.exportToJson();
-
-      // Device B has a DIFFERENT song at _id 10, while Midnight City is at _id 99.
-      final deviceBSongs = [
-        SongModel({
-          '_id': 10,
+          '_id': 1,
           'title': 'Completely Different Song',
           'artist': 'Other Artist',
-          '_data': '/sdcard/Music/other.mp3',
+          '_data': '/music/different.mp3',
         }),
         SongModel({
-          '_id': 99,
-          'title': 'Midnight City',
-          'artist': 'M83',
-          '_data': '/sdcard/Music/midnight.mp3',
+          '_id': 500,
+          'title': 'Existing Favorite',
+          'artist': 'Artist A',
+          '_data': '/music/existing.mp3',
         }),
       ];
 
-      final targetStorage = FakeAppStorage();
-      final targetDb = _InMemoryPlaylistDB();
-      final restorer = BackupService(
-        storage: targetStorage,
-        playlistDb: targetDb,
-        loadLibrarySongs: () async => deviceBSongs,
+      final rawJson = BackupService.encodeBackup(
+        const BackupPayload(
+          version: 1,
+          exportedAt: '2026-12-09T00:00:00Z',
+          favoriteIds: ['1'],
+          playCounts: {'1': 9},
+          settings: {},
+          playlists: [],
+          trackMetadata: {
+            '1': {
+              'fileName': 'old_track.mp3',
+              'title': 'Old Track',
+              'artist': 'Old Artist',
+            },
+          },
+        ),
       );
-      await restorer.restoreFromJson(json);
 
+      final service = BackupService(
+        storage: storage,
+        playlistDb: db,
+        loadLibrarySongs: () async => deviceSongs,
+      );
+
+      final preview = await service.previewFromJson(rawJson);
+      expect(preview.matchedFavoritesCount, 0);
+      expect(preview.unmatchedFavoritesCount, 1);
+
+      final summary = await service.restoreFromJson(rawJson);
+      expect(summary.favoritesCount, 0);
+      expect(summary.unmatchedCount, 2); // 1 fav + 1 playCount colliding ID
+      // Existing favorites and play counts untouched.
       expect(
-        targetStorage.getValue<List<dynamic>>(
+        storage.getValue<List<dynamic>>(
           HiveBox.favoriteSongsKey,
           defaultValue: const [],
         ),
-        ['99'],
+        ['500'],
       );
       expect(
-        targetStorage.getValue<Map<dynamic, dynamic>>(
+        storage.getValue<Map<dynamic, dynamic>>(
           HiveBox.playCountsKey,
           defaultValue: const {},
         ),
-        {'99': 7},
-      );
-      final restoredPlaylists = await targetDb.getPlaylists();
-      final restoredSongs = await targetDb.getPlaylistSongs(
-        restoredPlaylists.first.id,
-      );
-      expect(restoredSongs.single.id, 99);
-    });
-
-    test('BackupService.allowedSettingsKeys matches HiveBox.backupPreferenceKeys', () {
-      expect(
-        BackupService.allowedSettingsKeys,
-        HiveBox.backupPreferenceKeys,
+        {'500': 10, '1': 4},
       );
     });
   });

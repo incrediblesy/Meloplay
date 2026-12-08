@@ -6,19 +6,66 @@ import android.content.Context
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.provider.MediaStore
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Lightweight ID3v2.3 UTF-16LE tag writer for MP3 files plus MediaStore metadata
- * synchronization. Preserves existing non-edited frames (including APIC artwork)
- * and awaits MediaScannerConnection completion before returning.
+ * Result status returned to Dart over `com.sy.meloplay/media_library`.
  */
-object Id3TagEditor {
-    private const val MAX_PATCHABLE_BYTES = 64 * 1024 * 1024 // 64 MB safety cap
+enum class TagUpdateStatus(val wireValue: String) {
+    EMBEDDED_WRITTEN("embedded_written"),
+    MEDIASTORE_ONLY("mediastore_only"),
+    UNSUPPORTED("unsupported"),
+    PERMISSION_DENIED("permission_denied"),
+    FAILED("failed"),
+}
+
+data class TagUpdateResult(
+    val status: TagUpdateStatus,
+    val detail: String? = null,
+) {
+    fun toMap(): Map<String, Any?> = mapOf(
+        "status" to status.wireValue,
+        "detail" to detail,
+    )
+}
+
+data class TagFields(
+    val title: String,
+    val artist: String = "",
+    val album: String = "",
+    val albumArtist: String = "",
+    val genre: String = "",
+    val year: String = "",
+    val track: String = "",
+    val disc: String = "",
+)
+
+/**
+ * Pure-JVM, streaming MP3 ID3v2.3 / ID3v2.4 tag validator and staged patcher.
+ *
+ * Guarantees:
+ * - Never loads the entire MP3 audio payload into memory.
+ * - Rejects malformed, encrypted, compressed, unsynchronized, or extended-header tags
+ *   without touching the source file.
+ * - Preserves existing ID3v2 version (v2.3 stays v2.3, v2.4 stays v2.4) and all
+ *   supported unrelated frames (including APIC artwork).
+ * - Verifies exact audio payload byte length and SHA-256 hash on the staged output.
+ */
+object Mp3TagPatcher {
+    private const val IO_BUFFER_SIZE = 32 * 1024
+    private const val MAX_TAG_HEADER_BYTES = 16 * 1024 * 1024 // 16 MB max ID3 header (covers large art)
+    private const val PADDING_BYTES = 128
 
     private val MANAGED_FRAMES = setOf(
         "TIT2",
@@ -32,220 +79,428 @@ object Id3TagEditor {
         "TPOS",
     )
 
-    fun applyTags(
-        context: Context,
-        uri: Uri,
-        path: String?,
-        mimeType: String?,
-        title: String,
-        artist: String,
-        album: String,
-        albumArtist: String = "",
-        genre: String = "",
-        year: String = "",
-        track: String = "",
-        disc: String = "",
-    ): Boolean {
-        val resolver = context.contentResolver
-        val isMp3 = (mimeType?.equals("audio/mpeg", ignoreCase = true) == true) ||
-            (path?.endsWith(".mp3", ignoreCase = true) == true)
-
-        var wroteFileTags = false
-        if (isMp3) {
-            wroteFileTags = tryPatchMp3Id3v2(
-                resolver = resolver,
-                uri = uri,
-                title = title,
-                artist = artist,
-                album = album,
-                albumArtist = albumArtist,
-                genre = genre,
-                year = year,
-                track = track,
-                disc = disc,
-            )
-        }
-
-        val values = ContentValues().apply {
-            put(MediaStore.Audio.Media.TITLE, title)
-            put(MediaStore.Audio.Media.ARTIST, artist)
-            put(MediaStore.Audio.Media.ALBUM, album)
-            val parsedYear = year.trim().toIntOrNull()
-            if (parsedYear != null && parsedYear > 0) {
-                put(MediaStore.Audio.Media.YEAR, parsedYear)
-            }
-        }
-        val rowsUpdated = try {
-            resolver.update(uri, values, null, null)
-        } catch (_: Exception) {
-            0
-        }
-
-        if (wroteFileTags && !path.isNullOrEmpty()) {
-            val latch = CountDownLatch(1)
-            MediaScannerConnection.scanFile(
-                context,
-                arrayOf(path),
-                null,
-            ) { _, _ ->
-                latch.countDown()
-            }
-            try {
-                latch.await(3, TimeUnit.SECONDS)
-            } catch (_: InterruptedException) {
-            }
-        }
-
-        return wroteFileTags || rowsUpdated > 0
+    enum class StageStatus {
+        STAGED,
+        UNSUPPORTED,
+        MALFORMED,
+        IO_ERROR,
     }
 
-    private fun tryPatchMp3Id3v2(
-        resolver: ContentResolver,
-        uri: Uri,
-        title: String,
-        artist: String,
-        album: String,
-        albumArtist: String,
-        genre: String,
-        year: String,
-        track: String,
-        disc: String,
-    ): Boolean {
-        val originalBytes = try {
-            resolver.openInputStream(uri)?.use { input ->
-                val buffer = ByteArrayOutputStream()
-                val chunk = ByteArray(16384)
-                var total = 0
-                while (true) {
-                    val read = input.read(chunk)
-                    if (read <= 0) break
-                    total += read
-                    if (total > MAX_PATCHABLE_BYTES) return false
-                    buffer.write(chunk, 0, read)
-                }
-                buffer.toByteArray()
-            } ?: return false
-        } catch (_: Exception) {
-            return false
+    data class AudioFingerprint(
+        val audioOffset: Long,
+        val audioLength: Long,
+        val sha256Hex: String,
+    )
+
+    data class StageResult(
+        val status: StageStatus,
+        val detail: String? = null,
+        val originalAudio: AudioFingerprint? = null,
+        val stagedAudio: AudioFingerprint? = null,
+    )
+
+    /**
+     * Parses and validates [sourceFile]'s ID3v2 header (if present), writes a patched
+     * candidate to [stagedFile] by streaming the audio payload, and verifies that the
+     * staged audio payload has the exact same length and SHA-256 hash as [sourceFile].
+     */
+    fun stagePatchedMp3(
+        sourceFile: File,
+        stagedFile: File,
+        fields: TagFields,
+    ): StageResult {
+        if (!sourceFile.exists() || !sourceFile.isFile) {
+            return StageResult(StageStatus.IO_ERROR, "Source file missing")
+        }
+        val fileLength = sourceFile.length()
+        if (fileLength <= 0L) {
+            return StageResult(StageStatus.MALFORMED, "Empty audio file")
         }
 
-        val updatedBytes = buildPatchedMp3Bytes(
-            bytes = originalBytes,
-            title = title,
-            artist = artist,
-            album = album,
-            albumArtist = albumArtist,
-            genre = genre,
-            year = year,
-            track = track,
-            disc = disc,
-        ) ?: return false
+        val parsed = try {
+            parseAndValidateHeader(sourceFile, fileLength)
+        } catch (e: Exception) {
+            return StageResult(StageStatus.IO_ERROR, e.message)
+        }
 
-        return try {
-            resolver.openFileDescriptor(uri, "rw")?.use { pfd ->
-                FileOutputStream(pfd.fileDescriptor).use { out ->
-                    out.channel.truncate(0)
-                    out.write(updatedBytes)
+        if (parsed.errorStatus != null) {
+            return StageResult(parsed.errorStatus, parsed.errorDetail)
+        }
+
+        val audioLength = fileLength - parsed.audioOffset
+        if (audioLength <= 0L) {
+            return StageResult(StageStatus.MALFORMED, "No audio payload after ID3 tag")
+        }
+
+        val targetVersion = parsed.majorVersion // 3 for v2.3 or untagged, 4 for v2.4
+        val newTagBytes = buildTagHeader(
+            majorVersion = targetVersion,
+            fields = fields,
+            preservedFrames = parsed.preservedFrames,
+        )
+
+        val originalDigest = MessageDigest.getInstance("SHA-256")
+        var copiedAudioBytes = 0L
+
+        try {
+            FileInputStream(sourceFile).use { fis ->
+                skipFully(fis, parsed.audioOffset)
+                BufferedOutputStream(FileOutputStream(stagedFile), IO_BUFFER_SIZE).use { out ->
+                    out.write(newTagBytes)
+                    val buffer = ByteArray(IO_BUFFER_SIZE)
+                    while (true) {
+                        val read = fis.read(buffer)
+                        if (read <= 0) break
+                        originalDigest.update(buffer, 0, read)
+                        out.write(buffer, 0, read)
+                        copiedAudioBytes += read
+                    }
                     out.flush()
                 }
-            } != null
-        } catch (_: Exception) {
-            false
+            }
+        } catch (e: Exception) {
+            stagedFile.delete()
+            return StageResult(StageStatus.IO_ERROR, "Failed staging MP3: ${e.message}")
+        }
+
+        if (copiedAudioBytes != audioLength) {
+            stagedFile.delete()
+            return StageResult(StageStatus.IO_ERROR, "Audio byte count mismatch during staging")
+        }
+
+        val originalFp = AudioFingerprint(
+            audioOffset = parsed.audioOffset,
+            audioLength = copiedAudioBytes,
+            sha256Hex = originalDigest.digest().toHex(),
+        )
+
+        val stagedFp = try {
+            verifyAudioPayload(stagedFile)
+        } catch (e: Exception) {
+            stagedFile.delete()
+            return StageResult(StageStatus.IO_ERROR, "Failed verifying staged MP3: ${e.message}")
+        }
+
+        if (stagedFp == null ||
+            stagedFp.audioLength != originalFp.audioLength ||
+            stagedFp.sha256Hex != originalFp.sha256Hex
+        ) {
+            stagedFile.delete()
+            return StageResult(StageStatus.IO_ERROR, "Staged audio verification mismatch")
+        }
+
+        return StageResult(
+            status = StageStatus.STAGED,
+            originalAudio = originalFp,
+            stagedAudio = stagedFp,
+        )
+    }
+
+    /**
+     * Computes the audio payload offset, length, and SHA-256 hash of [file], skipping
+     * any valid leading ID3v2 header. Returns null if the leading ID3v2 header is invalid.
+     */
+    fun verifyAudioPayload(file: File): AudioFingerprint? {
+        if (!file.exists() || !file.isFile) return null
+        val fileLength = file.length()
+        if (fileLength <= 0L) return null
+
+        FileInputStream(file).use { fis ->
+            val audioOffset = detectAudioOffset(fis, fileLength) ?: return null
+            if (audioOffset >= fileLength) return null
+            val digest = MessageDigest.getInstance("SHA-256")
+            var total = 0L
+            val buffer = ByteArray(IO_BUFFER_SIZE)
+            while (true) {
+                val read = fis.read(buffer)
+                if (read <= 0) break
+                digest.update(buffer, 0, read)
+                total += read
+            }
+            return AudioFingerprint(
+                audioOffset = audioOffset,
+                audioLength = total,
+                sha256Hex = digest.digest().toHex(),
+            )
         }
     }
 
-    private fun buildPatchedMp3Bytes(
-        bytes: ByteArray,
-        title: String,
-        artist: String,
-        album: String,
-        albumArtist: String,
-        genre: String,
-        year: String,
-        track: String,
-        disc: String,
-    ): ByteArray? {
-        val preservedFrames = ByteArrayOutputStream()
-        var audioOffset = 0
-
-        if (bytes.size >= 10 &&
-            bytes[0] == 'I'.code.toByte() &&
-            bytes[1] == 'D'.code.toByte() &&
-            bytes[2] == '3'.code.toByte()
+    /**
+     * Computes audio fingerprint from an [InputStream] whose total length is unknown.
+     */
+    fun verifyAudioPayloadStream(input: InputStream): AudioFingerprint? {
+        val buffered = BufferedInputStream(input, IO_BUFFER_SIZE)
+        buffered.mark(10)
+        val header = ByteArray(10)
+        val headerRead = readFully(buffered, header)
+        var audioOffset = 0L
+        if (headerRead == 10 &&
+            header[0] == 'I'.code.toByte() &&
+            header[1] == 'D'.code.toByte() &&
+            header[2] == '3'.code.toByte()
         ) {
-            val majorVersion = bytes[3].toInt() and 0xFF
-            val flags = bytes[5].toInt() and 0xFF
+            if (!isSyncSafe(header, 6)) return null
+            val tagSize = decodeSyncSafeInt(header, 6)
+            if (tagSize < 0) return null
+            skipFully(buffered, tagSize.toLong())
+            audioOffset = 10L + tagSize
+        } else {
+            buffered.reset()
+        }
+
+        val digest = MessageDigest.getInstance("SHA-256")
+        var total = 0L
+        val buffer = ByteArray(IO_BUFFER_SIZE)
+        while (true) {
+            val read = buffered.read(buffer)
+            if (read <= 0) break
+            digest.update(buffer, 0, read)
+            total += read
+        }
+        if (total <= 0L) return null
+        return AudioFingerprint(
+            audioOffset = audioOffset,
+            audioLength = total,
+            sha256Hex = digest.digest().toHex(),
+        )
+    }
+
+    private data class ParsedHeader(
+        val majorVersion: Int = 3,
+        val audioOffset: Long = 0L,
+        val preservedFrames: ByteArray = ByteArray(0),
+        val errorStatus: StageStatus? = null,
+        val errorDetail: String? = null,
+    )
+
+    private fun parseAndValidateHeader(file: File, fileLength: Long): ParsedHeader {
+        FileInputStream(file).use { fis ->
+            val header = ByteArray(10)
+            val read = readFully(fis, header)
+            if (read < 10 ||
+                header[0] != 'I'.code.toByte() ||
+                header[1] != 'D'.code.toByte() ||
+                header[2] != '3'.code.toByte()
+            ) {
+                // Untagged MP3: safe to prepend ID3v2.3.
+                return ParsedHeader(majorVersion = 3, audioOffset = 0L)
+            }
+
+            val majorVersion = header[3].toInt() and 0xFF
+            val flags = header[5].toInt() and 0xFF
+            if (majorVersion != 3 && majorVersion != 4) {
+                return ParsedHeader(
+                    errorStatus = StageStatus.UNSUPPORTED,
+                    errorDetail = "Unsupported ID3v2.$majorVersion tag",
+                )
+            }
             val unsync = (flags and 0x80) != 0
             val extendedHeader = (flags and 0x40) != 0
-            if (unsync || extendedHeader || (majorVersion != 3 && majorVersion != 4)) {
-                return null
+            val experimental = (flags and 0x20) != 0
+            val footer = (flags and 0x10) != 0
+            if (unsync || extendedHeader || experimental || footer) {
+                return ParsedHeader(
+                    errorStatus = StageStatus.UNSUPPORTED,
+                    errorDetail = "Unsupported ID3v2 header flags: 0x${flags.toString(16)}",
+                )
             }
-            val tagSize = decodeSyncSafeInt(bytes, 6)
-            if (tagSize < 0 || 10 + tagSize > bytes.size) return null
-            audioOffset = 10 + tagSize
+            if (!isSyncSafe(header, 6)) {
+                return ParsedHeader(
+                    errorStatus = StageStatus.MALFORMED,
+                    errorDetail = "Invalid ID3v2 syncsafe header size",
+                )
+            }
+            val tagSize = decodeSyncSafeInt(header, 6)
+            if (tagSize < 0 || tagSize > MAX_TAG_HEADER_BYTES || 10L + tagSize > fileLength) {
+                return ParsedHeader(
+                    errorStatus = StageStatus.MALFORMED,
+                    errorDetail = "Invalid ID3v2 tag size: $tagSize",
+                )
+            }
 
-            var pos = 10
-            val end = audioOffset
-            while (pos + 10 <= end) {
-                if (bytes[pos] == 0.toByte()) break // padding
-                val frameId = String(bytes, pos, 4, StandardCharsets.ISO_8859_1)
-                val frameSize = if (majorVersion == 4) {
-                    decodeSyncSafeInt(bytes, pos + 4)
-                } else {
-                    decodeBigEndianInt(bytes, pos + 4)
+            val tagBody = ByteArray(tagSize)
+            if (readFully(fis, tagBody) != tagSize) {
+                return ParsedHeader(
+                    errorStatus = StageStatus.MALFORMED,
+                    errorDetail = "Truncated ID3v2 tag body",
+                )
+            }
+
+            val preserved = ByteArrayOutputStream()
+            var pos = 0
+            while (pos < tagSize) {
+                if (tagBody[pos] == 0.toByte()) {
+                    // Verify remaining bytes are zero padding (no hidden frames after corruption).
+                    for (i in pos until tagSize) {
+                        if (tagBody[i] != 0.toByte()) {
+                            return ParsedHeader(
+                                errorStatus = StageStatus.MALFORMED,
+                                errorDetail = "Non-zero byte inside ID3 padding at offset $i",
+                            )
+                        }
+                    }
+                    break
                 }
-                if (frameSize <= 0 || pos + 10 + frameSize > end) break
+                if (pos + 10 > tagSize) {
+                    return ParsedHeader(
+                        errorStatus = StageStatus.MALFORMED,
+                        errorDetail = "Truncated ID3 frame header at offset $pos",
+                    )
+                }
 
+                val frameId = String(tagBody, pos, 4, StandardCharsets.ISO_8859_1)
+                if (!isValidFrameId(frameId)) {
+                    return ParsedHeader(
+                        errorStatus = StageStatus.MALFORMED,
+                        errorDetail = "Invalid ID3 frame ID: $frameId",
+                    )
+                }
+
+                if (majorVersion == 4 && !isSyncSafe(tagBody, pos + 4)) {
+                    return ParsedHeader(
+                        errorStatus = StageStatus.MALFORMED,
+                        errorDetail = "Invalid ID3v2.4 syncsafe frame size for $frameId",
+                    )
+                }
+                val frameSize = if (majorVersion == 4) {
+                    decodeSyncSafeInt(tagBody, pos + 4)
+                } else {
+                    decodeBigEndianInt(tagBody, pos + 4)
+                }
+                if (frameSize <= 0 || pos + 10L + frameSize > tagSize) {
+                    return ParsedHeader(
+                        errorStatus = StageStatus.MALFORMED,
+                        errorDetail = "Invalid frame size $frameSize for $frameId",
+                    )
+                }
+
+                val flag1 = tagBody[pos + 8].toInt() and 0xFF
+                val flag2 = tagBody[pos + 9].toInt() and 0xFF
                 if (!MANAGED_FRAMES.contains(frameId)) {
-                    preservedFrames.write(bytes, pos, 4)
-                    writeBigEndianInt(preservedFrames, frameSize)
-                    preservedFrames.write(bytes, pos + 8, 2)
-                    preservedFrames.write(bytes, pos + 10, frameSize)
+                    // Reject frames with compression, encryption, unsync, or data-length flags
+                    // we do not explicitly decode/re-encode.
+                    if (flag2 != 0) {
+                        return ParsedHeader(
+                            errorStatus = StageStatus.UNSUPPORTED,
+                            errorDetail = "Unsupported frame format flags (0x${flag2.toString(16)}) on $frameId",
+                        )
+                    }
+                    preserved.write(tagBody, pos, 4)
+                    if (majorVersion == 4) {
+                        writeSyncSafeInt(preserved, frameSize)
+                    } else {
+                        writeBigEndianInt(preserved, frameSize)
+                    }
+                    preserved.write(flag1)
+                    preserved.write(flag2)
+                    preserved.write(tagBody, pos + 10, frameSize)
                 }
                 pos += 10 + frameSize
             }
+
+            return ParsedHeader(
+                majorVersion = majorVersion,
+                audioOffset = 10L + tagSize,
+                preservedFrames = preserved.toByteArray(),
+            )
         }
+    }
 
-        val newFrames = ByteArrayOutputStream()
-        writeTextFrameV23(newFrames, "TIT2", title)
-        if (artist.isNotEmpty()) writeTextFrameV23(newFrames, "TPE1", artist)
-        if (album.isNotEmpty()) writeTextFrameV23(newFrames, "TALB", album)
-        if (albumArtist.isNotEmpty()) writeTextFrameV23(newFrames, "TPE2", albumArtist)
-        if (genre.isNotEmpty()) writeTextFrameV23(newFrames, "TCON", genre)
-        if (year.isNotEmpty()) writeTextFrameV23(newFrames, "TYER", year)
-        if (track.isNotEmpty()) writeTextFrameV23(newFrames, "TRCK", track)
-        if (disc.isNotEmpty()) writeTextFrameV23(newFrames, "TPOS", disc)
-        preservedFrames.writeTo(newFrames)
+    private fun buildTagHeader(
+        majorVersion: Int,
+        fields: TagFields,
+        preservedFrames: ByteArray,
+    ): ByteArray {
+        val frames = ByteArrayOutputStream()
+        writeTextFrame(frames, majorVersion, "TIT2", fields.title)
+        if (fields.artist.isNotEmpty()) writeTextFrame(frames, majorVersion, "TPE1", fields.artist)
+        if (fields.album.isNotEmpty()) writeTextFrame(frames, majorVersion, "TALB", fields.album)
+        if (fields.albumArtist.isNotEmpty()) writeTextFrame(frames, majorVersion, "TPE2", fields.albumArtist)
+        if (fields.genre.isNotEmpty()) writeTextFrame(frames, majorVersion, "TCON", fields.genre)
+        if (fields.year.isNotEmpty()) {
+            val yearFrame = if (majorVersion == 4) "TDRC" else "TYER"
+            writeTextFrame(frames, majorVersion, yearFrame, fields.year)
+        }
+        if (fields.track.isNotEmpty()) writeTextFrame(frames, majorVersion, "TRCK", fields.track)
+        if (fields.disc.isNotEmpty()) writeTextFrame(frames, majorVersion, "TPOS", fields.disc)
+        frames.write(preservedFrames)
 
-        val framesBytes = newFrames.toByteArray()
-        val padding = 128
-        val tagBodySize = framesBytes.size + padding
+        val framesBytes = frames.toByteArray()
+        val tagBodySize = framesBytes.size + PADDING_BYTES
 
-        val out = ByteArrayOutputStream(10 + tagBodySize + (bytes.size - audioOffset))
+        val out = ByteArrayOutputStream(10 + tagBodySize)
         out.write('I'.code)
         out.write('D'.code)
         out.write('3'.code)
-        out.write(3) // ID3v2.3
+        out.write(majorVersion)
         out.write(0)
-        out.write(0) // flags
+        out.write(0)
         writeSyncSafeInt(out, tagBodySize)
         out.write(framesBytes)
-        out.write(ByteArray(padding))
-        out.write(bytes, audioOffset, bytes.size - audioOffset)
+        out.write(ByteArray(PADDING_BYTES))
         return out.toByteArray()
     }
 
-    private fun writeTextFrameV23(out: ByteArrayOutputStream, frameId: String, text: String) {
-        val textBytes = text.toByteArray(StandardCharsets.UTF_16LE)
-        val payloadSize = 3 + textBytes.size // encoding (1) + BOM (2) + text
+    private fun writeTextFrame(
+        out: ByteArrayOutputStream,
+        majorVersion: Int,
+        frameId: String,
+        text: String,
+    ) {
         out.write(frameId.toByteArray(StandardCharsets.ISO_8859_1))
-        writeBigEndianInt(out, payloadSize)
-        out.write(0)
-        out.write(0)
-        out.write(0x01) // UTF-16 with BOM
-        out.write(0xFF)
-        out.write(0xFE)
-        out.write(textBytes)
+        if (majorVersion == 4) {
+            val textBytes = text.toByteArray(StandardCharsets.UTF_8)
+            val payloadSize = 1 + textBytes.size
+            writeSyncSafeInt(out, payloadSize)
+            out.write(0)
+            out.write(0)
+            out.write(0x03) // UTF-8
+            out.write(textBytes)
+        } else {
+            val textBytes = text.toByteArray(StandardCharsets.UTF_16LE)
+            val payloadSize = 3 + textBytes.size
+            writeBigEndianInt(out, payloadSize)
+            out.write(0)
+            out.write(0)
+            out.write(0x01) // UTF-16 with BOM
+            out.write(0xFF)
+            out.write(0xFE)
+            out.write(textBytes)
+        }
+    }
+
+    private fun detectAudioOffset(fis: FileInputStream, fileLength: Long): Long? {
+        val header = ByteArray(10)
+        val read = readFully(fis, header)
+        if (read < 10 ||
+            header[0] != 'I'.code.toByte() ||
+            header[1] != 'D'.code.toByte() ||
+            header[2] != '3'.code.toByte()
+        ) {
+            fis.channel.position(0)
+            return 0L
+        }
+        if (!isSyncSafe(header, 6)) return null
+        val tagSize = decodeSyncSafeInt(header, 6)
+        if (tagSize < 0 || 10L + tagSize > fileLength) return null
+        skipFully(fis, tagSize.toLong())
+        return 10L + tagSize
+    }
+
+    private fun isValidFrameId(id: String): Boolean {
+        if (id.length != 4) return false
+        for (ch in id) {
+            val ok = (ch in 'A'..'Z') || (ch in '0'..'9')
+            if (!ok) return false
+        }
+        return true
+    }
+
+    private fun isSyncSafe(bytes: ByteArray, offset: Int): Boolean {
+        return (bytes[offset].toInt() and 0x80) == 0 &&
+            (bytes[offset + 1].toInt() and 0x80) == 0 &&
+            (bytes[offset + 2].toInt() and 0x80) == 0 &&
+            (bytes[offset + 3].toInt() and 0x80) == 0
     }
 
     private fun decodeSyncSafeInt(bytes: ByteArray, offset: Int): Int {
@@ -274,5 +529,264 @@ object Id3TagEditor {
         out.write((value shr 16) and 0xFF)
         out.write((value shr 8) and 0xFF)
         out.write(value and 0xFF)
+    }
+
+    private fun readFully(input: InputStream, dest: ByteArray): Int {
+        var total = 0
+        while (total < dest.size) {
+            val read = input.read(dest, total, dest.size - total)
+            if (read <= 0) break
+            total += read
+        }
+        return total
+    }
+
+    private fun skipFully(input: InputStream, bytesToSkip: Long) {
+        var remaining = bytesToSkip
+        while (remaining > 0L) {
+            val skipped = input.skip(remaining)
+            if (skipped > 0L) {
+                remaining -= skipped
+            } else {
+                if (input.read() == -1) break
+                remaining -= 1L
+            }
+        }
+    }
+
+    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
+}
+
+/**
+ * Android coordinator for safe staged MP3 tag editing with backup/recovery and
+ * MediaStore synchronization.
+ */
+object Id3TagEditor {
+    private const val IO_BUFFER_SIZE = 32 * 1024
+
+    fun applyTags(
+        context: Context,
+        uri: Uri,
+        path: String?,
+        mimeType: String?,
+        title: String,
+        artist: String,
+        album: String,
+        albumArtist: String = "",
+        genre: String = "",
+        year: String = "",
+        track: String = "",
+        disc: String = "",
+    ): TagUpdateResult {
+        val resolver = context.contentResolver
+        val isMp3 = (mimeType?.equals("audio/mpeg", ignoreCase = true) == true) ||
+            (path?.endsWith(".mp3", ignoreCase = true) == true)
+
+        val fields = TagFields(
+            title = title,
+            artist = artist,
+            album = album,
+            albumArtist = albumArtist,
+            genre = genre,
+            year = year,
+            track = track,
+            disc = disc,
+        )
+
+        if (isMp3) {
+            val embeddedResult = trySafeStagedMp3Write(
+                context = context,
+                resolver = resolver,
+                uri = uri,
+                fields = fields,
+            )
+            if (embeddedResult.status != TagUpdateStatus.EMBEDDED_WRITTEN) {
+                // Fail closed for unsafe/malformed/failed MP3 writes: never pretend
+                // embedded tags were updated.
+                return embeddedResult
+            }
+            updateMediaStore(resolver, uri, fields)
+            rescanPath(context, path)
+            return embeddedResult
+        }
+
+        // Non-MP3 formats: embedded writing is unsupported; update MediaStore only
+        // and report that truthfully.
+        val rowsUpdated = updateMediaStore(resolver, uri, fields)
+        return if (rowsUpdated > 0) {
+            TagUpdateResult(TagUpdateStatus.MEDIASTORE_ONLY)
+        } else {
+            TagUpdateResult(TagUpdateStatus.UNSUPPORTED, "Embedded tags unsupported for this format")
+        }
+    }
+
+    private fun trySafeStagedMp3Write(
+        context: Context,
+        resolver: ContentResolver,
+        uri: Uri,
+        fields: TagFields,
+    ): TagUpdateResult {
+        val recoveryDir = File(context.cacheDir, "tag_recovery").apply { mkdirs() }
+        val stamp = System.currentTimeMillis()
+        val backupFile = File(recoveryDir, "backup_$stamp.mp3")
+        val stagedFile = File(recoveryDir, "staged_$stamp.mp3")
+
+        try {
+            // 1. Create a verified recovery backup copy of the original content URI.
+            val copiedBytes = resolver.openInputStream(uri)?.use { input ->
+                BufferedOutputStream(FileOutputStream(backupFile), IO_BUFFER_SIZE).use { out ->
+                    copyStream(input, out)
+                }
+            } ?: return TagUpdateResult(TagUpdateStatus.FAILED, "Could not open source stream")
+
+            if (copiedBytes <= 0L) {
+                backupFile.delete()
+                return TagUpdateResult(TagUpdateStatus.FAILED, "Empty source file")
+            }
+
+            // 2. Validate & stage the patched MP3 without touching the original URI.
+            val stageResult = Mp3TagPatcher.stagePatchedMp3(
+                sourceFile = backupFile,
+                stagedFile = stagedFile,
+                fields = fields,
+            )
+            when (stageResult.status) {
+                Mp3TagPatcher.StageStatus.UNSUPPORTED -> {
+                    backupFile.delete()
+                    stagedFile.delete()
+                    return TagUpdateResult(TagUpdateStatus.UNSUPPORTED, stageResult.detail)
+                }
+                Mp3TagPatcher.StageStatus.MALFORMED -> {
+                    backupFile.delete()
+                    stagedFile.delete()
+                    return TagUpdateResult(TagUpdateStatus.FAILED, stageResult.detail)
+                }
+                Mp3TagPatcher.StageStatus.IO_ERROR -> {
+                    backupFile.delete()
+                    stagedFile.delete()
+                    return TagUpdateResult(TagUpdateStatus.FAILED, stageResult.detail)
+                }
+                Mp3TagPatcher.StageStatus.STAGED -> Unit
+            }
+
+            val expectedAudio = stageResult.originalAudio
+                ?: return TagUpdateResult(TagUpdateStatus.FAILED, "Missing audio fingerprint")
+
+            // 3. Write staged bytes into the authorized URI, then verify final audio hash.
+            val writeOk = writeFileToUri(resolver, uri, stagedFile)
+            val verifiedAfterWrite = if (writeOk) {
+                resolver.openInputStream(uri)?.use { input ->
+                    val finalFp = Mp3TagPatcher.verifyAudioPayloadStream(input)
+                    finalFp != null &&
+                        finalFp.audioLength == expectedAudio.audioLength &&
+                        finalFp.sha256Hex == expectedAudio.sha256Hex
+                } ?: false
+            } else {
+                false
+            }
+
+            if (!verifiedAfterWrite) {
+                // Attempt recovery from the verified backup copy.
+                val restored = writeFileToUri(resolver, uri, backupFile)
+                stagedFile.delete()
+                if (restored) {
+                    backupFile.delete()
+                    return TagUpdateResult(
+                        TagUpdateStatus.FAILED,
+                        "Write verification failed; original audio restored",
+                    )
+                }
+                // Keep backupFile on disk for manual/startup recovery if restore also failed.
+                return TagUpdateResult(
+                    TagUpdateStatus.FAILED,
+                    "Write verification failed; recovery backup retained",
+                )
+            }
+
+            stagedFile.delete()
+            backupFile.delete()
+            return TagUpdateResult(TagUpdateStatus.EMBEDDED_WRITTEN)
+        } catch (e: SecurityException) {
+            stagedFile.delete()
+            backupFile.delete()
+            return TagUpdateResult(TagUpdateStatus.PERMISSION_DENIED, e.message)
+        } catch (e: Exception) {
+            stagedFile.delete()
+            // Preserve backup if it exists and write may have started.
+            return TagUpdateResult(TagUpdateStatus.FAILED, e.message)
+        }
+    }
+
+    private fun writeFileToUri(
+        resolver: ContentResolver,
+        uri: Uri,
+        source: File,
+    ): Boolean {
+        return try {
+            resolver.openFileDescriptor(uri, "rw")?.use { pfd ->
+                FileOutputStream(pfd.fileDescriptor).use { out ->
+                    out.channel.position(0)
+                    FileInputStream(source).use { fis ->
+                        val written = copyStream(fis, out)
+                        out.flush()
+                        out.channel.truncate(written)
+                        pfd.fileDescriptor.sync()
+                        written == source.length()
+                    }
+                }
+            } ?: false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun copyStream(input: InputStream, output: OutputStream): Long {
+        val buffer = ByteArray(IO_BUFFER_SIZE)
+        var total = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read <= 0) break
+            output.write(buffer, 0, read)
+            total += read
+        }
+        return total
+    }
+
+    private fun updateMediaStore(
+        resolver: ContentResolver,
+        uri: Uri,
+        fields: TagFields,
+    ): Int {
+        val values = ContentValues().apply {
+            put(MediaStore.Audio.Media.TITLE, fields.title)
+            put(MediaStore.Audio.Media.ARTIST, fields.artist)
+            put(MediaStore.Audio.Media.ALBUM, fields.album)
+            val parsedYear = fields.year.trim().toIntOrNull()
+            if (parsedYear != null && parsedYear > 0) {
+                put(MediaStore.Audio.Media.YEAR, parsedYear)
+            }
+        }
+        return try {
+            resolver.update(uri, values, null, null)
+        } catch (_: Exception) {
+            0
+        }
+    }
+
+    private fun rescanPath(context: Context, path: String?) {
+        if (path.isNullOrEmpty()) return
+        val latch = CountDownLatch(1)
+        MediaScannerConnection.scanFile(
+            context,
+            arrayOf(path),
+            null,
+        ) { _, _ ->
+            latch.countDown()
+        }
+        try {
+            latch.await(3, TimeUnit.SECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
     }
 }

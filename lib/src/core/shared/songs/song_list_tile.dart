@@ -311,7 +311,8 @@ class _SongListTileState extends State<SongListTile> {
   }
 
   Widget _buildSubtitle() {
-    final artist = widget.song.artist ?? AppLocalizations.of(context).tr('unknown');
+    final artist =
+        widget.song.artist ?? AppLocalizations.of(context).tr('unknown');
     return Text(
       artist,
       maxLines: 1,
@@ -343,11 +344,19 @@ class _SongListTileState extends State<SongListTile> {
   Widget _buildTrailing(BuildContext context, bool isPlaying) {
     // If in queue mode, show reorder and remove button
     if (widget.isQueueMode) {
-      final dragHandle = Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        child: Icon(
-          Icons.drag_handle_rounded,
-          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55),
+      final l10n = AppLocalizations.of(context);
+      final dragHandle = Semantics(
+        label: l10n.tr('reorder'),
+        button: true,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          child: Center(
+            child: Icon(
+              Icons.drag_handle_rounded,
+              color: Theme.of(context).colorScheme.onSurface
+                  .withValues(alpha: 0.55),
+            ),
+          ),
         ),
       );
       return Row(
@@ -355,11 +364,12 @@ class _SongListTileState extends State<SongListTile> {
         children: [
           IconButton(
             icon: const Icon(Icons.close_rounded, size: 20),
-            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-            visualDensity: VisualDensity.compact,
+            tooltip: l10n.tr('remove'),
+            color: Theme.of(context).colorScheme.onSurface
+                .withValues(alpha: 0.7),
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             onPressed: widget.removeFromQueue,
           ),
-          const SizedBox(width: 4),
           if (widget.queueIndex != null)
             ReorderableDragStartListener(
               index: widget.queueIndex!,
@@ -386,9 +396,8 @@ class _SongListTileState extends State<SongListTile> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
             decoration: BoxDecoration(
-              color: Theme.of(
-                context,
-              ).colorScheme.primary.withValues(alpha: 0.14),
+              color: Theme.of(context).colorScheme.primary
+                  .withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
@@ -408,9 +417,8 @@ class _SongListTileState extends State<SongListTile> {
           icon: Icon(
             Icons.more_vert_rounded,
             size: 20,
-            color: Theme.of(
-              context,
-            ).colorScheme.onSurface.withValues(alpha: 0.65),
+            color: Theme.of(context).colorScheme.onSurface
+                .withValues(alpha: 0.65),
           ),
           visualDensity: VisualDensity.compact,
           padding: EdgeInsets.zero,

@@ -217,6 +217,47 @@ class GenreModel {
   int get hashCode => Object.hash(id, numOfSongs);
 }
 
+/// Typed outcome of [MediaLibrary.updateSongTags].
+enum TagUpdateStatus {
+  embeddedWritten,
+  mediaStoreOnly,
+  unsupported,
+  permissionDenied,
+  failed,
+}
+
+class TagUpdateResult {
+  const TagUpdateResult({required this.status, this.detail});
+
+  final TagUpdateStatus status;
+  final String? detail;
+
+  bool get isSuccess =>
+      status == TagUpdateStatus.embeddedWritten ||
+      status == TagUpdateStatus.mediaStoreOnly;
+
+  static TagUpdateResult fromChannel(Object? raw) {
+    if (raw is bool) {
+      return TagUpdateResult(
+        status: raw ? TagUpdateStatus.embeddedWritten : TagUpdateStatus.failed,
+      );
+    }
+    if (raw is Map) {
+      final statusStr = raw['status']?.toString();
+      final detail = raw['detail']?.toString();
+      final status = switch (statusStr) {
+        'embedded_written' => TagUpdateStatus.embeddedWritten,
+        'mediastore_only' => TagUpdateStatus.mediaStoreOnly,
+        'unsupported' => TagUpdateStatus.unsupported,
+        'permission_denied' => TagUpdateStatus.permissionDenied,
+        _ => TagUpdateStatus.failed,
+      };
+      return TagUpdateResult(status: status, detail: detail);
+    }
+    return const TagUpdateResult(status: TagUpdateStatus.failed);
+  }
+}
+
 /// In-house Android MediaStore client communicating over
 /// `com.sy.meloplay/media_library` and `com.sy.meloplay/media_library_events`.
 class MediaLibrary {
@@ -351,7 +392,7 @@ class MediaLibrary {
 
   /// Updates ID3/MediaStore metadata for a local audio track, requesting Scoped
   /// Storage write access on Android 10+.
-  Future<bool> updateSongTags({
+  Future<TagUpdateResult> updateSongTags({
     required int id,
     required String title,
     required String artist,
@@ -364,7 +405,7 @@ class MediaLibrary {
     String? path,
     String? mimeType,
   }) async {
-    final updated = await _channel.invokeMethod<bool>('updateSongTags', {
+    final raw = await _channel.invokeMethod<Object?>('updateSongTags', {
       'id': id,
       'title': title,
       'artist': artist,
@@ -377,6 +418,6 @@ class MediaLibrary {
       'path': path,
       'mimeType': mimeType,
     });
-    return updated ?? false;
+    return TagUpdateResult.fromChannel(raw);
   }
 }

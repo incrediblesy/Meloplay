@@ -12,6 +12,7 @@ class HiveBox {
 
   static const String lastPlayedPlaylistKey = 'lastPlayedPlaylist';
   static const String lastPlayedPositionMsKey = 'lastPlayedPositionMs';
+  static const String lastPlayedTrackIdKey = 'lastPlayedTrackId';
   static const String recentlyPlayedSongsKey = 'recentlyPlayedSongs';
   static const String playCountsKey = 'playCounts';
   // static const int maxRecentlyPlayed = 50;
@@ -30,6 +31,7 @@ class HiveBox {
   static const String artistsGridViewKey = 'artistsGridView';
   static const String genresSortKey = 'genresSort';
   static const String foldersSortKey = 'foldersSort';
+  static const String seekBarShowRemainingKey = 'seekBarShowRemaining';
 
   static const String shuffleModeKey = 'shuffleMode';
   static const String loopModeKey = 'loopMode';
@@ -67,5 +69,6 @@ class HiveBox {
     artistsGridViewKey,
     genresSortKey,
     foldersSortKey,
+    seekBarShowRemainingKey,
   };
 }

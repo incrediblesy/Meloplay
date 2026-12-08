@@ -29,11 +29,33 @@ class RestoreBackupSheetContent extends StatefulWidget {
 class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
   final TextEditingController _controller = TextEditingController();
   bool _isLoading = false;
+  BackupRestoreMode _mode = BackupRestoreMode.merge;
+  BackupRestorePreview? _preview;
 
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  Future<void> _updatePreview() async {
+    final input = _controller.text.trim();
+    if (!input.startsWith('{')) {
+      if (_preview != null && mounted) {
+        setState(() => _preview = null);
+      }
+      return;
+    }
+    try {
+      final preview = await BackupService().previewFromJson(input);
+      if (mounted && _controller.text.trim() == input) {
+        setState(() => _preview = preview);
+      }
+    } catch (_) {
+      if (mounted && _preview != null) {
+        setState(() => _preview = null);
+      }
+    }
   }
 
   Future<void> _pasteFromClipboard() async {
@@ -42,6 +64,7 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
     if (!mounted || text == null || text.isEmpty) return;
     _controller.text = text;
     setState(() {});
+    unawaited(_updatePreview());
   }
 
   Future<void> _browseFile() async {
@@ -50,6 +73,7 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
       if (!mounted || picked == null) return;
       _controller.text = picked.content;
       setState(() {});
+      unawaited(_updatePreview());
     } catch (_) {
       if (mounted) {
         AppSnackBar.show(
@@ -84,7 +108,10 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
         rawJson = await file.readAsString();
       }
 
-      final summary = await BackupService().restoreFromJson(rawJson);
+      final summary = await BackupService().restoreFromJson(
+        rawJson,
+        mode: _mode,
+      );
       if (!mounted) return;
 
       final parent = widget.parentContext;
@@ -147,14 +174,15 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
       children: [
         TextField(
           controller: _controller,
-          onChanged: (_) => setState(() {}),
+          onChanged: (_) {
+            setState(() {});
+            unawaited(_updatePreview());
+          },
           maxLines: 5,
           minLines: 3,
           decoration: InputDecoration(
             hintText: l10n.tr('restoreBackupHint'),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
             suffixIcon: IconButton(
               icon: const Icon(Icons.content_paste_rounded, size: 20),
               tooltip: l10n.tr('paste'),
@@ -162,6 +190,47 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
             ),
           ),
         ),
+        const SizedBox(height: 10),
+        SegmentedButton<BackupRestoreMode>(
+          segments: [
+            ButtonSegment<BackupRestoreMode>(
+              value: BackupRestoreMode.merge,
+              label: Text(l10n.tr('mergeBackup')),
+              icon: const Icon(Icons.merge_rounded, size: 16),
+            ),
+            ButtonSegment<BackupRestoreMode>(
+              value: BackupRestoreMode.replace,
+              label: Text(l10n.tr('replaceBackup')),
+              icon: const Icon(Icons.sync_alt_rounded, size: 16),
+            ),
+          ],
+          selected: {_mode},
+          onSelectionChanged: _isLoading
+              ? null
+              : (selection) => setState(() => _mode = selection.first),
+        ),
+        if (_preview != null) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest
+                  .withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              l10n.tr('backupPreviewSummary', {
+                'playlists': _preview!.playlistsToImport,
+                'favorites': _preview!.matchedFavoritesCount,
+                'unmatched': _preview!.totalUnmatchedCount,
+              }),
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 10),
         OutlinedButton.icon(
           onPressed: _isLoading ? null : _browseFile,

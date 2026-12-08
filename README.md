@@ -4,18 +4,18 @@ A clean, fast, offline-first local music player for Android built with Flutter a
 
 ## Highlights
 
-- **Smooth Audio Playback & Revamped Player** — Powered by `just_audio` and `audio_service` with fade-in/fade-out transitions, gapless/queue playback, interactive finger-linked mini-player swipe-to-expand container transform, live horizontal swipe-to-skip artwork, audio quality badge (`FLAC • 1024 kbps`), tap-to-open Album/Artist, SeekBar `H:MM:SS` & remaining-time toggle, playback speed control, shuffle, repeat modes, unrestricted background playback prompt (Android 12–16), and monochrome notification/lock-screen controls.
-- **Native Android MediaStore & ID3 Tag Engine** — Zero third-party query plugins: custom background-threaded Kotlin `MediaLibraryPlugin` & `Id3TagEditor` querying `MediaStore.Audio.*` (including `year`, `bitrate`, `mimeType`, `albumArtist`, `discNumber`), full-screen MP3 ID3v2.3 tag editing (preserving embedded artwork with Scoped Storage write requests), `ContentResolver.loadThumbnail`, native `ACTION_OPEN_DOCUMENT` file picker, Scoped Storage track deletion, and live `ContentObserver` auto-refresh on Android 7–16.
-- **Rich Library Browsing & Unified Collection Headers** — Browse **Songs** (adaptive 2-column layout on wide screens, A–Z fast scrubber, active sort pill with direction), **Albums** (multi-disc aware sorting & disc badges) & **Artists** (persisted Grid ↔ List toggle & sorting), **Genres**, **Folders** (artwork thumbnails & persisted sorting), and **Playlists**, plus **Search** (respecting scan filters & folder blacklist) with category filter pills & recent search history, in-list filtering on large collections, pinned/floating bulk multi-select (**Play Next / Queue / Playlist / Share / Delete**), tap-active-tab scroll-to-top, and palette-tinted ambient collapsing headers across every collection screen.
-- **Playlists & Smart Collections** — Create, rename, and delete playlists; save the current queue as a playlist in one tap; import/export `.m3u` & `.m3u8` playlists via the native Android file picker; and explore **Liked Songs**, **Recently Played**, **Most Played** (with active-listen play tracking & play-count-weighted listening insights), and **Recently Added**.
+- **Smooth Audio Playback & Revamped Player** — Powered by `just_audio` and `audio_service` with fade-in/fade-out transitions, gapless/queue playback, interactive finger-linked mini-player swipe-to-expand container transform, live horizontal swipe-to-skip artwork, source file metadata badge (`FLAC • 1024 kbps`), tap-to-open Album/Artist, SeekBar `H:MM:SS` & remaining-time toggle, playback speed control, shuffle, repeat modes, relative audio ducking, and monochrome notification/lock-screen controls.
+- **Native Android MediaStore & Safe Staged MP3 Tag Engine** — Custom background-threaded Kotlin `MediaLibraryPlugin` & `Id3TagEditor` querying `MediaStore.Audio.*` (including `year`, `bitrate`, `mimeType`, `albumArtist`, `discNumber`), staged MP3 ID3v2.3/v2.4 tag editing (streaming audio payload with SHA-256 verification, recovery backup, and strict rejection of malformed/unsynchronized/encrypted/extended-header tags; non-MP3 formats update MediaStore metadata only), `ContentResolver.loadThumbnail`, background-threaded `ACTION_OPEN_DOCUMENT` file picker, Scoped Storage track deletion, and live `ContentObserver` auto-refresh.
+- **Rich Library Browsing & Unified Collection Headers** — Browse **Songs** (adaptive 2-column layout on wide screens, Unicode/Cyrillic-aware A–Z fast scrubber, active sort pill with direction), **Albums** (multi-disc aware sorting & disc badges) & **Artists** (persisted Grid ↔ List toggle & sorting), **Genres**, **Folders** (artwork thumbnails & persisted sorting), and **Playlists**, plus latest-query-wins **Search** (respecting scan filters & folder blacklist) with category filter pills & recent search history, in-list filtering on large collections, pinned/floating bulk multi-select (**Play Next / Queue / Playlist / Share / Delete**), tap-active-tab scroll-to-top, and palette-tinted ambient collapsing headers across every collection screen.
+- **Playlists & Smart Collections** — Create, rename, and delete playlists without pruning temporarily unavailable tracks on read; save the current queue as a playlist in one tap; import/export `.m3u` & `.m3u8` playlists via the native Android file picker; and explore **Liked Songs**, **Recently Played**, **Most Played** (with active-listen play tracking), and **Recently Added**.
 - **Material You Home Screen Widget** — Compact 4×1 / 4×2 home screen widget with dynamic Material You theming, rounded artwork, and instant media-button playback controls that work even when the app is backgrounded.
-- **In-Player Queue & Metadata** — Flicker-free reorderable **Up Next** bottom sheet (auto-scrolling to the active track) with one-tap Save as Playlist, full queue management with in-queue search, a detailed **Track Details** sheet, and an **Edit Tags** page.
-- **Immersive Synced & Online Lyrics** — In-player lyrics view over the ambient artwork gradient with live line highlighting, tap-to-seek, ±0.5s timing offset adjustment, manual-scroll cooldown with "Back to current line", offline-first `.lrc` sidecar + Hive caching, and automatic **LRCLIB** online lyrics lookup (synced, plain, and instrumental).
+- **In-Player Queue & Metadata** — Reorderable **Up Next** bottom sheet (auto-scrolling to the active track) with one-tap Save as Playlist, full queue management with in-queue search, a detailed **Track Details** sheet, and an **Edit Tags** page.
+- **Immersive Synced & Online Lyrics** — In-player lyrics view over the ambient artwork gradient with live line highlighting, tap-to-seek, ±0.5s timing offset adjustment, manual-scroll cooldown with "Back to current line", offline-first `.lrc` sidecar + Hive caching, and optional **LRCLIB** online lyrics lookup (synced, plain, and instrumental).
 - **5-Band Equalizer & Sleep Timer** — Built-in Android audio equalizer with presets, named custom EQ presets, live glowing dock state, custom bands (including idle-state persistence), and a sleep timer with live countdown, quick `+5/+10 min` extend, **End of track**, and duration presets.
 - **Material 3, Material You & Alternate App Icons** — Light, Dark, System, **Pure Black (AMOLED)**, and **Material You** wallpaper dynamic colors (`dynamic_color`), locally bundled `Inter` typography (zero cold-start font fetches), vector adaptive icons (with Android 13+ monochrome themed icon), and switchable alternate launcher icons (**Violet**, **Midnight**, **Emerald**, **Sunset**).
-- **High-Refresh-Rate Performance** — Android 90/120Hz display mode support, concurrency-throttled LRU artwork caching, persistent tab state (`IndexedStack` + `AutomaticKeepAliveClientMixin`), and `InheritedModel`-based `CurrentSongScope` for jank-free scrolling.
-- **Multi-Language Localization, Diagnostics & In-App Updates** — Full UI localization in **English**, **Русский**, **O‘zbekcha**, and **Español** (verified by automated key-parity and hardcoded-string tests), built-in Error Logs viewer/exporter, and GitHub Releases in-app update checks.
-- **Scan Filters, Folder Blacklist & JSON Backup** — Filter out short clips, small files, or noisy folders (e.g., WhatsApp Audio, Voice Recorder), rescan media, and export/restore playlists, favorites, play counts, excluded folders, equalizer presets, library view/sort preferences, locale, and theme settings as JSON via the native file picker.
+- **Performance & Accessibility** — Respects Android's system adaptive refresh rate policy and reduced-motion preferences, uses generation-guarded byte-budgeted LRU artwork caching, persistent tab state (`IndexedStack` + `AutomaticKeepAliveClientMixin`), `InheritedModel`-based `CurrentSongScope`, `48dp` interactive hit targets, and localized semantics/tooltips.
+- **Multi-Language Localization, Diagnostics & In-App Updates** — Full UI localization in **English**, **Русский**, **O‘zbekcha**, and **Español** (verified by automated key-parity and hardcoded-string tests), built-in Error Logs viewer/exporter with path redaction, and ABI-aware GitHub Releases update checks over verified HTTPS URLs.
+- **Scan Filters, Folder Blacklist & Validated JSON Backup** — Filter out short clips, small files, or noisy folders (e.g., WhatsApp Audio, Voice Recorder), rescan media, and export/restore playlists, favorites, play counts, excluded folders, equalizer presets, library view/sort preferences, locale, and theme settings as JSON with pre-restore preview, schema validation, and **Merge / Replace** modes.
 
 ---
 
@@ -65,7 +65,7 @@ lib/src/
 │   ├── extensions/  # SongModel & Duration/int helpers
 │   ├── helpers/     # LRC parser, M3U helper, artwork color extractor, snackbars
 │   ├── l10n/        # AppLocalizations & per-locale translations (en, ru, uz, es)
-│   ├── media/       # Native Android MediaStore client & models (MediaLibraryPlugin.kt)
+│   ├── media/       # Native Android MediaStore client, MediaLibraryIndex snapshot, & models (MediaLibraryPlugin.kt, MediaStoreQueryHelper.kt, MediaArtworkLoader.kt)
 │   ├── router/      # Type-safe AppRouter
 │   ├── services/    # audio/ (MusicPlayer, JustAudioPlayer, AudioHandler, PlayCountTracker), storage/ (AppStorage, PlaylistDB, BackupService), OnlineLyricsService, UpdateCheckService
 │   ├── shared/      # layout/, player/, sheets/, songs/ reusable Material 3 widgets & dialogs
@@ -118,24 +118,42 @@ cd Meloplay
 # 2. Install dependencies
 flutter pub get
 
-# 3. Run static analysis & unit/widget tests
-flutter analyze
+# 3. Format, analyze & run unit/widget + Android JVM tests
+dart format --output=none --set-exit-if-changed lib test
+flutter analyze --fatal-infos
 flutter test
+cd android && ./gradlew :app:testDebugUnitTest && cd ..
 
 # 4. Run on a connected Android device or emulator
 flutter run
 
-# 5. Build a release APK
-flutter build apk --release
+# 5. Build local split APKs (debug-signed unless android/key.properties is configured)
+flutter build apk --release --split-per-abi
 ```
+
+Official releases published on [GitHub Releases](https://github.com/incrediblesy/Meloplay/releases) are built with `REQUIRE_RELEASE_SIGNING=true`, verified with `apksigner verify --print-certs`, and include `SHA256SUMS.txt`.
 
 ### Android Permissions
 
-Meloplay requests only what is needed:
+Meloplay declares only what is needed:
 - `READ_MEDIA_AUDIO` (Android 13+) / `READ_EXTERNAL_STORAGE` (Android 12 and below) for scanning local music
-- `WAKE_LOCK`, `FOREGROUND_SERVICE`, and `FOREGROUND_SERVICE_MEDIA_PLAYBACK` for background playback
+- `WAKE_LOCK`, `FOREGROUND_SERVICE`, and `FOREGROUND_SERVICE_MEDIA_PLAYBACK` for background media playback
 - `POST_NOTIFICATIONS` (Android 13+) for media playback notification controls
-- `INTERNET` (optional) for LRCLIB online lyrics lookup and GitHub Releases update checks
+- `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` (optional troubleshooting only, accessible from **Settings → Background Playback** if an OEM aggressively kills audio playback; not required for normal playback)
+- `INTERNET` (manifest permission; optional online features only — local playback works fully offline)
+
+### Data & Privacy
+
+- All playlists, favorites, play counts, cached lyrics, and settings are stored locally in Hive on your device. No analytics or telemetry are sent by default.
+- When you open the Lyrics view for a track without local `.lrc` lyrics, Meloplay may query **LRCLIB** (`lrclib.net`) with the track's title, artist, album, and duration.
+- Update checks query the GitHub Releases API (`api.github.com`) for `incrediblesy/Meloplay` and validate official HTTPS release URLs.
+- Diagnostic logs in **Settings → Error Logs** are stored locally with a bounded size limit and redact local storage paths on export.
+
+### Troubleshooting
+
+- **Missing tracks / unmounted SD card**: Playlists retain saved track references when storage is temporarily unavailable; reconnecting storage restores them without losing order.
+- **MP3 tag editing**: Embedded writes support standard ID3v2.3 and ID3v2.4 MP3 files using staged writes with audio SHA-256 verification and automatic backup/recovery. Unsynchronized, encrypted, compressed, or extended-header ID3 tags are rejected safely without modifying the file; non-MP3 formats update MediaStore metadata only.
+- **Background playback stopped by OEM**: Open **Settings → Background Playback** to grant battery optimization exemption if your device's OEM battery manager pauses playback with the screen off.
 
 ---
 

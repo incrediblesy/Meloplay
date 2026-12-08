@@ -19,6 +19,7 @@ import 'package:meloplay/src/features/playlists/bloc/recents/recents_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/song/song_bloc.dart';
 import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:meloplay/src/core/media/media_library_index.dart';
 
 final sl = GetIt.instance;
 
@@ -48,19 +49,22 @@ void init({required AppStorage storage, required PlaylistDB playlistDb}) {
   );
 
   sl.registerLazySingleton<MediaLibrary>(() => MediaLibrary());
+  sl.registerLazySingleton<MediaLibraryIndex>(
+    () => MediaLibraryIndex(mediaLibrary: sl(), storage: sl()),
+  );
 
   /// -----------------------
   /// REPOSITORIES
   /// -----------------------
 
   sl.registerLazySingleton(
-    () => HomeRepository(audioQuery: sl(), storage: sl()),
+    () => HomeRepository(audioQuery: sl(), storage: sl(), libraryIndex: sl()),
   );
   sl.registerLazySingleton(
     () => SongRepository(storage: sl(), audioQuery: sl(), playlistDb: sl()),
   );
   sl.registerLazySingleton(
-    () => SearchRepository(audioQuery: sl(), storage: sl()),
+    () => SearchRepository(audioQuery: sl(), storage: sl(), libraryIndex: sl()),
   );
 
   // MusicPlayer abstraction using SAME AudioPlayer
@@ -99,7 +103,5 @@ void init({required AppStorage storage, required PlaylistDB playlistDb}) {
   sl.registerFactory(() => LocaleCubit(storage: sl()));
   sl.registerFactory(() => PermissionCubit(audioQuery: sl()));
   sl.registerFactory(() => PlaylistsCubit(dbService: sl()));
-  sl.registerFactory(
-    () => EqualizerCubit(musicPlayer: sl(), storage: sl()),
-  );
+  sl.registerFactory(() => EqualizerCubit(musicPlayer: sl(), storage: sl()));
 }

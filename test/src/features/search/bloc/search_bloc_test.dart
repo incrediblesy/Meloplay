@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meloplay/src/features/search/bloc/search_bloc.dart';
 import 'package:meloplay/src/features/search/data/models/search_result.dart';
@@ -6,10 +8,15 @@ import 'package:meloplay/src/features/search/data/repositories/search_repository
 class _FakeSearchRepository implements SearchRepository {
   final List<String> queries = [];
   bool shouldThrow = false;
+  final Map<String, Completer<SearchResultModel>> pendingByQuery = {};
 
   @override
   Future<SearchResultModel> search(String query) async {
     queries.add(query);
+    final pending = pendingByQuery[query];
+    if (pending != null) {
+      return pending.future;
+    }
     if (shouldThrow) {
       throw Exception('db error');
     }
@@ -48,13 +55,16 @@ void main() {
       expect(bloc.state, isA<SearchLoaded>());
     });
 
-    test('empty query emits SearchInitial without hitting repository', () async {
-      bloc.add(SearchQueryChanged('   '));
-      await Future<void>.delayed(const Duration(milliseconds: 60));
+    test(
+      'empty query emits SearchInitial without hitting repository',
+      () async {
+        bloc.add(SearchQueryChanged('   '));
+        await Future<void>.delayed(const Duration(milliseconds: 60));
 
-      expect(repository.queries, isEmpty);
-      expect(bloc.state, isA<SearchInitial>());
-    });
+        expect(repository.queries, isEmpty);
+        expect(bloc.state, isA<SearchInitial>());
+      },
+    );
 
     test('emits SearchError when repository throws', () async {
       repository.shouldThrow = true;
@@ -62,6 +72,68 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 60));
 
       expect(bloc.state, isA<SearchError>());
+    });
+
+    test('latest-query-wins suppresses stale delayed responses', () async {
+      final slowOld = Completer<SearchResultModel>();
+      final fastNew = Completer<SearchResultModel>();
+      repository.pendingByQuery['old'] = slowOld;
+      repository.pendingByQuery['new'] = fastNew;
+
+      bloc.add(SearchQueryChanged('old'));
+      await Future<void>.delayed(const Duration(milliseconds: 45));
+
+      bloc.add(SearchQueryChanged('new'));
+      await Future<void>.delayed(const Duration(milliseconds: 45));
+
+      fastNew.complete(
+        SearchResultModel(
+          songs: const [],
+          artists: const [],
+          albums: const [],
+          genres: const [],
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(bloc.state, isA<SearchLoaded>());
+      expect((bloc.state as SearchLoaded).query, 'new');
+
+      // Stale request completes late — must NOT overwrite state with 'old'.
+      slowOld.complete(
+        SearchResultModel(
+          songs: const [],
+          artists: const [],
+          albums: const [],
+          genres: const [],
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(bloc.state, isA<SearchLoaded>());
+      expect((bloc.state as SearchLoaded).query, 'new');
+    });
+
+    test('clearing query cancels pending search immediately', () async {
+      final slow = Completer<SearchResultModel>();
+      repository.pendingByQuery['pending'] = slow;
+
+      bloc.add(SearchQueryChanged('pending'));
+      await Future<void>.delayed(const Duration(milliseconds: 45));
+      expect(bloc.state, isA<SearchLoading>());
+
+      bloc.add(SearchQueryChanged(''));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(bloc.state, isA<SearchInitial>());
+
+      slow.complete(
+        SearchResultModel(
+          songs: const [],
+          artists: const [],
+          albums: const [],
+          genres: const [],
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(bloc.state, isA<SearchInitial>());
     });
   });
 }

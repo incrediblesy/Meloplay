@@ -64,14 +64,13 @@ class PlaylistDB {
   Future<List<Playlist>> getPlaylists() async {
     try {
       final playlists = <Playlist>[];
-      final counter = _playlistsBoxInstance.get(HiveBox.counterKey) as int;
-
-      for (int i = 1; i <= counter; i++) {
-        final data = _playlistsBoxInstance.get(i);
+      for (final key in _playlistsBoxInstance.keys) {
+        if (key is! int) continue;
+        final data = _playlistsBoxInstance.get(key);
         if (data is Map) {
           playlists.add(
             Playlist(
-              id: i,
+              id: key,
               playlist: (data['name'] as String?) ?? 'Playlist',
               numOfSongs: (data['songCount'] as int?) ?? 0,
             ),
@@ -122,46 +121,62 @@ class PlaylistDB {
     }
   }
 
-  // Playlist Songs CRUD
-  Future<List<SongModel>> getPlaylistSongs(
-    int playlistId, {
-    bool rethrowErrors = false,
-  }) async {
+  /// Returns the stored song IDs for [playlistId] in saved order without
+  /// querying MediaStore or mutating storage.
+  List<int> getStoredSongIds(int playlistId) => _readSongIds(playlistId);
+
+  /// Resolves available songs in saved order alongside the count of currently
+  /// unavailable/offline track IDs. Side-effect free: never prunes references
+  /// on read.
+  Future<({List<SongModel> songs, int missingCount, List<int> allIds})>
+  getPlaylistAvailability(int playlistId, {bool rethrowErrors = false}) async {
     try {
-      final songs = <SongModel>[];
-      final key = playlistId.toString();
-      final rawIds = _playlistSongsBoxInstance.get(key, defaultValue: <int>[]);
-      final songIds = List<int>.from(rawIds as List);
+      final songIds = _readSongIds(playlistId);
+      if (songIds.isEmpty) {
+        return (
+          songs: const <SongModel>[],
+          missingCount: 0,
+          allIds: const <int>[],
+        );
+      }
 
-      if (songIds.isEmpty) return [];
-
-      // Preserve saved playlist order while indexing allSongs in O(N)
       final allSongs = await _querySongs();
       final songsById = <int, SongModel>{
         for (final song in allSongs) song.id: song,
       };
-      final validIds = <int>[];
+      final songs = <SongModel>[];
+      var missingCount = 0;
       for (final rawId in songIds) {
         final song = songsById[rawId];
         if (song != null) {
           songs.add(song);
-          validIds.add(rawId);
+        } else {
+          missingCount++;
         }
       }
-
-      // Reconcile cached songCount when songs were deleted externally
-      // (only when the library returned songs, to avoid wiping during transient
-      // empty/permission states).
-      if (allSongs.isNotEmpty && validIds.length != songIds.length) {
-        await _playlistSongsBoxInstance.put(key, validIds);
-        await _updatePlaylistSongCount(playlistId);
-      }
-
-      return songs;
+      return (songs: songs, missingCount: missingCount, allIds: songIds);
     } catch (e) {
       if (rethrowErrors) rethrow;
-      return [];
+      return (
+        songs: const <SongModel>[],
+        missingCount: 0,
+        allIds: const <int>[],
+      );
     }
+  }
+
+  // Playlist Songs CRUD — strictly side-effect free (never prunes unavailable
+  // tracks on read so unmounted SD cards, scan filters, or transient permission
+  // issues cannot erase playlist membership).
+  Future<List<SongModel>> getPlaylistSongs(
+    int playlistId, {
+    bool rethrowErrors = false,
+  }) async {
+    final availability = await getPlaylistAvailability(
+      playlistId,
+      rethrowErrors: rethrowErrors,
+    );
+    return availability.songs;
   }
 
   List<int> _readSongIds(int playlistId) {

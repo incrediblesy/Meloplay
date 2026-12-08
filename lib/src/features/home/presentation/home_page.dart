@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,10 +6,7 @@ import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
-import 'package:meloplay/src/core/services/storage/app_storage.dart';
-import 'package:meloplay/src/core/services/storage/hive_box.dart';
 import 'package:meloplay/src/core/services/update_check_service.dart';
-import 'package:meloplay/src/core/shared/sheets/app_dialog.dart';
 import 'package:meloplay/src/core/shared/sheets/app_update_sheet.dart';
 import 'package:meloplay/src/core/shared/player/player_bottom_app_bar.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';
@@ -79,42 +75,6 @@ class _HomePageState extends State<HomePage>
       });
     }
     unawaited(_checkForUpdates());
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && context.read<PermissionCubit>().state.isGranted) {
-        unawaited(_promptBatteryOptimizationOnce());
-      }
-    });
-  }
-
-  Future<void> _promptBatteryOptimizationOnce() async {
-    if (!Platform.isAndroid || !sl.isRegistered<AppStorage>()) return;
-    final storage = sl<AppStorage>();
-    if (storage.getValue<bool>(
-      HiveBox.batteryPromptShownKey,
-      defaultValue: false,
-    )) {
-      return;
-    }
-    try {
-      if (await Permission.ignoreBatteryOptimizations.isGranted) {
-        await storage.setValue(HiveBox.batteryPromptShownKey, true);
-        return;
-      }
-      await storage.setValue(HiveBox.batteryPromptShownKey, true);
-      if (!mounted) return;
-      final l10n = AppLocalizations.of(context);
-      final allow = await showAppConfirmDialog(
-        context: context,
-        title: l10n.tr('backgroundPlayback'),
-        message: l10n.tr('backgroundPlaybackPromptMsg'),
-        confirmLabel: l10n.tr('allow'),
-        cancelLabel: l10n.tr('later'),
-        icon: Icons.battery_saver_rounded,
-      );
-      if (allow && mounted) {
-        await Permission.ignoreBatteryOptimizations.request();
-      }
-    } catch (_) {}
   }
 
   Future<void> _checkForUpdates() async {
@@ -135,6 +95,21 @@ class _HomePageState extends State<HomePage>
     super.dispose();
   }
 
+  void _onNavDestinationSelected(int index) {
+    if (index == _selectedNavIndex) {
+      if (index == 0) {
+        _scrollToTop(_libraryScrollControllers[_libraryTabController.index]);
+      } else if (index == 1) {
+        _scrollToTop(_playlistsScrollController);
+      } else if (index == 2) {
+        _scrollToTop(_searchScrollController);
+      }
+      return;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _selectedNavIndex = index);
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -145,7 +120,8 @@ class _HomePageState extends State<HomePage>
       listeners: [
         BlocListener<PlayerBloc, PlayerState>(
           listenWhen: (prev, curr) =>
-              curr.errorMessage != null && prev.errorMessage != curr.errorMessage,
+              curr.errorMessage != null &&
+              prev.errorMessage != curr.errorMessage,
           listener: (context, state) {
             AppSnackBar.show(context, state.errorMessage!, isError: true);
           },
@@ -164,100 +140,104 @@ class _HomePageState extends State<HomePage>
             if (homeBloc.state.songs.isEmpty && !homeBloc.state.isLoading) {
               homeBloc.add(GetSongsEvent());
             }
-            unawaited(_promptBatteryOptimizationOnce());
           },
         ),
       ],
-      child: Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: DecoratedBox(
-        decoration: BoxDecoration(gradient: ThemeColors.gradient(context)),
-        child: Material(
-          type: MaterialType.transparency,
-          child: IndexedStack(
-            index: _selectedNavIndex,
-            children: [
-              _buildLibraryTab(context),
-              SafeArea(bottom: false, child: _buildPlaylistsTab(context)),
-              SafeArea(bottom: false, child: _buildSearchTab(context)),
-              const SafeArea(
-                bottom: false,
-                child: SettingsPage(embedded: true),
+      child: Builder(
+        builder: (context) {
+          final l10n = AppLocalizations.of(context);
+          final isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+
+          return Scaffold(
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            body: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: ThemeColors.gradient(context),
               ),
-            ],
-          ),
-        ),
-      ),
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          MediaQuery.removePadding(
-            context: context,
-            removeBottom: true,
-            child: const PlayerBottomAppBar(),
-          ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: navBg,
-              border: Border(
-                top: BorderSide(
-                  color: colorScheme.outlineVariant.withValues(
-                    alpha: isDark ? 0.2 : 0.45,
+              child: Material(
+                type: MaterialType.transparency,
+                child: IndexedStack(
+                  index: _selectedNavIndex,
+                  children: [
+                    _buildLibraryTab(context),
+                    SafeArea(bottom: false, child: _buildPlaylistsTab(context)),
+                    SafeArea(bottom: false, child: _buildSearchTab(context)),
+                    const SafeArea(
+                      bottom: false,
+                      child: SettingsPage(embedded: true),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            bottomNavigationBar: isKeyboardOpen
+                ? null
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      MediaQuery.removePadding(
+                        context: context,
+                        removeBottom: true,
+                        child: const PlayerBottomAppBar(),
+                      ),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: navBg,
+                          border: Border(
+                            top: BorderSide(
+                              color: colorScheme.outlineVariant.withValues(
+                                alpha: isDark ? 0.2 : 0.45,
+                              ),
+                              width: 0.6,
+                            ),
+                          ),
+                        ),
+                        child: NavigationBar(
+                          selectedIndex: _selectedNavIndex,
+                          onDestinationSelected: _onNavDestinationSelected,
+                          backgroundColor: Colors.transparent,
+                          elevation: 0,
+                          height: MediaQuery.sizeOf(context).height < 500
+                              ? 48
+                              : 56,
+                          indicatorColor: colorScheme.primary.withValues(
+                            alpha: 0.16,
+                          ),
+                          labelBehavior:
+                              NavigationDestinationLabelBehavior.alwaysShow,
+                          destinations: [
+                            NavigationDestination(
+                              icon: const Icon(Icons.library_music_outlined),
+                              selectedIcon: const Icon(
+                                Icons.library_music_rounded,
+                              ),
+                              label: l10n.tr('library'),
+                            ),
+                            NavigationDestination(
+                              icon: const Icon(Icons.queue_music_outlined),
+                              selectedIcon: const Icon(
+                                Icons.queue_music_rounded,
+                              ),
+                              label: l10n.tr('playlists'),
+                            ),
+                            NavigationDestination(
+                              icon: const Icon(Icons.search_outlined),
+                              selectedIcon: const Icon(Icons.search_rounded),
+                              label: l10n.tr('search'),
+                            ),
+                            NavigationDestination(
+                              icon: const Icon(Icons.settings_outlined),
+                              selectedIcon: const Icon(Icons.settings_rounded),
+                              label: l10n.tr('settings'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                  width: 0.6,
-                ),
-              ),
-            ),
-            child: NavigationBar(
-              selectedIndex: _selectedNavIndex,
-              onDestinationSelected: (index) {
-                if (index == _selectedNavIndex) {
-                  if (index == 0) {
-                    _scrollToTop(
-                      _libraryScrollControllers[_libraryTabController.index],
-                    );
-                  } else if (index == 1) {
-                    _scrollToTop(_playlistsScrollController);
-                  } else if (index == 2) {
-                    _scrollToTop(_searchScrollController);
-                  }
-                  return;
-                }
-                FocusManager.instance.primaryFocus?.unfocus();
-                setState(() => _selectedNavIndex = index);
-              },
-              backgroundColor: Colors.transparent,
-              elevation: 0,
-              height: MediaQuery.sizeOf(context).height < 500 ? 48 : 56,
-              indicatorColor: colorScheme.primary.withValues(alpha: 0.16),
-              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-              destinations: [
-                NavigationDestination(
-                  icon: const Icon(Icons.library_music_outlined),
-                  selectedIcon: const Icon(Icons.library_music_rounded),
-                  label: AppLocalizations.of(context).tr('library'),
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.queue_music_outlined),
-                  selectedIcon: const Icon(Icons.queue_music_rounded),
-                  label: AppLocalizations.of(context).tr('playlists'),
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.search_outlined),
-                  selectedIcon: const Icon(Icons.search_rounded),
-                  label: AppLocalizations.of(context).tr('search'),
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.settings_outlined),
-                  selectedIcon: const Icon(Icons.settings_rounded),
-                  label: AppLocalizations.of(context).tr('settings'),
-                ),
-              ],
-            ),
-          ),
-        ],
+          );
+        },
       ),
-    ),
     );
   }
 

@@ -13,6 +13,7 @@ import 'package:meloplay/src/core/services/audio/just_audio_equalizer.dart';
 import 'package:meloplay/src/core/services/audio/music_player.dart';
 import 'package:meloplay/src/core/services/audio/play_count_tracker.dart';
 import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
+
 class JustAudioPlayer implements MusicPlayer {
   JustAudioPlayer({
     required AppStorage storage,
@@ -64,7 +65,9 @@ class JustAudioPlayer implements MusicPlayer {
   bool _isDucked = false;
   bool _resumeAfterInterruption = false;
 
-  double get _effectiveVolume => _isDucked ? 0.3 : _targetVolume;
+  double get _effectiveVolume => _isDucked
+      ? (_targetVolume * 0.3).clamp(0.0, _targetVolume)
+      : _targetVolume;
 
   // ==================== CONVERTER METHODS ====================
 
@@ -211,6 +214,12 @@ class JustAudioPlayer implements MusicPlayer {
     if (_audioHandler != null) return;
     final handler = MeloplayAudioHandler(
       _player,
+      onPlay: play,
+      onPause: pause,
+      onStop: stop,
+      onSeek: seek,
+      onSkipToNext: seekToNext,
+      onSkipToPrevious: seekToPrevious,
       onToggleFavorite: (songId) => _songRepository.toggleFavorite(songId),
       isFavorite: _songRepository.isFavorite,
       onSetLoopMode: setLoopMode,
@@ -291,9 +300,9 @@ class JustAudioPlayer implements MusicPlayer {
       _updatePlayCount(pos);
       if (!_player.playing) return;
       final now = DateTime.now();
-      if (now.difference(_lastPositionSaveTime).inSeconds >= 5) {
+      if (now.difference(_lastPositionSaveTime).inSeconds >= 30) {
         _lastPositionSaveTime = now;
-        _storage.setValue(HiveBox.lastPlayedPositionMsKey, pos.inMilliseconds);
+        _persistPlaybackPosition(pos);
       }
     });
 
@@ -317,21 +326,43 @@ class JustAudioPlayer implements MusicPlayer {
       if (sources.isEmpty) return;
 
       int initialIndex = 0;
-      final lastPlayedSong = await _songRepository.getLastPlayedSong();
-      if (_hasUserLoaded) return;
-      if (lastPlayedSong != null) {
+      final savedTrackId = _storage.getNullable<String>(
+        HiveBox.lastPlayedTrackIdKey,
+      );
+      if (savedTrackId != null && savedTrackId.isNotEmpty) {
         final idx = playableSongs.indexWhere(
-          (song) => song.id == lastPlayedSong.id,
+          (song) => song.id.toString() == savedTrackId,
         );
         if (idx >= 0) {
           initialIndex = idx;
         }
+      } else {
+        final lastPlayedSong = await _songRepository.getLastPlayedSong();
+        if (_hasUserLoaded) return;
+        if (lastPlayedSong != null) {
+          final idx = playableSongs.indexWhere(
+            (song) => song.id == lastPlayedSong.id,
+          );
+          if (idx >= 0) {
+            initialIndex = idx;
+          }
+        }
       }
-      final savedPosMs = _storage.getValue<int>(
-        HiveBox.lastPlayedPositionMsKey,
-        defaultValue: 0,
-      );
-      final savedPos = Duration(milliseconds: savedPosMs.clamp(0, 86400000));
+      final matchedSong = playableSongs[initialIndex];
+      final trackIdMatches =
+          savedTrackId == null ||
+          savedTrackId.isEmpty ||
+          matchedSong.id.toString() == savedTrackId;
+      final rawSavedPosMs = trackIdMatches
+          ? _storage.getValue<int>(
+              HiveBox.lastPlayedPositionMsKey,
+              defaultValue: 0,
+            )
+          : 0;
+      final maxMs = (matchedSong.duration != null && matchedSong.duration! > 0)
+          ? matchedSong.duration!
+          : 86400000;
+      final savedPos = Duration(milliseconds: rawSavedPosMs.clamp(0, maxMs));
 
       _currentPlaylist = playableSongs;
       _restoredIndex = initialIndex;
@@ -366,28 +397,29 @@ class JustAudioPlayer implements MusicPlayer {
       final session = await AudioSession.instance;
       await session.configure(const AudioSessionConfiguration.music());
       _becomingNoisySub = session.becomingNoisyEventStream.listen((_) {
-        _player.pause();
+        _resumeAfterInterruption = false;
+        unawaited(pause());
       });
       _interruptionSub = session.interruptionEventStream.listen((event) {
         if (event.begin) {
           if (event.type == AudioInterruptionType.duck) {
             _isDucked = true;
-            _player.setVolume(0.3);
+            unawaited(_player.setVolume(_effectiveVolume));
           } else if (event.type == AudioInterruptionType.pause) {
             _resumeAfterInterruption = _player.playing;
-            _player.pause();
+            unawaited(_player.pause());
           } else {
             _resumeAfterInterruption = false;
-            _player.pause();
+            unawaited(_player.pause());
           }
         } else {
           if (event.type == AudioInterruptionType.duck) {
             _isDucked = false;
-            _player.setVolume(_targetVolume);
+            unawaited(_player.setVolume(_effectiveVolume));
           } else if (event.type == AudioInterruptionType.pause &&
               _resumeAfterInterruption) {
             _resumeAfterInterruption = false;
-            unawaited(_player.play());
+            unawaited(play());
           }
         }
       });
@@ -540,14 +572,27 @@ class JustAudioPlayer implements MusicPlayer {
     return epoch == _volumeRampEpoch;
   }
 
-  void _persistCurrentSongSnapshot() {
+  void _persistPlaybackPosition(Duration pos) {
     final idx = currentSongIndex;
     if (idx != null && idx >= 0 && idx < _currentPlaylist.length) {
       unawaited(
-        _songRepository.addToRecentlyPlayed(
+        _storage.setValue(
+          HiveBox.lastPlayedTrackIdKey,
           _currentPlaylist[idx].id.toString(),
         ),
       );
+    }
+    unawaited(
+      _storage.setValue(HiveBox.lastPlayedPositionMsKey, pos.inMilliseconds),
+    );
+  }
+
+  void _persistCurrentSongSnapshot() {
+    final idx = currentSongIndex;
+    if (idx != null && idx >= 0 && idx < _currentPlaylist.length) {
+      final songId = _currentPlaylist[idx].id.toString();
+      unawaited(_songRepository.addToRecentlyPlayed(songId));
+      unawaited(_storage.setValue(HiveBox.lastPlayedTrackIdKey, songId));
     }
   }
 

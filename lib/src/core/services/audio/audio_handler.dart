@@ -18,10 +18,17 @@ class MeloplayAudioHandler extends BaseAudioHandler
   );
 
   final AudioPlayer _player;
+  final Future<void> Function()? onPlay;
+  final Future<void> Function()? onPause;
+  final Future<void> Function()? onStop;
+  final Future<void> Function(Duration position, {int? index})? onSeek;
+  final Future<void> Function()? onSkipToNext;
+  final Future<void> Function()? onSkipToPrevious;
   final Future<void> Function(String songId)? onToggleFavorite;
   final bool Function(String songId)? isFavorite;
   final Future<void> Function(LoopMode mode)? onSetLoopMode;
   final Future<void> Function(bool enabled)? onSetShuffleMode;
+  static const int _maxCachedNotifArtFiles = 20;
   String? _lastWidgetFingerprint;
   StreamSubscription<PlaybackEvent>? _playbackEventSub;
   StreamSubscription<bool>? _playingSub;
@@ -32,6 +39,12 @@ class MeloplayAudioHandler extends BaseAudioHandler
 
   MeloplayAudioHandler(
     this._player, {
+    this.onPlay,
+    this.onPause,
+    this.onStop,
+    this.onSeek,
+    this.onSkipToNext,
+    this.onSkipToPrevious,
     this.onToggleFavorite,
     this.isFavorite,
     this.onSetLoopMode,
@@ -48,7 +61,9 @@ class MeloplayAudioHandler extends BaseAudioHandler
     _loopSub = _player.loopModeStream.listen(
       (_) => _broadcastState(_player.playbackEvent),
     );
-    _currentIndexSub = _player.currentIndexStream.listen(_updateCurrentMediaItem);
+    _currentIndexSub = _player.currentIndexStream.listen(
+      _updateCurrentMediaItem,
+    );
     _durationSub = _player.durationStream.listen(_syncMediaItemDuration);
   }
 
@@ -141,6 +156,7 @@ class MeloplayAudioHandler extends BaseAudioHandler
         );
         if (bytes != null && bytes.isNotEmpty) {
           await file.writeAsBytes(bytes, flush: true);
+          unawaited(_pruneNotificationArtCache(keepFilePath: file.path));
         }
       }
       final current = mediaItem.value;
@@ -233,8 +249,38 @@ class MeloplayAudioHandler extends BaseAudioHandler
     }
   }
 
+  Future<void> _pruneNotificationArtCache({
+    required String keepFilePath,
+  }) async {
+    try {
+      final entries = Directory.systemTemp
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.contains('meloplay_notif_art_'))
+          .toList();
+      if (entries.length <= _maxCachedNotifArtFiles) return;
+      entries.sort(
+        (a, b) => a.statSync().modified.compareTo(b.statSync().modified),
+      );
+      final toDelete = entries.length - _maxCachedNotifArtFiles;
+      var deleted = 0;
+      for (final file in entries) {
+        if (deleted >= toDelete) break;
+        if (file.path == keepFilePath) continue;
+        try {
+          await file.delete();
+          deleted++;
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
   @override
   Future<void> play() async {
+    if (onPlay != null) {
+      await onPlay!();
+      return;
+    }
     if (_player.processingState == ProcessingState.completed) {
       await _player.seek(Duration.zero);
     }
@@ -242,13 +288,15 @@ class MeloplayAudioHandler extends BaseAudioHandler
   }
 
   @override
-  Future<void> pause() => _player.pause();
+  Future<void> pause() => onPause != null ? onPause!() : _player.pause();
 
   @override
   Future<void> stop() async {
-    // Pause rather than calling _player.stop() so ExoPlayer does not reset
-    // currentIndex back to 0 when the notification or service stops.
-    await _player.pause();
+    if (onStop != null) {
+      await onStop!();
+    } else {
+      await _player.pause();
+    }
     return super.stop();
   }
 
@@ -260,13 +308,16 @@ class MeloplayAudioHandler extends BaseAudioHandler
   }
 
   @override
-  Future<void> seek(Duration position) => _player.seek(position);
+  Future<void> seek(Duration position) =>
+      onSeek != null ? onSeek!(position) : _player.seek(position);
 
   @override
-  Future<void> skipToNext() => _player.seekToNext();
+  Future<void> skipToNext() =>
+      onSkipToNext != null ? onSkipToNext!() : _player.seekToNext();
 
   @override
   Future<void> skipToPrevious() {
+    if (onSkipToPrevious != null) return onSkipToPrevious!();
     if (_player.position > PlaybackConstants.previousRestartThreshold) {
       return _player.seek(Duration.zero);
     }
@@ -276,8 +327,13 @@ class MeloplayAudioHandler extends BaseAudioHandler
   @override
   Future<void> skipToQueueItem(int index) async {
     if (index < 0 || index >= queue.value.length) return;
+    if (onSeek != null && onPlay != null) {
+      await onSeek!(Duration.zero, index: index);
+      await onPlay!();
+      return;
+    }
     await _player.seek(Duration.zero, index: index);
-    await _player.play();
+    unawaited(_player.play());
   }
 
   @override

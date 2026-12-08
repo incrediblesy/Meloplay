@@ -39,8 +39,7 @@ class UpdateCheckService {
        _httpClientFactory = httpClientFactory ?? HttpClient.new,
        _currentVersionProvider =
            currentVersionProvider ?? _defaultCurrentVersion,
-       _supportedAbisProvider =
-           supportedAbisProvider ?? _defaultSupportedAbis,
+       _supportedAbisProvider = supportedAbisProvider ?? _defaultSupportedAbis,
        _timeout = timeout;
 
   final Uri _releaseUri;
@@ -77,18 +76,41 @@ class UpdateCheckService {
     }
   }
 
+  static const int _maxResponseBytes = 512 * 1024;
+  static const Set<String> _trustedOfficialHosts = {
+    'github.com',
+    'objects.githubusercontent.com',
+    'release-assets.githubusercontent.com',
+  };
+
+  /// Verifies that [url] is an HTTPS URL pointing to the official Meloplay
+  /// GitHub repository or GitHub release-asset hosts.
+  static bool isTrustedOfficialUrl(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.scheme != 'https') return false;
+    final host = uri.host.toLowerCase();
+    if (!_trustedOfficialHosts.contains(host)) return false;
+    if (host == 'github.com' &&
+        !uri.path.toLowerCase().startsWith('/incrediblesy/meloplay/')) {
+      return false;
+    }
+    return true;
+  }
+
   /// Selects the best matching APK download URL from GitHub Release [assets]
   /// for the device's [supportedAbis] priority list.
   static String? selectBestApkUrl(
     List<dynamic> assets,
-    List<String> supportedAbis,
-  ) {
+    List<String> supportedAbis, {
+    bool requireOfficialHost = false,
+  }) {
     final apks = <(String name, String url)>[];
     for (final asset in assets) {
       if (asset is Map<String, dynamic>) {
         final name = (asset['name'] as String?)?.toLowerCase() ?? '';
         final url = asset['browser_download_url'] as String?;
         if (name.endsWith('.apk') && url != null && url.isNotEmpty) {
+          if (requireOfficialHost && !isTrustedOfficialUrl(url)) continue;
           apks.add((name, url));
         }
       }
@@ -107,7 +129,8 @@ class UpdateCheckService {
     }
 
     for (final apk in apks) {
-      final isUniversal = apk.$1.contains('universal') ||
+      final isUniversal =
+          apk.$1.contains('universal') ||
           !_knownAbiMarkers.any((marker) => apk.$1.contains(marker));
       if (isUniversal) return apk.$2;
     }
@@ -123,7 +146,13 @@ class UpdateCheckService {
 
   /// Parses `v2.1.0+4` or `2.1.0` into `[major, minor, patch]`.
   static List<int> parseSemVer(String raw) {
-    final cleaned = raw.trim().replaceFirst(RegExp(r'^[vV]'), '').split('+').first.split('-').first;
+    final cleaned = raw
+        .trim()
+        .replaceFirst(RegExp(r'^[vV]'), '')
+        .split('+')
+        .first
+        .split('-')
+        .first;
     final parts = cleaned.split('.');
     return List<int>.generate(3, (i) {
       if (i >= parts.length) return 0;
@@ -151,7 +180,10 @@ class UpdateCheckService {
       final currentVersion = await _currentVersionProvider();
       final request = await client.getUrl(_releaseUri).timeout(_timeout);
       request.headers.set(HttpHeaders.userAgentHeader, _userAgent);
-      request.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
+      request.headers.set(
+        HttpHeaders.acceptHeader,
+        'application/vnd.github+json',
+      );
 
       final response = await request.close().timeout(_timeout);
       if (response.statusCode != HttpStatus.ok) {
@@ -162,10 +194,17 @@ class UpdateCheckService {
         return null;
       }
 
-      final body = await response
-          .transform(utf8.decoder)
-          .join()
-          .timeout(_timeout);
+      final chunks = <int>[];
+      await for (final chunk in response.timeout(_timeout)) {
+        if (chunks.length + chunk.length > _maxResponseBytes) {
+          if (throwOnError) {
+            throw const FormatException('Update response exceeds size limit');
+          }
+          return null;
+        }
+        chunks.addAll(chunk);
+      }
+      final body = utf8.decode(chunks);
       final decoded = jsonDecode(body);
       if (decoded is! Map<String, dynamic>) return null;
 
@@ -173,13 +212,21 @@ class UpdateCheckService {
       final htmlUrl = (decoded['html_url'] as String?)?.trim() ?? '';
       if (tagName.isEmpty || htmlUrl.isEmpty) return null;
 
+      final enforceOfficial =
+          _releaseUri.host.toLowerCase() == 'api.github.com';
+      if (enforceOfficial && !isTrustedOfficialUrl(htmlUrl)) return null;
+
       if (!isNewerVersion(tagName, currentVersion)) return null;
 
       String? apkUrl;
       final assets = decoded['assets'];
       if (assets is List) {
         final abis = await _supportedAbisProvider();
-        apkUrl = selectBestApkUrl(assets, abis);
+        apkUrl = selectBestApkUrl(
+          assets,
+          abis,
+          requireOfficialHost: enforceOfficial,
+        );
       }
 
       return AppUpdateInfo(

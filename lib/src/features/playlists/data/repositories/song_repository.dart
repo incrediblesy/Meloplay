@@ -179,12 +179,8 @@ class SongRepository {
           return false;
         }
       } on MissingPluginException {
-        if (song.data.isNotEmpty) {
-          final file = File(song.data);
-          if (await file.exists()) {
-            await file.delete();
-          }
-        }
+        // Never bypass Android Scoped Storage authorization with raw File.delete().
+        return false;
       }
     } else if (song.data.isNotEmpty) {
       final file = File(song.data);

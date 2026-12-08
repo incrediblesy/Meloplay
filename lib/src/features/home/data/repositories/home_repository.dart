@@ -1,6 +1,5 @@
-import 'dart:io';
-
 import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:meloplay/src/core/media/media_library_index.dart';
 import 'package:meloplay/src/core/services/storage/app_storage.dart';
 import 'package:meloplay/src/core/services/storage/hive_box.dart';
 
@@ -8,11 +7,14 @@ class HomeRepository {
   HomeRepository({
     required MediaLibrary audioQuery,
     required AppStorage storage,
+    MediaLibraryIndex? libraryIndex,
   }) : _mediaLibrary = audioQuery,
-       _storage = storage;
+       _storage = storage,
+       _libraryIndex = libraryIndex;
 
   final MediaLibrary _mediaLibrary;
   final AppStorage _storage;
+  final MediaLibraryIndex? _libraryIndex;
 
   static bool hasActiveFilters(AppStorage storage) {
     final minDur = storage.getValue<int>(
@@ -33,42 +35,7 @@ class HomeRepository {
   static List<SongModel> applyFilters(
     List<SongModel> songs,
     AppStorage storage,
-  ) {
-    final minDurationSec = storage.getValue<int>(
-      HiveBox.minSongDurationKey,
-      defaultValue: 0,
-    );
-    final minSizeKb = storage.getValue<int>(
-      HiveBox.minSongSizeKey,
-      defaultValue: 0,
-    );
-    final excludedRaw = storage.getValue<List<dynamic>>(
-      HiveBox.excludedFoldersKey,
-      defaultValue: const <dynamic>[],
-    );
-    final excludedSet = excludedRaw
-        .map((e) => e.toString().replaceAll('\\', '/').toLowerCase())
-        .toSet();
-
-    final result = List<SongModel>.from(songs);
-    result.removeWhere((song) {
-      if ((song.duration ?? 0) < minDurationSec * 1000 ||
-          song.size < minSizeKb * 1024) {
-        return true;
-      }
-      if (excludedSet.isNotEmpty && song.data.isNotEmpty) {
-        final parent = File(song.data).parent.path
-            .replaceAll('\\', '/')
-            .toLowerCase();
-        if (excludedSet.contains(parent)) {
-          return true;
-        }
-      }
-      return false;
-    });
-
-    return result;
-  }
+  ) => MediaLibraryIndex.applyFilters(songs, storage);
 
   bool get _hasActiveFilters => hasActiveFilters(_storage);
 
@@ -130,10 +97,18 @@ class HomeRepository {
     return _applyFilters(songs);
   }
 
+  Future<List<SongModel>> _filteredSongsForCollections() async {
+    final index = _libraryIndex;
+    if (index != null) {
+      return (await index.getSnapshot()).filteredSongs;
+    }
+    return getSongs();
+  }
+
   Future<List<AlbumModel>> getAlbums() async {
     final albums = await _mediaLibrary.queryAlbums();
     if (!_hasActiveFilters) return albums;
-    final filteredSongs = await getSongs();
+    final filteredSongs = await _filteredSongsForCollections();
     final counts = <int, int>{};
     for (final s in filteredSongs) {
       final id = s.albumId;
@@ -141,19 +116,14 @@ class HomeRepository {
     }
     return albums
         .where((a) => (counts[a.id] ?? 0) > 0)
-        .map(
-          (a) => AlbumModel({
-            ...a.getMap,
-            'numsongs': counts[a.id]!,
-          }),
-        )
+        .map((a) => AlbumModel({...a.getMap, 'numsongs': counts[a.id]!}))
         .toList();
   }
 
   Future<List<ArtistModel>> getArtists() async {
     final artists = await _mediaLibrary.queryArtists();
     if (!_hasActiveFilters) return artists;
-    final filteredSongs = await getSongs();
+    final filteredSongs = await _filteredSongsForCollections();
     final counts = <int, int>{};
     final albumsByArtist = <int, Set<int>>{};
     for (final s in filteredSongs) {
@@ -181,7 +151,7 @@ class HomeRepository {
   Future<List<GenreModel>> getGenres() async {
     final genres = await _mediaLibrary.queryGenres();
     if (!_hasActiveFilters) return genres;
-    final filteredSongs = await getSongs();
+    final filteredSongs = await _filteredSongsForCollections();
     if (filteredSongs.isEmpty) return const [];
     final countsById = <int, int>{};
     final countsByName = <String, int>{};
@@ -199,10 +169,7 @@ class HomeRepository {
       return genres
           .where((g) => (countsById[g.id] ?? 0) > 0)
           .map(
-            (g) => GenreModel({
-              ...g.getMap,
-              'num_of_songs': countsById[g.id]!,
-            }),
+            (g) => GenreModel({...g.getMap, 'num_of_songs': countsById[g.id]!}),
           )
           .toList();
     }

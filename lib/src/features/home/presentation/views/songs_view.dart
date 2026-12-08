@@ -19,11 +19,7 @@ import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
 class SongsView extends StatefulWidget {
-  const SongsView({
-    super.key,
-    this.scrollController,
-    this.isActiveTab = true,
-  });
+  const SongsView({super.key, this.scrollController, this.isActiveTab = true});
 
   final ScrollController? scrollController;
   final bool isActiveTab;
@@ -37,19 +33,22 @@ class _SongsViewState extends State<SongsView>
   @override
   bool get wantKeepAlive => true;
 
-  static const double _itemExtent = 68;
+  static const double _baseItemExtent = 68;
   static const double _headerApproxHeight = 52;
 
+  final GlobalKey _headerKey = GlobalKey();
   ScrollController? _ownedScrollController;
   ScrollController get _scrollController =>
-      widget.scrollController ?? (_ownedScrollController ??= ScrollController());
+      widget.scrollController ??
+      (_ownedScrollController ??= ScrollController());
   final Set<int> _selectedIds = {};
   bool _isSelectionMode = false;
   bool _isBulkBusy = false;
   String? _activeLetter;
 
   Duration _cachedTotalDuration = Duration.zero;
-  int _cachedSongCount = -1;
+  List<SongModel>? _cachedSongsRef;
+  List<String> _cachedScrubberLetters = AlphabetScrubber.defaultLetters;
 
   @override
   void initState() {
@@ -153,33 +152,44 @@ class _SongsViewState extends State<SongsView>
     }
   }
 
-  void _jumpToLetter(String letter, List<SongModel> songs) {
-    final index = songs.indexWhere((song) {
-      final first = song.title.trim().isNotEmpty
-          ? song.title.trim()[0].toUpperCase()
-          : '#';
-      if (letter == '#') {
-        return !RegExp(r'[A-Z]').hasMatch(first);
-      }
-      return first == letter;
-    });
+  void _jumpToLetter(
+    String letter,
+    List<SongModel> songs, {
+    required int crossAxisCount,
+    required double itemExtent,
+  }) {
+    final index = songs.indexWhere(
+      (song) => AlphabetScrubber.indexKeyFor(song.title) == letter,
+    );
     if (index == -1 || !_scrollController.hasClients) return;
 
-    final targetOffset = (_headerApproxHeight + index * _itemExtent).clamp(
+    final measuredHeader =
+        (_headerKey.currentContext?.findRenderObject() as RenderBox?)
+            ?.size
+            .height ??
+        _headerApproxHeight;
+    final rowIndex = index ~/ crossAxisCount;
+    final targetOffset = (measuredHeader + 8 + rowIndex * itemExtent).clamp(
       0.0,
       _scrollController.position.maxScrollExtent,
     );
     _scrollController.jumpTo(targetOffset);
   }
 
+  void _syncSongsCache(List<SongModel> songs) {
+    if (identical(_cachedSongsRef, songs)) return;
+    _cachedSongsRef = songs;
+    _cachedTotalDuration = songs.fold<Duration>(
+      Duration.zero,
+      (sum, s) => sum + Duration(milliseconds: s.duration ?? 0),
+    );
+    _cachedScrubberLetters = AlphabetScrubber.buildLettersForTitles(
+      songs.map((s) => s.title),
+    );
+  }
+
   String _statsText(List<SongModel> songs, AppLocalizations l10n) {
-    if (_cachedSongCount != songs.length) {
-      _cachedSongCount = songs.length;
-      _cachedTotalDuration = songs.fold<Duration>(
-        Duration.zero,
-        (sum, s) => sum + Duration(milliseconds: s.duration ?? 0),
-      );
-    }
+    _syncSongsCache(songs);
     final h = _cachedTotalDuration.inHours;
     final m = _cachedTotalDuration.inMinutes.remainder(60);
     return h > 0
@@ -205,6 +215,18 @@ class _SongsViewState extends State<SongsView>
 
         if (state.songs.isEmpty) {
           final l10n = AppLocalizations.of(context);
+          if (state.error != null) {
+            return EmptyStateView(
+              icon: Icons.error_outline_rounded,
+              title: l10n.tr('error'),
+              subtitle: state.error!,
+              action: FilledButton.icon(
+                onPressed: () => context.read<HomeBloc>().add(GetSongsEvent()),
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: Text(l10n.tr('retry')),
+              ),
+            );
+          }
           return EmptyStateView(
             icon: Icons.music_note_rounded,
             title: l10n.tr('noSongs'),
@@ -218,6 +240,10 @@ class _SongsViewState extends State<SongsView>
         }
 
         final songs = state.songs;
+        _syncSongsCache(songs);
+        final itemExtent = MediaQuery.textScalerOf(context)
+            .scale(_baseItemExtent)
+            .clamp(_baseItemExtent, 108.0);
         final isSortedByTitle = state.sortType == SongSortField.title.index;
         final isAscending =
             !sl.isRegistered<AppStorage>() ||
@@ -235,8 +261,9 @@ class _SongsViewState extends State<SongsView>
         return LayoutBuilder(
           builder: (context, constraints) {
             final isWide = constraints.maxWidth >= 720;
-            final showWideScrubber =
-                showScrubber && !isWide && constraints.maxHeight >= 360;
+            final crossAxisCount = isWide ? 2 : 1;
+            final showActiveScrubber =
+                showScrubber && constraints.maxHeight >= 360;
 
             Widget buildSongItem(BuildContext context, int index) {
               final song = songs[index];
@@ -307,14 +334,24 @@ class _SongsViewState extends State<SongsView>
                           },
                           child: CustomScrollView(
                             controller: _scrollController,
-                            scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+                            scrollCacheExtent: const ScrollCacheExtent.pixels(
+                              600,
+                            ),
                             physics: const AlwaysScrollableScrollPhysics(),
                             slivers: [
-                              const SliverToBoxAdapter(child: SizedBox(height: 4)),
+                              const SliverToBoxAdapter(
+                                child: SizedBox(height: 4),
+                              ),
                               if (!_isSelectionMode)
                                 SliverToBoxAdapter(
                                   child: Padding(
-                                    padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
+                                    key: _headerKey,
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      4,
+                                      12,
+                                      4,
+                                    ),
                                     child: _buildHeaderRow(
                                       songs,
                                       state.sortType,
@@ -322,15 +359,20 @@ class _SongsViewState extends State<SongsView>
                                     ),
                                   ),
                                 ),
-                              const SliverToBoxAdapter(child: SizedBox(height: 4)),
+                              const SliverToBoxAdapter(
+                                child: SizedBox(height: 4),
+                              ),
                               if (isWide)
                                 SliverPadding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                                  padding: EdgeInsets.only(
+                                    left: 8,
+                                    right: showActiveScrubber ? 28 : 8,
+                                  ),
                                   sliver: SliverGrid(
                                     gridDelegate:
-                                        const SliverGridDelegateWithFixedCrossAxisCount(
-                                          crossAxisCount: 2,
-                                          mainAxisExtent: _itemExtent,
+                                        SliverGridDelegateWithFixedCrossAxisCount(
+                                          crossAxisCount: crossAxisCount,
+                                          mainAxisExtent: itemExtent,
                                           crossAxisSpacing: 8,
                                         ),
                                     delegate: SliverChildBuilderDelegate(
@@ -344,10 +386,10 @@ class _SongsViewState extends State<SongsView>
                               else
                                 SliverPadding(
                                   padding: EdgeInsets.only(
-                                    right: showWideScrubber ? 24 : 0,
+                                    right: showActiveScrubber ? 26 : 0,
                                   ),
                                   sliver: SliverFixedExtentList(
-                                    itemExtent: _itemExtent,
+                                    itemExtent: itemExtent,
                                     delegate: SliverChildBuilderDelegate(
                                       buildSongItem,
                                       childCount: songs.length,
@@ -364,17 +406,23 @@ class _SongsViewState extends State<SongsView>
                             ],
                           ),
                         ),
-                        if (showWideScrubber)
+                        if (showActiveScrubber)
                           Positioned(
                             right: 2,
                             top: 52,
                             bottom: 16,
                             child: AlphabetScrubber(
+                              letters: _cachedScrubberLetters,
                               activeLetter: _activeLetter,
                               onLetterChanged: (letter) {
                                 if (letter != null && letter != _activeLetter) {
                                   HapticFeedback.selectionClick();
-                                  _jumpToLetter(letter, songs);
+                                  _jumpToLetter(
+                                    letter,
+                                    songs,
+                                    crossAxisCount: crossAxisCount,
+                                    itemExtent: itemExtent,
+                                  );
                                 }
                                 setState(() => _activeLetter = letter);
                               },
@@ -398,7 +446,9 @@ class _SongsViewState extends State<SongsView>
                                     borderRadius: BorderRadius.circular(20),
                                     boxShadow: [
                                       BoxShadow(
-                                        color: Colors.black.withValues(alpha: 0.35),
+                                        color: Colors.black.withValues(
+                                          alpha: 0.35,
+                                        ),
                                         blurRadius: 16,
                                       ),
                                     ],
@@ -435,7 +485,8 @@ class _SongsViewState extends State<SongsView>
                                   hasSelection: activeSelectedCount > 0,
                                   isBusy: _isBulkBusy,
                                   onPlayNext: () => _playSelectedNext(songs),
-                                  onAddToQueue: () => _addSelectedToQueue(songs),
+                                  onAddToQueue: () =>
+                                      _addSelectedToQueue(songs),
                                   onAddToPlaylist: () =>
                                       unawaited(_addSelectedToPlaylist(songs)),
                                   onShare: () =>
@@ -540,7 +591,8 @@ class _SongsViewState extends State<SongsView>
               customBorder: const CircleBorder(),
               onTap: () {
                 HapticFeedback.selectionClick();
-                final idx = DateTime.now().millisecondsSinceEpoch % songs.length;
+                final idx =
+                    DateTime.now().millisecondsSinceEpoch % songs.length;
                 context.read<PlayerBloc>().add(const PlayerSetShuffle(true));
                 context.read<PlayerBloc>().add(
                   PlayerLoadPlaylist(

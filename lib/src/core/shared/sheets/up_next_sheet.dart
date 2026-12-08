@@ -1,3 +1,4 @@
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -53,9 +54,8 @@ Future<void> showUpNextSheet(BuildContext context) {
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
-                color: Theme.of(
-                  sheetCtx,
-                ).colorScheme.onSurface.withValues(alpha: 0.6),
+                color: Theme.of(sheetCtx).colorScheme.onSurface
+                    .withValues(alpha: 0.6),
               ),
             ),
             const SizedBox(width: 4),
@@ -64,10 +64,7 @@ Future<void> showUpNextSheet(BuildContext context) {
               tooltip: sheetL10n.tr('saveAsPlaylist'),
               visualDensity: VisualDensity.compact,
               onPressed: () {
-                final currentQueue = sheetCtx
-                    .read<PlayerBloc>()
-                    .state
-                    .playlist;
+                final currentQueue = sheetCtx.read<PlayerBloc>().state.playlist;
                 showSaveQueueAsPlaylistDialog(sheetCtx, currentQueue);
               },
             ),
@@ -126,11 +123,10 @@ class _UpNextBodyState extends State<_UpNextBody> {
     final currentIndex = context.read<PlayerBloc>().state.currentIndex;
     if (currentIndex <= 0) return;
     final viewport = _scrollController.position.viewportDimension;
-    final target =
-        (currentIndex * _itemHeight - (viewport * 0.25)).clamp(
-          0.0,
-          _scrollController.position.maxScrollExtent,
-        );
+    final target = (currentIndex * _itemHeight - (viewport * 0.25)).clamp(
+      0.0,
+      _scrollController.position.maxScrollExtent,
+    );
     _scrollController.jumpTo(target);
   }
 
@@ -138,8 +134,16 @@ class _UpNextBodyState extends State<_UpNextBody> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return SizedBox(
-      height: MediaQuery.sizeOf(context).height * 0.56,
+    final availableHeight =
+        MediaQuery.sizeOf(context).height -
+        MediaQuery.viewInsetsOf(context).bottom;
+    final maxSheetHeight = (availableHeight * 0.58).clamp(140.0, 520.0);
+    final scaledRowHeight = MediaQuery.textScalerOf(context)
+        .scale(_itemHeight)
+        .clamp(_itemHeight, 108.0);
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxSheetHeight),
       child: BlocBuilder<PlayerBloc, PlayerState>(
         buildWhen: (prev, curr) =>
             prev.playlist != curr.playlist ||
@@ -170,110 +174,152 @@ class _UpNextBodyState extends State<_UpNextBody> {
                 if (playlist[i].id == song.id) occurrence++;
               }
 
-              return SizedBox(
+              final itemL10n = AppLocalizations.of(context);
+              return Semantics(
                 key: ValueKey('upnext_${song.id}_$occurrence'),
-                height: _itemHeight,
-                child: Material(
-                  color: isCurrent
-                      ? colorScheme.primary.withValues(alpha: 0.14)
-                      : Colors.transparent,
-                borderRadius: BorderRadius.circular(12),
-                child: ListTile(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 2,
-                  ),
-                  leading: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      CachedArtwork(
-                        id: song.albumId ?? 0,
-                        type: ArtworkKind.album,
-                        fallbackAudioId: song.id,
-                        size: 44,
-                        decodeSize: 256,
-                        borderRadius: 10,
-                      ),
-                      if (isCurrent)
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.5),
-                            borderRadius: BorderRadius.circular(10),
+                customSemanticsActions: {
+                  if (index > 0)
+                    CustomSemanticsAction(label: itemL10n.tr('moveUp')): () =>
+                        context.read<PlayerBloc>().add(
+                          PlayerMoveInQueue(
+                            oldIndex: index,
+                            newIndex: index - 1,
                           ),
-                          child: Center(
-                            child: AnimatedEqBars(
-                              isPlaying: state.isPlaying,
-                              color: colorScheme.primary,
-                              size: 18,
+                        ),
+                  if (index < playlist.length - 1)
+                    CustomSemanticsAction(label: itemL10n.tr('moveDown')): () =>
+                        context.read<PlayerBloc>().add(
+                          PlayerMoveInQueue(
+                            oldIndex: index,
+                            newIndex: index + 1,
+                          ),
+                        ),
+                },
+                child: SizedBox(
+                  height: scaledRowHeight,
+                  child: Material(
+                    color: isCurrent
+                        ? colorScheme.primary.withValues(alpha: 0.14)
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(12),
+                    child: ListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 2,
+                      ),
+                      leading: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          CachedArtwork(
+                            id: song.albumId ?? 0,
+                            type: ArtworkKind.album,
+                            fallbackAudioId: song.id,
+                            size: 44,
+                            decodeSize: 256,
+                            borderRadius: 10,
+                          ),
+                          if (isCurrent)
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.5),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Center(
+                                child: AnimatedEqBars(
+                                  isPlaying: state.isPlaying,
+                                  color: colorScheme.primary,
+                                  size: 18,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      title: Text(
+                        song.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: isCurrent
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: isCurrent
+                              ? colorScheme.primary
+                              : colorScheme.onSurface,
+                        ),
+                      ),
+                      subtitle: Text(
+                        song.artist ??
+                            AppLocalizations.of(context).tr('unknownArtist'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colorScheme.onSurface.withValues(alpha: 0.6),
+                        ),
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            tooltip: AppLocalizations.of(context).tr('remove'),
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
+                            onPressed: () {
+                              final bloc = context.read<PlayerBloc>();
+                              bloc.add(PlayerRemoveFromQueue(index));
+                              AppSnackBar.show(
+                                context,
+                                itemL10n.tr('removedFromQueue'),
+                                actionLabel: itemL10n.tr('undo'),
+                                onAction: () =>
+                                    bloc.add(PlayerAddToQueue(song)),
+                              );
+                            },
+                          ),
+                          ReorderableDragStartListener(
+                            index: index,
+                            child: Semantics(
+                              label: AppLocalizations.of(context).tr('reorder'),
+                              button: true,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minWidth: 48,
+                                  minHeight: 48,
+                                ),
+                                child: Center(
+                                  child: Icon(
+                                    Icons.drag_handle_rounded,
+                                    color: colorScheme.onSurface.withValues(
+                                      alpha: 0.45,
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
-                  title: Text(
-                    song.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
-                      color: isCurrent
-                          ? colorScheme.primary
-                          : colorScheme.onSurface,
+                        ],
+                      ),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        context.read<PlayerBloc>().add(
+                          PlayerSeek(Duration.zero, index: index),
+                        );
+                        if (!state.isPlaying) {
+                          context.read<PlayerBloc>().add(PlayerPlay());
+                        }
+                      },
                     ),
                   ),
-                  subtitle: Text(
-                    song.artist ??
-                        AppLocalizations.of(context).tr('unknownArtist'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: colorScheme.onSurface.withValues(alpha: 0.6),
-                    ),
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded, size: 18),
-                        onPressed: () => context.read<PlayerBloc>().add(
-                          PlayerRemoveFromQueue(index),
-                        ),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      const SizedBox(width: 4),
-                      ReorderableDragStartListener(
-                        index: index,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 8,
-                          ),
-                          child: Icon(
-                            Icons.drag_handle_rounded,
-                            color: colorScheme.onSurface.withValues(alpha: 0.45),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    context.read<PlayerBloc>().add(
-                      PlayerSeek(Duration.zero, index: index),
-                    );
-                    if (!state.isPlaying) {
-                      context.read<PlayerBloc>().add(PlayerPlay());
-                    }
-                  },
                 ),
-              ),
               );
             },
           );

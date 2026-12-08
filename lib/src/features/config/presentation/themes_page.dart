@@ -130,9 +130,8 @@ class ThemesPage extends StatelessWidget {
                 child: SwitchListTile(
                   dense: true,
                   value: state.useDynamicColor,
-                  onChanged: (value) => context.read<ThemeBloc>().add(
-                    ToggleDynamicColor(value),
-                  ),
+                  onChanged: (value) =>
+                      context.read<ThemeBloc>().add(ToggleDynamicColor(value)),
                   secondary: Icon(
                     Icons.auto_awesome_rounded,
                     size: AppSizing.iconMd,
@@ -165,9 +164,8 @@ class ThemesPage extends StatelessWidget {
                 child: SwitchListTile(
                   dense: true,
                   value: state.useArtworkColor,
-                  onChanged: (value) => context.read<ThemeBloc>().add(
-                    ToggleArtworkColor(value),
-                  ),
+                  onChanged: (value) =>
+                      context.read<ThemeBloc>().add(ToggleArtworkColor(value)),
                   secondary: Icon(
                     Icons.palette_outlined,
                     size: AppSizing.iconMd,
@@ -191,15 +189,27 @@ class ThemesPage extends StatelessWidget {
               ),
               const SizedBox(height: 18),
               _sectionLabel(l10n.tr('accentColor'), colorScheme),
+              if (state.useDynamicColor || state.useArtworkColor) ...[
+                const SizedBox(height: 4),
+                Padding(
+                  padding: const EdgeInsets.only(left: AppSpacing.xs),
+                  child: Text(
+                    l10n.tr('themesOverrideHint'),
+                    style: TextStyle(
+                      fontSize: AppSizing.caption,
+                      color: colorScheme.onSurface.withValues(alpha: 0.65),
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: AppSpacing.sm),
               IgnorePointer(
                 ignoring: state.useDynamicColor || state.useArtworkColor,
                 child: AnimatedOpacity(
                   duration: const Duration(milliseconds: 220),
-                  opacity:
-                      (state.useDynamicColor || state.useArtworkColor)
-                          ? 0.42
-                          : 1.0,
+                  opacity: (state.useDynamicColor || state.useArtworkColor)
+                      ? 0.42
+                      : 1.0,
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       final crossAxisCount = constraints.maxWidth >= 600

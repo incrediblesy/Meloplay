@@ -1,3 +1,4 @@
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -208,8 +209,8 @@ class _QueuePageState extends State<QueuePage> {
                                         songs: playlist,
                                         onTapOverride: () {
                                           HapticFeedback.selectionClick();
-                                          final bloc =
-                                              context.read<PlayerBloc>();
+                                          final bloc = context
+                                              .read<PlayerBloc>();
                                           bloc.add(
                                             PlayerSeek(
                                               Duration.zero,
@@ -224,52 +225,76 @@ class _QueuePageState extends State<QueuePage> {
                                     },
                                   ))
                           : ReorderableListView.builder(
-                        scrollController: _scrollController,
-                        padding: const EdgeInsets.only(bottom: 100),
-                        physics: const BouncingScrollPhysics(),
-                        onReorderItem: (oldIndex, newIndex) {
-                          context.read<PlayerBloc>().add(
-                            PlayerMoveInQueue(
-                              oldIndex: oldIndex,
-                              newIndex: newIndex,
+                              scrollController: _scrollController,
+                              padding: const EdgeInsets.only(bottom: 100),
+                              physics: const BouncingScrollPhysics(),
+                              onReorderItem: (oldIndex, newIndex) {
+                                context.read<PlayerBloc>().add(
+                                  PlayerMoveInQueue(
+                                    oldIndex: oldIndex,
+                                    newIndex: newIndex,
+                                  ),
+                                );
+                              },
+                              itemCount: playlist.length,
+                              itemBuilder: (context, index) {
+                                final song = playlist[index];
+                                var occurrence = 0;
+                                for (var i = 0; i < index; i++) {
+                                  if (playlist[i].id == song.id) occurrence++;
+                                }
+                                return Semantics(
+                                  key: ValueKey('queue_${song.id}_$occurrence'),
+                                  customSemanticsActions: {
+                                    if (index > 0)
+                                      CustomSemanticsAction(
+                                        label: l10n.tr('moveUp'),
+                                      ): () => context.read<PlayerBloc>().add(
+                                        PlayerMoveInQueue(
+                                          oldIndex: index,
+                                          newIndex: index - 1,
+                                        ),
+                                      ),
+                                    if (index < playlist.length - 1)
+                                      CustomSemanticsAction(
+                                        label: l10n.tr('moveDown'),
+                                      ): () => context.read<PlayerBloc>().add(
+                                        PlayerMoveInQueue(
+                                          oldIndex: index,
+                                          newIndex: index + 1,
+                                        ),
+                                      ),
+                                  },
+                                  child: SongListTile(
+                                    song: song,
+                                    songs: playlist,
+                                    isQueueMode: true,
+                                    queueIndex: index,
+                                    onTapOverride: () {
+                                      HapticFeedback.selectionClick();
+                                      final bloc = context.read<PlayerBloc>();
+                                      bloc.add(
+                                        PlayerSeek(Duration.zero, index: index),
+                                      );
+                                      if (!bloc.state.isPlaying) {
+                                        bloc.add(PlayerPlay());
+                                      }
+                                    },
+                                    removeFromQueue: () {
+                                      final bloc = context.read<PlayerBloc>();
+                                      bloc.add(PlayerRemoveFromQueue(index));
+                                      AppSnackBar.show(
+                                        context,
+                                        l10n.tr('removedFromQueue'),
+                                        actionLabel: l10n.tr('undo'),
+                                        onAction: () =>
+                                            bloc.add(PlayerAddToQueue(song)),
+                                      );
+                                    },
+                                  ),
+                                );
+                              },
                             ),
-                          );
-                        },
-                        itemCount: playlist.length,
-                        itemBuilder: (context, index) {
-                          final song = playlist[index];
-                          var occurrence = 0;
-                          for (var i = 0; i < index; i++) {
-                            if (playlist[i].id == song.id) occurrence++;
-                          }
-                          return SongListTile(
-                            key: ValueKey('queue_${song.id}_$occurrence'),
-                            song: song,
-                            songs: playlist,
-                            isQueueMode: true,
-                            queueIndex: index,
-                            onTapOverride: () {
-                              HapticFeedback.selectionClick();
-                              final bloc = context.read<PlayerBloc>();
-                              bloc.add(PlayerSeek(Duration.zero, index: index));
-                              if (!bloc.state.isPlaying) {
-                                bloc.add(PlayerPlay());
-                              }
-                            },
-                            removeFromQueue: () {
-                              context.read<PlayerBloc>().add(
-                                PlayerRemoveFromQueue(index),
-                              );
-                              AppSnackBar.show(
-                                context,
-                                AppLocalizations.of(
-                                  context,
-                                ).tr('removedFromQueue'),
-                              );
-                            },
-                          );
-                        },
-                      ),
                     ),
                   ],
                 ),

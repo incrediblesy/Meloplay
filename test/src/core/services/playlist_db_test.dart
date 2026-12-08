@@ -23,6 +23,9 @@ class _FakeBox implements Box<dynamic> {
   }
 
   @override
+  Iterable<dynamic> get keys => _store.keys;
+
+  @override
   Iterable<dynamic> get values => _store.values;
 
   @override
@@ -78,5 +81,37 @@ void main() {
       await db.deletePlaylist(id);
       expect(await db.getPlaylists(), isEmpty);
     });
+
+    test(
+      'getPlaylistSongs never prunes temporarily unavailable tracks on read',
+      () async {
+        final id = await db.createPlaylist('SD Card Mix');
+        await db.addMultipleToPlaylist(id, [
+          librarySongs[2], // 3
+          librarySongs[0], // 1
+          librarySongs[1], // 2
+        ]);
+
+        // Simulate SD card unmounted / partial MediaStore result (only track 1 visible).
+        final fullLibrary = List<SongModel>.from(librarySongs);
+        librarySongs = [fullLibrary[0]];
+
+        final partial = await db.getPlaylistAvailability(id);
+        expect(partial.songs.map((s) => s.id).toList(), [1]);
+        expect(partial.missingCount, 2);
+        expect(partial.allIds, [3, 1, 2]);
+        expect(db.getStoredSongIds(id), [3, 1, 2]);
+
+        // Simulate empty library / transient permission loss.
+        librarySongs = [];
+        expect(await db.getPlaylistSongs(id), isEmpty);
+        expect(db.getStoredSongIds(id), [3, 1, 2]);
+
+        // Reconnecting storage restores full visibility and exact saved order.
+        librarySongs = fullLibrary;
+        final restored = await db.getPlaylistSongs(id);
+        expect(restored.map((s) => s.id).toList(), [3, 1, 2]);
+      },
+    );
   });
 }

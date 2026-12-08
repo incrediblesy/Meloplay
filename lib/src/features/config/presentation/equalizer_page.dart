@@ -151,9 +151,8 @@ class _EqualizerPageState extends State<EqualizerPage> {
             Expanded(
               child: Text(
                 l10n.tr('presets'),
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.bold),
               ),
             ),
             if (state.enabled)
@@ -221,9 +220,8 @@ class _EqualizerPageState extends State<EqualizerPage> {
         // Frequency Bands
         Text(
           AppLocalizations.of(context).tr('frequencyBands'),
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.bold,
-          ),
+          style: Theme.of(context).textTheme.titleSmall
+              ?.copyWith(fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: AppSpacing.sm),
         AnimatedOpacity(
@@ -240,7 +238,10 @@ class _EqualizerPageState extends State<EqualizerPage> {
               border: Border.all(color: ThemeColors.borderColor(context)),
             ),
             child: SizedBox(
-              height: 204,
+              height: (MediaQuery.sizeOf(context).height * 0.28).clamp(
+                156.0,
+                224.0,
+              ),
               child: Stack(
                 alignment: Alignment.center,
                 children: [
@@ -258,60 +259,68 @@ class _EqualizerPageState extends State<EqualizerPage> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: state.bands.map((band) {
+                      final freqLabel = _formatFrequency(
+                        band.centerFrequencyHz,
+                      );
                       return Expanded(
-                        child: GestureDetector(
-                          onDoubleTap: state.enabled
-                              ? () {
-                                  HapticFeedback.selectionClick();
-                                  context.read<EqualizerCubit>().setBandGain(
-                                    band.index,
-                                    0.0,
-                                  );
-                                }
-                              : null,
-                          child: Column(
-                            children: [
-                              FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  '${band.gain >= 0 ? '+' : ''}${band.gain.toStringAsFixed(1)} dB',
-                                  maxLines: 1,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                    color: ThemeColors.iconColor(context),
+                        child: Semantics(
+                          label: freqLabel,
+                          value:
+                              '${band.gain >= 0 ? '+' : ''}${band.gain.toStringAsFixed(1)} dB',
+                          child: GestureDetector(
+                            onDoubleTap: state.enabled
+                                ? () {
+                                    HapticFeedback.selectionClick();
+                                    context.read<EqualizerCubit>().setBandGain(
+                                      band.index,
+                                      0.0,
+                                    );
+                                  }
+                                : null,
+                            child: Column(
+                              children: [
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    '${band.gain >= 0 ? '+' : ''}${band.gain.toStringAsFixed(1)} dB',
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                      color: ThemeColors.iconColor(context),
+                                    ),
                                   ),
                                 ),
-                              ),
-                              Expanded(
-                                child: RotatedBox(
-                                  quarterTurns: 3,
-                                  child: Slider(
-                                    value: band.gain,
-                                    min: band.minDecibels,
-                                    max: band.maxDecibels,
-                                    onChanged: state.enabled
-                                        ? (value) => context
-                                              .read<EqualizerCubit>()
-                                              .setBandGain(band.index, value)
-                                        : null,
+                                Expanded(
+                                  child: RotatedBox(
+                                    quarterTurns: 3,
+                                    child: Slider(
+                                      value: band.gain,
+                                      min: band.minDecibels,
+                                      max: band.maxDecibels,
+                                      onChanged: state.enabled
+                                          ? (value) => context
+                                                .read<EqualizerCubit>()
+                                                .setBandGain(band.index, value)
+                                          : null,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  _formatFrequency(band.centerFrequencyHz),
-                                  maxLines: 1,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    freqLabel,
+                                    maxLines: 1,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       );
@@ -320,6 +329,15 @@ class _EqualizerPageState extends State<EqualizerPage> {
                 ],
               ),
             ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          l10n.tr('equalizerIdleHint'),
+          style: TextStyle(
+            fontSize: AppSizing.caption,
+            color: Theme.of(context).colorScheme.onSurface
+                .withValues(alpha: 0.6),
           ),
         ),
       ],

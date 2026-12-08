@@ -42,11 +42,7 @@ void showSongOptionsSheet(
       leading: Icon(icon, size: 19, color: fg),
       title: Text(
         label,
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w500,
-          color: fg,
-        ),
+        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: fg),
       ),
       onTap: onTap,
     );
@@ -74,11 +70,7 @@ void showSongOptionsSheet(
           label: l10n.tr('playNext'),
           onTap: () {
             Navigator.of(sheetContext).pop();
-            context.read<PlayerBloc>().add(PlayerAddToQueueNext(song));
-            AppSnackBar.show(
-              context,
-              '${l10n.tr('playingNext')}: ${song.title}',
-            );
+            unawaited(_enqueueWithConfirmation(context, song, playNext: true));
           },
         ),
         actionTile(
@@ -86,11 +78,7 @@ void showSongOptionsSheet(
           label: l10n.tr('addToQueue'),
           onTap: () {
             Navigator.of(sheetContext).pop();
-            context.read<PlayerBloc>().add(PlayerAddToQueue(song));
-            AppSnackBar.show(
-              context,
-              '${l10n.tr('addedToQueue')}: ${song.title}',
-            );
+            unawaited(_enqueueWithConfirmation(context, song, playNext: false));
           },
         ),
         actionTile(
@@ -114,9 +102,8 @@ void showSongOptionsSheet(
           label: l10n.tr('editTags'),
           onTap: () {
             Navigator.of(sheetContext).pop();
-            Navigator.of(
-              context,
-            ).pushNamed(AppRouter.tagEditorRoute, arguments: song);
+            Navigator.of(context)
+                .pushNamed(AppRouter.tagEditorRoute, arguments: song);
           },
         ),
         actionTile(
@@ -140,6 +127,46 @@ void showSongOptionsSheet(
       ],
     ),
   );
+}
+
+Future<void> _enqueueWithConfirmation(
+  BuildContext context,
+  SongModel song, {
+  required bool playNext,
+}) async {
+  final l10n = AppLocalizations.of(context);
+  if (song.uri == null || song.uri!.isEmpty) {
+    AppSnackBar.show(context, l10n.tr('error'), isError: true);
+    return;
+  }
+  final bloc = context.read<PlayerBloc>();
+  final beforeLength = bloc.state.playlist.length;
+  final completer = Completer<PlayerState>();
+  final sub = bloc.stream.listen((state) {
+    if (!completer.isCompleted &&
+        (state.playlist.length != beforeLength || state.errorMessage != null)) {
+      completer.complete(state);
+    }
+  });
+  try {
+    bloc.add(playNext ? PlayerAddToQueueNext(song) : PlayerAddToQueue(song));
+    final nextState = await completer.future.timeout(
+      const Duration(seconds: 2),
+      onTimeout: () => bloc.state,
+    );
+    if (!context.mounted) return;
+    if (nextState.errorMessage != null) {
+      return; // HomePage listener displays the error snackbar.
+    }
+    if (nextState.playlist.any((s) => s.id == song.id)) {
+      AppSnackBar.show(
+        context,
+        '${l10n.tr(playNext ? 'playingNext' : 'addedToQueue')}: ${song.title}',
+      );
+    }
+  } finally {
+    await sub.cancel();
+  }
 }
 
 Future<void> _confirmAndDeleteSong(BuildContext context, SongModel song) async {

@@ -7,11 +7,15 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.Executors
 
 class MainActivity : AudioServiceActivity() {
     companion object {
@@ -31,36 +35,13 @@ class MainActivity : AudioServiceActivity() {
 
     private var mediaLibraryPlugin: MediaLibraryPlugin? = null
     private var pendingPickFileResult: MethodChannel.Result? = null
+    private val fileIoExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableHighRefreshRate()
-    }
-
-    private fun enableHighRefreshRate() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
-        try {
-            val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                display
-            } else {
-                @Suppress("DEPRECATION")
-                windowManager.defaultDisplay
-            } ?: return
-            val currentMode = activeDisplay.mode
-            val bestMode = activeDisplay.supportedModes
-                .filter {
-                    it.physicalWidth == currentMode.physicalWidth &&
-                        it.physicalHeight == currentMode.physicalHeight
-                }
-                .maxByOrNull { it.refreshRate } ?: return
-            if (bestMode.modeId != currentMode.modeId) {
-                val params = window.attributes
-                params.preferredDisplayModeId = bestMode.modeId
-                window.attributes = params
-            }
-        } catch (_: Exception) {
-            // Safe fallback to system default refresh rate.
-        }
+        // Preserve system adaptive refresh rate policy by default instead of
+        // forcing max refresh rate on all screens.
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -153,11 +134,19 @@ class MainActivity : AudioServiceActivity() {
                 }
             }
             val content = contentResolver.openInputStream(uri)?.use { stream ->
-                val bytes = stream.readNBytes(MAX_PICKED_TEXT_BYTES + 1)
-                if (bytes.size > MAX_PICKED_TEXT_BYTES) {
-                    return null
+                val out = ByteArrayOutputStream()
+                val chunk = ByteArray(16384)
+                var total = 0
+                while (true) {
+                    val read = stream.read(chunk)
+                    if (read <= 0) break
+                    total += read
+                    if (total > MAX_PICKED_TEXT_BYTES) {
+                        return null
+                    }
+                    out.write(chunk, 0, read)
                 }
-                String(bytes, StandardCharsets.UTF_8)
+                String(out.toByteArray(), StandardCharsets.UTF_8)
             } ?: return null
             mapOf("name" to displayName, "content" to content)
         } catch (_: Exception) {
@@ -214,6 +203,7 @@ class MainActivity : AudioServiceActivity() {
     override fun onDestroy() {
         mediaLibraryPlugin?.dispose()
         mediaLibraryPlugin = null
+        fileIoExecutor.shutdown()
         super.onDestroy()
     }
 
@@ -222,8 +212,12 @@ class MainActivity : AudioServiceActivity() {
         if (requestCode == PICK_TEXT_FILE_REQUEST_CODE) {
             val res = pendingPickFileResult
             pendingPickFileResult = null
-            if (resultCode == Activity.RESULT_OK && data?.data != null) {
-                res?.success(readPickedTextFile(data.data!!))
+            val uri = if (resultCode == Activity.RESULT_OK) data?.data else null
+            if (uri != null && res != null) {
+                fileIoExecutor.execute {
+                    val payload = readPickedTextFile(uri)
+                    mainHandler.post { res.success(payload) }
+                }
             } else {
                 res?.success(null)
             }

@@ -6,15 +6,40 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build_and_release:
-    name: Build & Publish Release APK
+  build_and_verify:
+    name: Build & Verify Signed Release APKs
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     steps:
       - uses: actions/checkout@v5
+
+      - name: Verify tag matches pubspec.yaml version
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PUBSPEC_VERSION="$(grep -E '^version:' pubspec.yaml | head -n1 | awk '{print $2}' | cut -d'+' -f1)"
+          if [ "$TAG_VERSION" != "$PUBSPEC_VERSION" ]; then
+            echo "::error::Tag version ($TAG_VERSION) does not match pubspec.yaml version ($PUBSPEC_VERSION)."
+            exit 1
+          fi
+
+      - name: Validate release signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        run: |
+          for var in ANDROID_KEYSTORE_BASE64 ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD ANDROID_STORE_PASSWORD; do
+            if [ -z "${!var}" ]; then
+              echo "::error::Missing required official release signing secret: $var"
+              exit 1
+            fi
+          done
 
       - uses: actions/setup-java@v4
         with:
@@ -34,8 +59,13 @@ jobs:
       - name: Analyze
         run: flutter analyze --fatal-infos
 
-      - name: Run tests
+      - name: Run Flutter tests
         run: flutter test
+
+      - name: Run Android native JVM unit tests
+        run: |
+          cd android
+          ./gradlew :app:testDebugUnitTest
 
       - name: Configure release signing
         env:
@@ -44,30 +74,83 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
         run: |
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release-keystore.jks
-            printf "storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=release-keystore.jks\n" \
-              "$ANDROID_STORE_PASSWORD" \
-              "$ANDROID_KEY_PASSWORD" \
-              "$ANDROID_KEY_ALIAS" > android/key.properties
-          else
-            echo "ANDROID_KEYSTORE_BASE64 not set; skipping release signing config."
-          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release-keystore.jks
+          printf "storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=release-keystore.jks\n" \
+            "$ANDROID_STORE_PASSWORD" \
+            "$ANDROID_KEY_PASSWORD" \
+            "$ANDROID_KEY_ALIAS" > android/key.properties
 
       - name: Build split release APKs
+        env:
+          REQUIRE_RELEASE_SIGNING: 'true'
         run: |
           flutter build apk --release --split-per-abi
           TAG="${GITHUB_REF_NAME}"
           mkdir -p release-apks
           for abi in arm64-v8a armeabi-v7a x86_64; do
             src="build/app/outputs/flutter-apk/app-${abi}-release.apk"
-            if [ -f "$src" ]; then
-              cp "$src" "release-apks/meloplay-${TAG}-${abi}.apk"
+            if [ ! -s "$src" ]; then
+              echo "::error::Expected split APK missing or empty: $src"
+              exit 1
+            fi
+            cp "$src" "release-apks/meloplay-${TAG}-${abi}.apk"
+          done
+
+      - name: Verify APK signatures and generate checksums
+        env:
+          EXPECTED_CERT_SHA256: ${{ secrets.ANDROID_SIGNING_CERT_SHA256 }}
+        run: |
+          APKSIGNER="$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner -type f | sort -V | tail -n1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found in Android SDK build-tools."
+            exit 1
+          fi
+          for apk in release-apks/*.apk; do
+            CERT_OUTPUT="$("$APKSIGNER" verify --print-certs "$apk")"
+            if echo "$CERT_OUTPUT" | grep -qi "Android Debug"; then
+              echo "::error::Refusing to publish debug-signed APK: $apk"
+              exit 1
+            fi
+            if [ -n "$EXPECTED_CERT_SHA256" ]; then
+              ACTUAL_SHA="$(echo "$CERT_OUTPUT" | grep -i "certificate SHA-256 digest" | head -n1 | awk '{print tolower($NF)}')"
+              EXPECTED_NORM="$(echo "$EXPECTED_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+              if [ "$ACTUAL_SHA" != "$EXPECTED_NORM" ]; then
+                echo "::error::APK signer SHA-256 mismatch for $apk"
+                exit 1
+              fi
             fi
           done
+          (cd release-apks && sha256sum *.apk > SHA256SUMS.txt)
+
+      - name: Clean up temporary signing files
+        if: always()
+        run: rm -f android/app/release-keystore.jks android/key.properties
+
+      - name: Upload verified release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-release-apks
+          path: release-apks/
+          retention-days: 1
+
+  publish_release:
+    name: Publish GitHub Release
+    needs: build_and_verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download verified release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: verified-release-apks
+          path: release-apks
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: release-apks/*.apk
+          files: |
+            release-apks/*.apk
+            release-apks/SHA256SUMS.txt
           generate_release_notes: true

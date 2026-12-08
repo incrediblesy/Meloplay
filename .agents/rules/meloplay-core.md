@@ -1,8 +1,3 @@
----
-trigger: always_on
-description: Always-on core engineering, architecture, verification, and release governance rules for Meloplay.
----
-
 # Meloplay Core Rules
 
 ## 1. Engineering Principles
@@ -16,23 +11,30 @@ description: Always-on core engineering, architecture, verification, and release
 - Always import `package:material_ui/material_ui.dart` — **never** `package:flutter/material.dart`.
 - Never call UI APIs (`Navigator`, `AppSnackBar`, `ScaffoldMessenger`, `BuildContext`) from repositories or services.
 - Never block `main()` on `MusicPlayer.init()`; keep startup non-blocking and install `ErrorLogger.instance.installGlobalHandlers()`.
-- Guard async UI actions (import, restore, delete) with single-flight loading flags and `try/catch` user feedback.
+- Guard async UI actions (import, restore, delete, tag save) with single-flight loading flags and `try/catch` user feedback.
 
-## 3. Automated Verification Loop
-- After every code change, run `flutter analyze --fatal-infos` (**0 issues**) and `flutter test` (**100% passing**) and iterate on any failures before finishing.
+## 3. Data Integrity, Concurrency & Execution Scope
+- **Safe file mutation**: Never destructively modify user audio before validation and a verified recovery backup. Reject unsupported/malformed tag layouts without touching the source file; distinguish embedded tag writes, MediaStore-only updates, unsupported formats, permission denial, and failure.
+- **Side-effect-free reads**: Never silently prune temporarily unavailable track references (unmounted SD card, scan filter, transient permission loss) during reads. Remove references only on confirmed deletion or explicit user cleanup.
+- **Single playback coordinator**: Route UI, media-session, notification, widget, headset, and focus actions through `MusicPlayer` (`JustAudioPlayer`); adapters (`MeloplayAudioHandler`) delegate commands rather than bypassing wrapper persistence, relative ducking, or fade semantics.
+- **Validated persistence**: Validate imported backup schemas (version, types, bounds) before mutation, support Merge vs Replace semantics, never fall back to colliding raw IDs on cross-device restores, and prefer typed results over swallowed errors.
+- **Execution scope**: Preserve compatibility, user data, and existing feature behavior. Never commit unrelated work, push, merge, tag, or publish without explicit authorization.
 
-## 4. Git, Conventional Commits & SemVer Governance
+## 4. Verification Loop
+- Run targeted relevant tests during implementation; run `dart format --output=none --set-exit-if-changed lib test`, `flutter analyze --fatal-infos` (**0 issues**), full `flutter test` (**100% passing**), and affected Android native tests (`./gradlew :app:testDebugUnitTest`) after each coherent batch and before handoff.
+- Never weaken lint or test assertions to pass. Explicitly report any checks blocked by missing devices/SDK/credentials.
+
+## 5. Git, Conventional Commits & SemVer Governance
 - Use **Conventional Commits**: `feat(<scope>):`, `fix(<scope>):`, `refactor(<scope>):`, `test(<scope>):`, `docs:`, `chore:`, `release:`.
 - Follow **Semantic Versioning (`MAJOR.MINOR.PATCH+BUILD`)**:
-  - `MAJOR`: breaking storage/architecture overhaul.
-  - `MINOR`: backwards-compatible new features (e.g. Folder Blacklist, Home Widget, Android Auto).
+  - `MAJOR`: breaking user-facing/API/data compatibility changes (internal backwards-compatible refactors do not require a major bump).
+  - `MINOR`: backwards-compatible new features.
   - `PATCH`: bug fixes, performance/stability improvements, and polish.
   - Always increment `+BUILD` monotonically on every tagged release.
-- **Tagging rule**: Only create and push annotated release tags (`vX.Y.Z`) when explicitly cutting a release (never tag work-in-progress commits; use the `meloplay-release` skill).
+- **Tagging rule**: Only create and push annotated release tags (`vX.Y.Z`) when explicitly cutting a release (follow the `meloplay-release` skill).
 
-## 5. Reliability & Edge-Case Guardrails
-- **Async & UI lifecycle**: Capture `widget.*` fields before `await`, check `if (!mounted) return;` after every `await`, wrap `_load*` methods in `try/catch` so loading spinners never hang, and never mutate `ScrollController` or `ValueNotifier` synchronously during `build`, `didUpdateWidget`, or `LayoutBuilder.builder` (defer via `addPostFrameCallback`).
-- **Route transitions**: Never instantiate `CurvedAnimation` inside `PageRouteBuilder.transitionsBuilder` (leaks status listeners); use `animation.drive(CurveTween(...))` instead.
-- **Shared state & cross-cutting filters**: Scope shared BLoC/Cubit detail states by entity ID (e.g., `playlistId`) or return results directly from async methods. Whenever adding a filter or persisted setting (e.g., folder blacklist, loop/shuffle mode), update every consumer (`SearchRepository`, `MeloplayAudioHandler`, `BackupService`, `ScanPage`) so nothing bypasses it.
-- **Audio player contracts**: Never `await _player.play()` in `just_audio` (it only resolves on pause/stop/complete), handle `ProcessingState.completed` explicitly, and extract pure Dart state machines (like `PlayCountTracker`) out of platform wrappers so edge cases are unit-tested.
-- **Hostile-case testing**: For every new feature or bug fix, add unit/widget tests covering failure and edge cases (rapid skips/taps, `LoopMode.one`, ID collisions, errors thrown, and mid-flight state changes), not just the happy path.
+## 6. Reliability & Edge-Case Guardrails
+- **Async & UI lifecycle**: Capture `widget.*` fields before `await`, check `if (!mounted) return;` after every `await`, wrap `_load*` methods in `try/catch`, and never mutate `ScrollController` or `ValueNotifier` synchronously during `build`, `didUpdateWidget`, or `LayoutBuilder.builder` (defer via `addPostFrameCallback`). Use generation guards in non-UI async layers.
+- **Route transitions**: Never instantiate `CurvedAnimation` inside `PageRouteBuilder.transitionsBuilder`; use `animation.drive(CurveTween(...))`.
+- **Audio player contracts**: Never `await _player.play()` as a completion gate in `just_audio`, handle `ProcessingState.completed` explicitly, use relative ducking that never raises quiet volume, and extract pure Dart state machines (`PlayCountTracker`) for unit testing.
+- **Hostile-case testing**: Add unit/widget/JVM tests covering failure and edge cases (stale async responses, colliding IDs, malformed tags/backups, paused replays, `LoopMode.one`, errors thrown), not just happy paths.

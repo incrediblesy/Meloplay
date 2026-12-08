@@ -18,7 +18,8 @@ const Map<String, String> uzTranslations = {
   'backgroundPlaybackSub':
       'Android fonda o‘chirib qo‘ymasligi uchun batareya cheklovini o‘chiring',
   'errorLogs': 'Xatoliklar jurnali',
-  'errorLogsSub': 'Mahalliy xatolik jurnallarini ko‘rish, eksport qilish yoki tozalash',
+  'errorLogsSub':
+      'Mahalliy xatolik jurnallarini ko‘rish, eksport qilish yoki tozalash',
   'noErrorLogs': 'Xatoliklar qayd etilmagan',
   'exportLogs': 'Jurnalni eksport qilish',
   'clearLogs': 'Tozalash',
@@ -90,8 +91,7 @@ const Map<String, String> uzTranslations = {
   'presets': 'Presetlar',
   'frequencyBands': 'Chastota diapazonlari',
   'accessYourMusic': 'Musiqangizga ruxsat',
-  'accessYourMusicSub':
-      'Qurilmangizdagi qo‘shiqlarni ko‘rish va tinglash uchun audio kutubxonaga ruxsat bering.',
+  'accessYourMusicSub': 'Qurilmangizdagi qo‘shiqlarni ko‘rish va tinglash uchun audio kutubxonaga ruxsat bering.',
   'noSongs': 'Qo‘shiqlar topilmadi',
   'noSongsSub': 'Boshlash uchun qurilmaga musiqa fayllarini qo‘shing',
   'noAlbums': 'Albomlar topilmadi',
@@ -101,7 +101,8 @@ const Map<String, String> uzTranslations = {
   'noFoldersSub': 'Jild bo‘yicha ko‘rish uchun audio fayllar qo‘shing',
   'pullToRefresh': 'Yangilash uchun pastga torting',
   'permissionTitle': 'Xotiraga ruxsat kerak',
-  'permissionSub': 'Meloplay’ga qurilmadagi audio fayllarni o‘qishga ruxsat bering.',
+  'permissionSub':
+      'Meloplay’ga qurilmadagi audio fayllarni o‘qishga ruxsat bering.',
   'grantPermission': 'Ruxsat berish',
   'pressBackAgain': 'Chiqish uchun yana orqaga bosing',
   'nowPlaying': 'HOZIR IJRO ETILMOQDA',
@@ -156,8 +157,7 @@ const Map<String, String> uzTranslations = {
   'selected': 'tanlandi',
   'queueLabel': 'Navbat',
   'playlistLabel': 'Pleylist',
-  'deleteSongsConfirm':
-      'Tanlangan audio fayllar qurilmadan o‘chirilsinmi? Buni qaytarib bo‘lmaydi.',
+  'deleteSongsConfirm': 'Tanlangan audio fayllar qurilmadan o‘chirilsinmi? Buni qaytarib bo‘lmaydi.',
   'noShareableFiles': 'Ulashish uchun audio fayllar topilmadi',
   'all': 'Barchasi',
   'none': 'Bekor',
@@ -246,7 +246,8 @@ const Map<String, String> uzTranslations = {
   'minShort': 'daq',
   'playingIndex': 'Ijro etilmoqda',
   'materialYou': 'Material You (Dinamik rang)',
-  'materialYouSub': 'Ilova ranglarini Android fon rasmingizga moslash (Android 12+)',
+  'materialYouSub':
+      'Ilova ranglarini Android fon rasmingizga moslash (Android 12+)',
   'scanningLibrary': 'Kutubxona skanerlanmoqda...',
   'rescanLibrary': 'Kutubxonani qayta skanerlash',
   'addedTo': 'Qo‘shildi',
@@ -258,7 +259,8 @@ const Map<String, String> uzTranslations = {
   'backupExportFailed': 'Zaxira eksporti amalga oshmadi',
   'invalidBackup': 'Noto‘g‘ri zaxira nusxasi',
   'created': 'Yaratildi',
-  'importM3uSub': 'Mahalliy .m3u fayl yo‘lini kiriting yoki matnini joylashtiring',
+  'importM3uSub':
+      'Mahalliy .m3u fayl yo‘lini kiriting yoki matnini joylashtiring',
   'updated': 'Yangilandi',
   'renamedTo': 'Nomi o‘zgartirildi',
   'removed': 'Olib tashlandi',
@@ -284,10 +286,27 @@ const Map<String, String> uzTranslations = {
   'internalStorage': 'Ichki xotira',
   'error': 'Xatolik',
   'remove': 'Olib tashlash',
+  'reorder': 'Tartibni o‘zgartirish',
+  'moveUp': 'Yuqoriga ko‘tarish',
+  'moveDown': 'Pastga tushirish',
+  'undo': 'Bekor qilish',
+  'showAll': 'Barchasini ko‘rsatish',
+  'scanTrackCounts': '{included} qo‘shilgan • {excluded} chiqarilgan',
+  'searchFoldersHint': 'Papkalarni filtrlash...',
+  'customDurationHint': 'Soniyalar (masalan, 45)',
+  'customSizeHint': 'Kilobaytlar (masalan, 250)',
+  'themesOverrideHint': 'Material You yoki «Trek rangi» yoqilganda qo‘lda tanlangan aksent bekor qilinadi.',
+  'equalizerIdleHint':
+      'Jonli qo‘llash uchun ijroni boshlang; sozlamalar avtomatik saqlanadi.',
+  'toggleRemainingTime': 'Qolgan vaqtni almashtirish',
   'importedPlaylist': 'Import qilingan pleylist',
   'importM3uHint': '/storage/emulated/0/Music/list.m3u yoki #EXTM3U...',
   'paste': 'Joylashtirish',
   'restoreBackupHint': '{"version": 1, ...} yoki /storage/emulated/0/...',
+  'mergeBackup': 'Birlashtirish',
+  'replaceBackup': 'Almashtirish',
+  'backupPreviewSummary':
+      '{playlists} pleylist • {favorites} sevimli • {unmatched} topilmadi',
   'checkingForUpdates': 'Yangilanishlar tekshirilmoqda...',
   'confirm': 'Tasdiqlash',
   'titleLabel': 'Nomi',
@@ -307,17 +326,20 @@ const Map<String, String> uzTranslations = {
   'presetNameHint': 'Preset nomi (masalan, Quloqchin, Mashina)',
   'savedPreset': 'Preset saqlandi',
   'presetNameInvalid': 'Takrorlanmas preset nomini kiriting',
-  'backgroundPlaybackPromptMsg':
-      'Android Meloplay’ni fonda yoki pauzada yopib qo‘ymasligi uchun cheklovsiz fon rejimiga ruxsat bering.',
+  'backgroundPlaybackPromptMsg': 'Android Meloplay’ni fonda yoki pauzada yopib qo‘ymasligi uchun cheklovsiz fon rejimiga ruxsat bering.',
   'allow': 'Ruxsat berish',
   'browseFile': 'Fayl tanlash',
   'editTags': 'Teglarni tahrirlash',
   'tagsUpdated': 'Trek teglari yangilandi',
+  'tagsUpdatedMediaStoreOnly':
+      'Faqat kutubxona bazasida yangilandi (fayl teglari o‘zgarmadi)',
+  'tagFormatUnsupported': 'Bu fayl formati yoki teg tuzilmasi uchun tahrirlash qo‘llab-quvvatlanmaydi',
+  'tagPermissionDenied': 'Yozish ruxsati berilmadi — fayl o‘zgartirilmadi',
   'tagUpdateFailed': 'Trek teglarini yangilab bo‘lmadi',
   'trackLabel': 'Trek №',
-  'tagNonMp3Note':
-      'To‘liq ID3 teglarini yozish MP3 fayllar uchun ishlaydi. Boshqa formatlarda faqat MediaStore ma’lumotlari yangilanadi.',
+  'tagNonMp3Note': 'To‘liq ID3 teglarini yozish MP3 fayllar uchun ishlaydi. Boshqa formatlarda faqat MediaStore ma’lumotlari yangilanadi.',
   'discardChanges': 'O‘zgarishlar bekor qilinsinmi?',
-  'discardChangesMsg': 'Saqlanmagan pleylist o‘zgarishlari bor. Bekor qilinsinmi?',
+  'discardChangesMsg':
+      'Saqlanmagan pleylist o‘zgarishlari bor. Bekor qilinsinmi?',
   'discard': 'Bekor qilish',
 };

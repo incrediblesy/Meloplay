@@ -3,7 +3,11 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/di/service_locator.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/services/audio/music_player.dart';
+import 'package:meloplay/src/core/services/storage/app_storage.dart';
+import 'package:meloplay/src/core/services/storage/hive_box.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 
 class SeekBar extends StatefulWidget {
@@ -21,6 +25,28 @@ class _SeekBarState extends State<SeekBar> {
   double? _pendingSeekMs;
   Timer? _pendingSeekTimer;
   bool _showRemaining = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (sl.isRegistered<AppStorage>()) {
+      _showRemaining = sl<AppStorage>().getValue<bool>(
+        HiveBox.seekBarShowRemainingKey,
+        defaultValue: false,
+      );
+    }
+  }
+
+  void _toggleRemaining() {
+    HapticFeedback.selectionClick();
+    final next = !_showRemaining;
+    setState(() => _showRemaining = next);
+    if (sl.isRegistered<AppStorage>()) {
+      unawaited(
+        sl<AppStorage>().setValue(HiveBox.seekBarShowRemainingKey, next),
+      );
+    }
+  }
 
   @override
   void dispose() {
@@ -49,10 +75,13 @@ class _SeekBarState extends State<SeekBar> {
             prev.position != curr.position || prev.duration != curr.duration,
         builder: (context, state) {
           final duration = state.duration;
-          final position = state.position > duration ? duration : state.position;
+          final position = state.position > duration
+              ? duration
+              : state.position;
           final maxMs = duration.inMilliseconds.toDouble();
           final liveMs = position.inMilliseconds.toDouble();
-          if (_pendingSeekMs != null && (liveMs - _pendingSeekMs!).abs() < 1200) {
+          if (_pendingSeekMs != null &&
+              (liveMs - _pendingSeekMs!).abs() < 1200) {
             _pendingSeekMs = null;
             _pendingSeekTimer?.cancel();
           }
@@ -143,29 +172,44 @@ class _SeekBarState extends State<SeekBar> {
                           ),
                           child: Text(_format(displayPos)),
                         ),
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            setState(() => _showRemaining = !_showRemaining);
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 2,
-                            ),
-                            child: Text(
-                              _showRemaining
-                                  ? '-${_format(remaining)}'
-                                  : _format(duration),
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                                color: colorScheme.onSurface.withValues(
-                                  alpha: 0.65,
+                        Semantics(
+                          button: true,
+                          label: AppLocalizations.of(context)
+                              .tr('toggleRemainingTime'),
+                          value: _showRemaining
+                              ? '-${_format(remaining)}'
+                              : _format(duration),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: maxMs > 0 ? _toggleRemaining : null,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                minWidth: 48,
+                                minHeight: 36,
+                              ),
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                  ),
+                                  child: Text(
+                                    maxMs <= 0
+                                        ? '--:--'
+                                        : (_showRemaining
+                                              ? '-${_format(remaining)}'
+                                              : _format(duration)),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                      color: colorScheme.onSurface.withValues(
+                                        alpha: 0.65,
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),

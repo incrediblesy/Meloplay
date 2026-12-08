@@ -8,33 +8,39 @@ description: >-
 
 # Meloplay Release Workflow
 
-Follow these steps in order whenever cutting a release:
+Only execute this workflow when **explicitly authorized** by the user to cut a release.
 
 ## 1. Determine SemVer Bump (`MAJOR.MINOR.PATCH+BUILD`)
 - Check current version in `pubspec.yaml` and latest tag via `git tag --sort=-v:refname`.
 - Choose bump:
-  - `PATCH` (`2.0.x`): bug fixes, stability, performance, UI polish.
-  - `MINOR` (`2.x.0`): new user-facing features.
-  - `MAJOR` (`x.0.0`): breaking storage/architecture changes.
-- Always increment `+BUILD` by 1.
+  - `PATCH` (`2.3.x`): bug fixes, stability, performance, UI polish.
+  - `MINOR` (`2.x.0`): backwards-compatible new user-facing features.
+  - `MAJOR` (`x.0.0`): breaking user-facing/API/data compatibility changes.
+- Increment `+BUILD` monotonically by 1.
 
 ## 2. Sync Version & Docs
 - Update `version:` in `pubspec.yaml`.
-- Sync the version string in `OnlineLyricsService._userAgent` (`lib/src/core/services/online_lyrics_service.dart`).
-- If user-facing features or dependencies changed, update `README.md` and affected `.agents/skills/*/SKILL.md` files.
+- Sync `OnlineLyricsService._userAgent` (`lib/src/core/services/online_lyrics_service.dart`).
+- Update `README.md` and affected `.agents/skills/*/SKILL.md` files if user-facing features or behavior changed.
 
 ## 3. Automated Verification Gate
-Run and require **100% pass** before tagging:
+Run and require **100% pass** before committing or tagging:
 ```sh
-flutter analyze
+dart format --output=none --set-exit-if-changed lib test
+flutter analyze --fatal-infos
 flutter test
+cd android && ./gradlew :app:testDebugUnitTest
 ```
-- `flutter analyze` must report **0 issues**.
-- `flutter test` must pass **100%** of unit and widget tests.
 
-## 4. Commit, Tag & Push
+## 4. Official Signing & CI Policy
+- Official releases (`.github/workflows/release.yml`) **fail closed** if any of `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, or `ANDROID_STORE_PASSWORD` is missing, if tag != `pubspec.yaml` version, or if any split APK is debug-signed (`REQUIRE_RELEASE_SIGNING=true` + `apksigner verify --print-certs`).
+- CI verifies all 3 split APKs (`arm64-v8a`, `armeabi-v7a`, `x86_64`), generates `SHA256SUMS.txt`, cleans up temporary signing files, and scopes `contents: write` strictly to the `publish_release` job.
+
+## 5. Commit, Tag & Push (Only When Explicitly Approved)
+Review `git status` and stage explicit files rather than blind `git add -A`:
 ```sh
-git add -A
+git status --short
+git add <reviewed files>
 git commit -m "release: vX.Y.Z - <concise summary>"
 git tag -a vX.Y.Z -m "Release vX.Y.Z"
 git push origin main vX.Y.Z

@@ -8,20 +8,18 @@ description: >-
 
 # Meloplay Quality & Testing
 
-## 1. Static Analysis
-- Follow the tightened `analysis_options.yaml` (`strict-casts`, `strict-inference`, `strict-raw-types`, `flutter_lints` + `always_declare_return_types`, `avoid_dynamic_calls`, `cancel_subscriptions`, `close_sinks`, `prefer_const_constructors`, `prefer_const_declarations`, `prefer_final_locals`, `prefer_single_quotes`, `unawaited_futures`, `use_super_parameters`) with zero warnings or info-level issues under `flutter analyze --fatal-infos` in `lib/` and `test/`.
+## 1. Static Analysis & Formatting
+- Enforce `dart format --output=none --set-exit-if-changed lib test` and `flutter analyze --fatal-infos` (**0 issues**) under `analysis_options.yaml` (`strict-casts`, `strict-inference`, `strict-raw-types`, `always_declare_return_types`, `avoid_dynamic_calls`, `cancel_subscriptions`, `close_sinks`, `prefer_const_constructors`, `prefer_const_declarations`, `prefer_final_locals`, `prefer_single_quotes`, `unawaited_futures`, `use_super_parameters`).
 - Avoid `dynamic` where concrete types are known; prefer `final` locals and `const` constructors.
-- For cutting releases, follow the `meloplay-release` skill (SemVer + Conventional Commits + annotated tag).
 
 ## 2. Testing Strategy
-Mirror `lib/src/` under `test/src/`:
-- **Helpers & Routing**: Unit test `LrcParser`, `M3uHelper`, `OnlineLyricsService` (loopback `HttpServer`), and `AppRouter` argument guards.
-- **Repositories, Services & Performance**: Unit test sorting, filtering, search, queue logic, `SongRepository` (favorites/recents/most-played), `BackupService`, `AppStorage` serialization, and large-library performance budgets (`performance_and_edge_cases_test.dart`).
-- **BLoCs & Cubits**: Test initial state, success transitions, and error/edge-case transitions (`PlayerBloc`, `HomeBloc`, `SearchBloc`, `ThemeBloc`, `LocaleCubit`, `PlaylistsCubit`, `RecentsBloc`, `FavoritesBloc`, `EqualizerCubit`).
-- **Architecture & Parity Guardrails**: Maintain UI/layer boundaries (`architecture_guardrails_test.dart`), `HiveBox.backupPreferenceKeys` parity (`backup_service_test.dart`), `ErrorLogger` coverage (`error_logger_test.dart`), and exact 4-locale key parity (`en`, `ru`, `uz`, `es`) in `app_localizations_test.dart` / `locale_cubit_test.dart`.
-- **Widgets**: Test shared widgets and pages (`MarqueeText`, `ThemedScaffold`, `MostPlayedPage`) under Material 3 themes.
+Mirror `lib/src/` under `test/src/` and pure Kotlin logic under `android/app/src/test/kotlin/com/sy/meloplay/`:
+- **Native JVM Tests**: Test `Mp3TagPatcher` (`Id3TagEditorTest.kt`) with disposable temp fixtures (ID3v2.3/v2.4, Unicode, artwork preservation, audio SHA-256 verification, malformed/unsync/encrypted/empty rejection) via `cd android && ./gradlew :app:testDebugUnitTest`.
+- **Helpers, Services & Storage**: Unit test `LrcParser`, `M3uHelper`, `OnlineLyricsService`, `UpdateCheckService` (including official HTTPS URL validation & ABI selection), `ErrorLogger` (byte cap & path redaction), `PlayCountTracker`, `PlaylistDB` (side-effect-free reads & unavailability preservation), `BackupService` (schema validation, colliding IDs, preview, merge/replace, rollback), `SongRepository`, and `AppRouter`.
+- **BLoCs & Cubits**: Test initial, success, error, and race/edge cases (including `SearchBloc` latest-query-wins and immediate empty clear).
+- **Architecture & Parity Guardrails**: Maintain UI/layer boundaries (`architecture_guardrails_test.dart`), `HiveBox.backupPreferenceKeys` parity (`backup_service_test.dart`), and exact 4-locale key + `{placeholder}` parity (`app_localizations_test.dart`).
+- **Widgets & Accessibility**: Test shared widgets/screens (`SeekBar`, `UpNextSheet`, `MostPlayedPage`, `AlphabetScrubber`, `ErrorLogsSheet`) for semantics, adaptive sizing, and zero overflow. Verify hardware/OS behavior (audio focus, battery stats, TalkBack, system bars, widget) on a physical Android device in release/profile mode.
 
-## 3. Localization & Docs Hygiene
-- When adding UI strings, add keys to all supported locales in `lib/src/core/l10n/translations/{en,ru,uz,es}.dart`; `app_localizations_test.dart` automatically enforces key parity, `{placeholder}` parity, valid `tr()` keys, and zero hardcoded UI strings in `lib/`.
-- Keep `pubspec.yaml` dependencies minimal and actively used; prefer lightweight in-house platform channels (such as `MediaLibraryPlugin.kt` and `MeloplayAppWidgetProvider.kt`) over unmaintained third-party plugins.
-- Update `README.md` features, dependencies, and setup notes whenever features or packages change.
+## 3. Iteration & Documentation Hygiene
+- Run targeted tests while iterating; run full `dart format`, `flutter analyze --fatal-infos`, `flutter test`, and `./gradlew :app:testDebugUnitTest` at batch boundaries and before handoff.
+- Update `README.md` and `.agents/` docs in place so claims match actual implemented behavior.

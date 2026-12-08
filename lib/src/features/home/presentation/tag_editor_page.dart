@@ -76,7 +76,8 @@ class _TagEditorPageState extends State<TagEditorPage> {
         : '';
     final t = widget.song.resolvedTrackNumber;
     _initialTrack = t > 0 ? '$t' : '';
-    final d = widget.song.explicitDiscNumber ??
+    final d =
+        widget.song.explicitDiscNumber ??
         int.tryParse((widget.song.discNumber ?? '').split('/').first.trim());
     _initialDisc = d != null ? '$d' : '';
 
@@ -129,7 +130,7 @@ class _TagEditorPageState extends State<TagEditorPage> {
       final mediaLibrary = sl.isRegistered<MediaLibrary>()
           ? sl<MediaLibrary>()
           : MediaLibrary();
-      final ok = await mediaLibrary.updateSongTags(
+      final result = await mediaLibrary.updateSongTags(
         id: widget.song.id,
         title: title,
         artist: _artistController.text.trim(),
@@ -143,15 +144,21 @@ class _TagEditorPageState extends State<TagEditorPage> {
         mimeType: widget.song.mimeType,
       );
       if (!mounted) return;
-      if (!ok) {
-        AppSnackBar.show(
-          context,
-          AppLocalizations.of(context).tr('tagUpdateFailed'),
-          isError: true,
-        );
+      final l10n = AppLocalizations.of(context);
+      if (!result.isSuccess) {
+        final msg = switch (result.status) {
+          TagUpdateStatus.unsupported => l10n.tr('tagFormatUnsupported'),
+          TagUpdateStatus.permissionDenied => l10n.tr('tagPermissionDenied'),
+          _ => l10n.tr('tagUpdateFailed'),
+        };
+        AppSnackBar.show(context, msg, isError: true);
         return;
       }
 
+      ArtworkMemoryCache.invalidate(widget.song.id, ArtworkKind.audio);
+      if (widget.song.albumId != null) {
+        ArtworkMemoryCache.invalidate(widget.song.albumId!, ArtworkKind.album);
+      }
       try {
         final homeBloc = context.read<HomeBloc>();
         homeBloc.add(GetSongsEvent());
@@ -164,7 +171,10 @@ class _TagEditorPageState extends State<TagEditorPage> {
       } catch (_) {}
 
       setState(() => _allowDiscardPop = true);
-      AppSnackBar.show(context, AppLocalizations.of(context).tr('tagsUpdated'));
+      final successMsg = result.status == TagUpdateStatus.mediaStoreOnly
+          ? l10n.tr('tagsUpdatedMediaStoreOnly')
+          : l10n.tr('tagsUpdated');
+      AppSnackBar.show(context, successMsg);
       Navigator.of(context).pop();
     } catch (_) {
       if (mounted) {

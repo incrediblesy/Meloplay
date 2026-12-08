@@ -20,6 +20,7 @@ Future<bool> showAppConfirmDialog({
   final result = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
+      scrollable: true,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       icon: icon != null
           ? Icon(
@@ -78,6 +79,7 @@ Future<String?> showAppTextInputDialog({
   String initialValue = '',
   String? confirmLabel,
   String? cancelLabel,
+  TextInputType? keyboardType,
 }) {
   final l10n = AppLocalizations.of(context);
   return showDialog<String>(
@@ -88,6 +90,7 @@ Future<String?> showAppTextInputDialog({
       initialValue: initialValue,
       confirmLabel: confirmLabel ?? l10n.tr('save'),
       cancelLabel: cancelLabel ?? l10n.tr('cancel'),
+      keyboardType: keyboardType,
     ),
   );
 }
@@ -99,6 +102,7 @@ class _AppTextInputDialog extends StatefulWidget {
     required this.initialValue,
     required this.confirmLabel,
     required this.cancelLabel,
+    this.keyboardType,
   });
 
   final String title;
@@ -106,6 +110,7 @@ class _AppTextInputDialog extends StatefulWidget {
   final String initialValue;
   final String confirmLabel;
   final String cancelLabel;
+  final TextInputType? keyboardType;
 
   @override
   State<_AppTextInputDialog> createState() => _AppTextInputDialogState();
@@ -140,6 +145,7 @@ class _AppTextInputDialogState extends State<_AppTextInputDialog> {
     final canSubmit = _controller.text.trim().isNotEmpty;
 
     return AlertDialog(
+      scrollable: true,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       title: Text(
         widget.title,
@@ -152,7 +158,10 @@ class _AppTextInputDialogState extends State<_AppTextInputDialog> {
       content: TextField(
         controller: _controller,
         autofocus: true,
-        textCapitalization: TextCapitalization.sentences,
+        keyboardType: widget.keyboardType,
+        textCapitalization: widget.keyboardType == TextInputType.number
+            ? TextCapitalization.none
+            : TextCapitalization.sentences,
         onChanged: (_) => setState(() {}),
         onSubmitted: (_) => _submit(),
         decoration: InputDecoration(

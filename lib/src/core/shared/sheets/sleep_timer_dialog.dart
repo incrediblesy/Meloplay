@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
@@ -24,6 +26,27 @@ class SleepTimerDialog extends StatefulWidget {
 }
 
 class _SleepTimerDialogState extends State<SleepTimerDialog> {
+  Timer? _uiTick;
+  DateTime? _trackedEndsAt;
+
+  void _syncTicker(DateTime? endsAt) {
+    if (endsAt == _trackedEndsAt) return;
+    _trackedEndsAt = endsAt;
+    _uiTick?.cancel();
+    _uiTick = null;
+    if (endsAt != null) {
+      _uiTick = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _uiTick?.cancel();
+    super.dispose();
+  }
+
   static const List<Duration> _presetDurations = [
     Duration(minutes: 5),
     Duration(minutes: 10),
@@ -100,11 +123,13 @@ class _SleepTimerDialogState extends State<SleepTimerDialog> {
       buildWhen: (prev, curr) =>
           prev.isSleepTimerActive != curr.isSleepTimerActive ||
           prev.sleepAtEndOfTrack != curr.sleepAtEndOfTrack ||
+          prev.sleepTimerEndsAt != curr.sleepTimerEndsAt ||
           prev.sleepTimerRemaining != curr.sleepTimerRemaining,
       builder: (context, state) {
         final isActive = state.isSleepTimerActive;
         final isEndOfTrack = state.sleepAtEndOfTrack;
-        final remaining = state.sleepTimerRemaining;
+        _syncTicker(isActive && !isEndOfTrack ? state.sleepTimerEndsAt : null);
+        final remaining = state.effectiveSleepTimerRemaining;
 
         return Column(
           mainAxisSize: MainAxisSize.min,

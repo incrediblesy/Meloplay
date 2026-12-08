@@ -10,17 +10,26 @@ import 'package:meloplay/src/features/search/data/repositories/search_repository
 part 'search_event.dart';
 part 'search_state.dart';
 
-EventTransformer<T> _debounce<T>(Duration duration) {
+/// Debounces non-empty queries while cancelling any in-flight search whenever a
+/// newer query arrives (latest-query-wins). Empty queries bypass debounce and
+/// cancel pending work immediately.
+EventTransformer<SearchQueryChanged> _debounceRestartable(Duration duration) {
   return (events, mapper) {
     Timer? timer;
-    StreamController<T>? controller;
-    StreamSubscription<T>? subscription;
+    StreamController<SearchQueryChanged>? controller;
+    StreamSubscription<SearchQueryChanged>? subscription;
 
-    controller = StreamController<T>(
+    controller = StreamController<SearchQueryChanged>(
       onListen: () {
         subscription = events.listen(
           (event) {
             timer?.cancel();
+            if (event.query.trim().isEmpty) {
+              if (controller != null && !controller.isClosed) {
+                controller.add(event);
+              }
+              return;
+            }
             timer = Timer(duration, () {
               if (controller != null && !controller.isClosed) {
                 controller.add(event);
@@ -42,7 +51,27 @@ EventTransformer<T> _debounce<T>(Duration duration) {
       },
     );
 
-    return controller.stream.asyncExpand(mapper);
+    // Switch-map semantics: cancel previous mapper subscription on new event.
+    return Stream<SearchQueryChanged>.multi((multi) {
+      StreamSubscription<SearchQueryChanged>? activeInner;
+      StreamSubscription<SearchQueryChanged>? outer;
+      outer = controller!.stream.listen(
+        (event) {
+          unawaited(activeInner?.cancel());
+          activeInner = mapper(event)
+              .listen(multi.add, onError: multi.addError);
+        },
+        onError: multi.addError,
+        onDone: () async {
+          await activeInner?.cancel();
+          await multi.close();
+        },
+      );
+      multi.onCancel = () async {
+        await activeInner?.cancel();
+        await outer?.cancel();
+      };
+    });
   };
 }
 
@@ -51,22 +80,29 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
     required SearchRepository repository,
     Duration debounceDuration = const Duration(milliseconds: 250),
   }) : super(SearchInitial()) {
-    on<SearchQueryChanged>(
-      (event, emit) async {
-        final query = event.query.trim();
-        if (query.isEmpty) {
-          emit(SearchInitial());
-          return;
-        }
-        emit(SearchLoading());
-        try {
-          final result = await repository.search(query);
-          emit(SearchLoaded(searchResult: result));
-        } catch (e) {
-          emit(SearchError(message: 'Search failed: $e'));
-        }
-      },
-      transformer: _debounce(debounceDuration),
-    );
+    on<SearchQueryChanged>((event, emit) async {
+      final generation = ++_generation;
+      final query = event.query.trim();
+      if (query.isEmpty) {
+        emit(SearchInitial());
+        return;
+      }
+      final prev = switch (state) {
+        SearchLoaded(:final searchResult) => searchResult,
+        SearchLoading(:final previousResult) => previousResult,
+        _ => null,
+      };
+      emit(SearchLoading(query: query, previousResult: prev));
+      try {
+        final result = await repository.search(query);
+        if (generation != _generation || emit.isDone) return;
+        emit(SearchLoaded(searchResult: result, query: query));
+      } catch (e) {
+        if (generation != _generation || emit.isDone) return;
+        emit(SearchError(message: 'Search failed: $e', query: query));
+      }
+    }, transformer: _debounceRestartable(debounceDuration));
   }
+
+  int _generation = 0;
 }

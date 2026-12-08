@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:just_audio/just_audio.dart';
@@ -53,9 +54,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       (e, emit) => emit(state.copyWith(loopMode: e.loopMode)),
     );
     on<PlayerQueueChanged>(_onQueueChanged);
-    on<PlayerSpeedChanged>(
-      (e, emit) => emit(state.copyWith(speed: e.speed)),
-    );
+    on<PlayerSpeedChanged>((e, emit) => emit(state.copyWith(speed: e.speed)));
     on<PlayerAddToQueue>((e, emit) => _player.addToQueue(e.song));
     on<PlayerAddToQueueNext>((e, emit) => _player.addToQueueNext(e.song));
     on<PlayerRemoveFromQueue>((e, emit) => _player.removeFromQueue(e.index));
@@ -278,8 +277,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     final pos = _player.currentPosition > Duration.zero
         ? _player.currentPosition
         : state.position;
-    if (!event.forceSkip &&
-        pos > PlaybackConstants.previousRestartThreshold) {
+    if (!event.forceSkip && pos > PlaybackConstants.previousRestartThreshold) {
       await _player.seek(Duration.zero);
       emit(state.copyWith(position: Duration.zero));
     } else {
@@ -403,7 +401,9 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       resolvedIndex = byId;
     } else {
       final playerIdx = _player.currentSongIndex;
-      if (playerIdx != null && playerIdx >= 0 && playerIdx < event.queue.length) {
+      if (playerIdx != null &&
+          playerIdx >= 0 &&
+          playerIdx < event.queue.length) {
         resolvedIndex = playerIdx;
       } else {
         resolvedIndex = state.currentIndex.clamp(0, event.queue.length - 1);
@@ -411,8 +411,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     }
 
     final resolvedSong = event.queue[resolvedIndex];
-    final currentSong =
-        state.currentSong?.id == resolvedSong.id.toString()
+    final currentSong = state.currentSong?.id == resolvedSong.id.toString()
         ? state.currentSong
         : _player.getMediaItemFromSong(resolvedSong);
 
@@ -470,37 +469,27 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     );
   }
 
-  // sleep timer events
+  // sleep timer events — single deadline timer (zero 1s background BLoC ticks;
+  // visible countdown widgets derive remaining time from sleepTimerEndsAt).
   void _onStartSleepTimer(StartSleepTimer event, Emitter<PlayerState> emit) {
-    // Cancel existing timer
     _sleepTimer?.cancel();
 
     final endTime = DateTime.now().add(event.duration);
 
-    // Update state immediately
     emit(
       state.copyWith(
         sleepTimerRemaining: event.duration,
+        sleepTimerEndsAt: endTime,
         isSleepTimerActive: true,
         sleepAtEndOfTrack: false,
       ),
     );
 
-    // Start periodic timer to update remaining time
-    _sleepTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      final remaining = endTime.difference(DateTime.now());
-
-      if (remaining <= Duration.zero) {
-        // Time's up - stop the music
-        timer.cancel();
-        _sleepTimer = null;
-        _player.stop();
-
-        // Update state to inactive
+    _sleepTimer = Timer(event.duration, () {
+      _sleepTimer = null;
+      unawaited(_player.stop());
+      if (!isClosed) {
         add(CancelSleepTimer());
-      } else {
-        // Update remaining time
-        add(UpdateSleepTimer(remaining));
       }
     });
   }

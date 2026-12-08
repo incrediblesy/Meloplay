@@ -12,9 +12,9 @@ Follow these conventions whenever adding or refactoring code in `lib/src/`.
 
 ## 1. Layering & Dependency Injection
 - **Constructor injection where practical**: Repositories, services, and BLoCs receive dependencies via constructors, wired in `lib/src/core/di/service_locator.dart`.
-- **Single-purpose services**: Keep playback (`MusicPlayer`, `audio_handler.dart`), online lyrics (`OnlineLyricsService`), storage (`AppStorage`, `HiveBox`, `PlaylistDB`), and backup (`BackupService`) isolated from UI concerns.
+- **Single-purpose services & command ownership**: Keep playback (`MusicPlayer`, `JustAudioPlayer`, `MeloplayAudioHandler` delegating commands to `JustAudioPlayer`), online lyrics (`OnlineLyricsService`), updates (`UpdateCheckService`), diagnostics (`ErrorLogger`), storage (`AppStorage`, `HiveBox`, `PlaylistDB`), and backup (`BackupService`) isolated from UI concerns.
 - **Non-blocking startup**: Never block `main()` on `MusicPlayer.init()`; overlap Hive/PlaylistDB initialization and initialize audio asynchronously in `PlayerBloc` (`PlayerInit`).
-- **No UI calls in services/repositories**: Never call `AppSnackBar`, `ScaffoldMessenger`, `Navigator`, or `BuildContext` APIs from services or repositories. Return typed results/failures or emit state so the UI layer handles feedback.
+- **No UI calls in services/repositories**: Never call `AppSnackBar`, `ScaffoldMessenger`, `Navigator`, or `BuildContext` APIs from services or repositories. Return typed results/failures (`TagUpdateResult`, `BackupRestorePreview`, `BackupRestoreSummary`) or emit state so the UI layer handles feedback.
 
 ## 2. Feature Folder Structure
 Organize each feature under `lib/src/features/<feature>/` (`config`, `home`, `player`, `playlists`, `search`):
@@ -31,13 +31,13 @@ Organize each feature under `lib/src/features/<feature>/` (`config`, `home`, `pl
 ```
 
 ## 3. State Management (BLoC / Cubit)
-- Use `Cubit` for straightforward CRUD or toggle state (e.g., `LocaleCubit`, `EqualizerCubit`, `PermissionCubit`, `PlaylistsCubit`).
-- Use `Bloc` when event transformation, debouncing, or multi-stream coordination is needed (e.g., `PlayerBloc`, `HomeBloc`, `SearchBloc`, `ThemeBloc`).
-- All states should extend `Equatable` (or use immutable state classes) with explicit loading/loaded/error states where async work happens.
+- Use `Cubit` for straightforward CRUD or toggle state (`LocaleCubit`, `EqualizerCubit`, `PermissionCubit`, `PlaylistsCubit`).
+- Use `Bloc` when event transformation, debouncing, latest-query-wins cancellation, or multi-stream coordination is needed (`PlayerBloc`, `HomeBloc`, `SearchBloc`, `ThemeBloc`).
+- All states should be immutable with explicit loading/loaded/error states and query/generation identity where async races can occur.
 
 ## 4. Localization & Type-Safe Routing
-- **Localization**: All user-facing UI strings must go through `AppLocalizations.of(context).tr('<key>')` with keys in `lib/src/core/l10n/translations/{en,ru,uz,es}.dart`, except intentional static credits (`_DeveloperCard` `'Shokh'` / `'Software Engineer'`).
+- **Localization**: All user-facing UI strings must go through `AppLocalizations.of(context).tr('<key>')` with keys in `lib/src/core/l10n/translations/{en,ru,uz,es}.dart`, except static developer credits (`DeveloperCard` `'Shokh'` / `'Software Engineer'`).
 - **Routing**: Define route names and typed argument classes in `lib/src/core/router/app_router.dart`. Guard `settings.arguments` with runtime type checks and return the fallback `Navigation Error` route instead of unsafe `as` casts.
 
 ## 5. Verification
-- Run `flutter analyze` and `flutter test` after architectural changes to confirm zero analyzer warnings and passing tests.
+- Run `flutter analyze --fatal-infos` and `flutter test` after architectural changes to confirm zero analyzer issues and passing tests.

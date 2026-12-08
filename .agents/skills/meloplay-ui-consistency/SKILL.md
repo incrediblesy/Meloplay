@@ -2,9 +2,9 @@
 name: meloplay-ui-consistency
 description: >-
   Enforces consistent material_ui imports, theming, layout wrappers, spacing,
-  localization safety, shared widgets, and user feedback patterns across all
-  Meloplay screens. Use when building or redesigning pages, views, dialogs,
-  bottom sheets, or shared widgets.
+  localization safety, accessibility, shared widgets, and user feedback patterns
+  across all Meloplay screens. Use when building or redesigning pages, views,
+  dialogs, bottom sheets, or shared widgets.
 ---
 
 # Meloplay UI & Design Consistency
@@ -12,23 +12,22 @@ description: >-
 ## 1. Material UI & Theming
 - **Always import `package:material_ui/material_ui.dart`**: Never import `package:flutter/material.dart` in `lib/` or `test/`.
 - **Use `Theme.of(context)` & `ThemeColors`**: Never hardcode theme colors or read `Hive.box(...)` inside `build()`. Use `Theme.of(context).colorScheme` and `ThemeColors` helpers (`lib/src/core/theme/theme_colors.dart`) so screens react cleanly to `ThemeBloc` (Light, Dark, System, Pure Black AMOLED, Material You `dynamic_color`, `Inter` typography, and Accent presets).
-- **Consistent Scaffolds**: Use `ThemedScaffold` (`lib/src/core/shared/layout/themed_scaffold.dart`) for standard pages and `SmartCollectionScaffold` (`lib/src/core/shared/layout/smart_collection_scaffold.dart`) for collection detail pages (`AlbumPage`, `ArtistPage`, `GenrePage`, `FolderPage`, `PlaylistDetailsPage`, `FavoritesPage`, `RecentsPage`, `RecentlyAddedPage`, `MostPlayedPage`) instead of duplicating `Scaffold`, `ScrollController`, collapsing `SliverAppBar`, or ambient gradient boilerplate.
+- **Consistent Scaffolds**: Use `ThemedScaffold` (`lib/src/core/shared/layout/themed_scaffold.dart`) for standard pages and `SmartCollectionScaffold` (`lib/src/core/shared/layout/smart_collection_scaffold.dart`) for collection detail pages.
 
-## 2. Universal Sizing, Density & Overflow Safety
-- Use centralized tokens in `lib/src/core/theme/design_tokens.dart` (`AppSpacing`, `AppRadius`, `AppSizing`).
-- **Compact-modern scale (no oversized chrome or text)**:
-  - **Chrome heights**: `AppBar` `50px`, `TabBar` `40px`, `NavigationBar` `56px` portrait / `48px` landscape, `PlayerBottomAppBar` artwork `40px` + `16px` radius.
-  - **Typography**: Top-level screen titles `22px` (`w800`), `AppBar`/sheet titles `18–19px` (`w700`), section headers `15–16px` (`w700`), list tile titles `14–14.5px` (`w600`), subtitles/metadata `12–13px`.
-  - **List tiles & icons**: Keep action icons `18–22px` with `VisualDensity.compact`, no excess trailing right padding on tiles, and use `showAppBottomSheet` instead of `PopupMenuButton`.
-  - **Responsive grids & landscape**: Use `AppSizing.gridColumns(width)` (`2 / 3 / 4` columns at `< 600 / 600–899 / >= 900`), and ensure every sheet, header, and player view handles short landscape viewports without `RenderFlex` overflow.
-- **Localization-safe layouts**: Translations in Russian, Uzbek, and Spanish can be significantly longer than English. Inside `Row`s, action bars, and cards, wrap text in `Flexible` / `Expanded` with `maxLines: 1, overflow: TextOverflow.ellipsis` (or `FittedBox` / `MarqueeText` where appropriate) to prevent `RenderFlex` overflows.
+## 2. Adaptive Sizing, Accessibility & Overflow Safety
+- Use centralized tokens in `lib/src/core/theme/design_tokens.dart` (`AppSpacing`, `AppRadius`, `AppSizing`) as **default** compact logical sizes — never hard-clip when system text scaling increases.
+- **Touch targets & semantics**: Keep visual icons compact (`18–22dp`), while giving interactive buttons/handles `48×48dp` minimum hit bounds (`BoxConstraints(minWidth: 48, minHeight: 48)`) without overlapping hit areas. Every icon-only control (`SongListTile` queue remove/reorder, `PlayerDockAction`, `SeekBar` remaining-time toggle, `AlphabetScrubber`) must carry localized `tooltip` / `Semantics` labels and active/selected states.
+- **Text scaling & short viewports**: Scale fixed row extents with `MediaQuery.textScalerOf(context)` (clamped to sane bounds), bound sheet heights to available viewport height instead of rigid fractions, and give lower player controls a scrollable fallback on short screens or large fonts.
+- **Reduced motion & refresh rate**: Honor `MediaQuery.disableAnimationsOf(context)` for decorative transitions and preserve Android's system adaptive refresh rate policy by default.
+- **Localization-safe layouts**: Translations in Russian, Uzbek, and Spanish can be longer than English. Wrap text in `Flexible` / `Expanded` with `maxLines: 1, overflow: TextOverflow.ellipsis` where appropriate, while preserving accessible full context.
 
-## 3. Shared Components, Localization & Feedback
-- Reuse shared widgets in `lib/src/core/shared/{layout,player,sheets,songs}/`: `SmartCollectionScaffold`, `LibrarySectionBar`, `SortPillButton`, `showCollectionSortSheet`, `SongListTile`, `SongSelectionHeaderBar`, `SongSelectionActionBar`, `showSongOptionsSheet`, `CurrentSongScope`, `SeekBar`, `PlayerBottomAppBar`, `PlayShuffleBar`, `EmptyStateView`, `MediaCollectionHeader` (`buildCollectionAmbientGradient`, `formatTotalRuntime`), `CachedArtwork`, `MarqueeText`, `showAppBottomSheet`, `showAppConfirmDialog`, and `showAppTextInputDialog`.
-- **Performance & Smoothness**: Use `CurrentSongScope` (`InheritedModel`) rather than per-row `BlocSelector`s in song lists, wrap high-frequency progress widgets (`SeekBar`, `PlayerBottomAppBar`) in `RepaintBoundary`, use native Android scroll physics (`AlwaysScrollableScrollPhysics`), and keep `ArtworkMemoryCache` concurrency-throttled (`decodeSize: 128` for list thumbnails, `512` for grids/headers, `900` for player).
-- Localize all user-facing strings via `AppLocalizations.of(context).tr('<key>')` (including interpolated counts using `songSingular` / `songPlural`). Keep `_DeveloperCard` `'Shokh'` and `'Software Engineer'` untranslated.
-- Display feedback via `AppSnackBar.show(...)` (`lib/src/core/helpers/app_snackbar.dart`).
+## 3. Shared Components, Honest Feedback & Performance
+- Reuse shared widgets in `lib/src/core/shared/{layout,player,sheets,songs}/`.
+- **Operation-confirmed feedback**: Never show success snackbars before an async action (queue mutation, tag edit, backup restore, delete) has confirmed its outcome. Distinguish embedded tag writes, MediaStore-only updates, unsupported formats, permission denial, and failure; show restore preview counts and Merge/Replace mode before mutating backup data.
+- **Resilient library states**: Differentiate permission denied, empty library, and refresh error (with retry) without pruning user data.
+- **Performance**: Use `CurrentSongScope` (`InheritedModel`), `RepaintBoundary` on high-frequency progress widgets, generation-guarded `ArtworkMemoryCache` with byte budget and expiring negative cache, and latest-query-wins `SearchBloc`.
+- Localize all user-facing strings via `AppLocalizations.of(context).tr('<key>')` across `en`, `ru`, `uz`, `es`. Keep `DeveloperCard` `'Shokh'` and `'Software Engineer'` untranslated.
 
 ## 4. Verification
-- Check Light, Dark, and Pure Black (AMOLED) themes plus long-string locales (`ru`, `es`, `uz`) for contrast and zero overflow.
-- Run `flutter analyze` and widget tests for modified screens/widgets.
+- Check Light, Dark, Pure Black (AMOLED), and dynamic themes plus long-string locales (`ru`, `es`, `uz`) and scaled fonts.
+- Run `flutter analyze --fatal-infos` and targeted widget/accessibility tests during iteration, plus full `flutter test` before handoff.

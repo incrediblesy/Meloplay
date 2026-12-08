@@ -16,8 +16,18 @@ class PlayerState extends Equatable {
 
   // sleep timer fields
   final Duration? sleepTimerRemaining;
+  final DateTime? sleepTimerEndsAt;
   final bool isSleepTimerActive;
   final bool sleepAtEndOfTrack;
+
+  /// Computes live remaining sleep time from [sleepTimerEndsAt] when present,
+  /// falling back to [sleepTimerRemaining].
+  Duration? get effectiveSleepTimerRemaining {
+    final endsAt = sleepTimerEndsAt;
+    if (endsAt == null) return sleepTimerRemaining;
+    final diff = endsAt.difference(DateTime.now());
+    return diff.isNegative ? Duration.zero : diff;
+  }
 
   const PlayerState({
     this.playlist = const [],
@@ -35,6 +45,7 @@ class PlayerState extends Equatable {
 
     // sleep timer defaults
     this.sleepTimerRemaining,
+    this.sleepTimerEndsAt,
     this.isSleepTimerActive = false,
     this.sleepAtEndOfTrack = false,
   });
@@ -55,6 +66,7 @@ class PlayerState extends Equatable {
     String? errorMessage,
     bool clearError = false,
     Duration? sleepTimerRemaining,
+    DateTime? sleepTimerEndsAt,
     bool clearSleepTimerRemaining = false,
     bool? isSleepTimerActive,
     bool? sleepAtEndOfTrack,
@@ -75,6 +87,9 @@ class PlayerState extends Equatable {
       sleepTimerRemaining: clearSleepTimerRemaining
           ? null
           : (sleepTimerRemaining ?? this.sleepTimerRemaining),
+      sleepTimerEndsAt: clearSleepTimerRemaining
+          ? null
+          : (sleepTimerEndsAt ?? this.sleepTimerEndsAt),
       isSleepTimerActive: isSleepTimerActive ?? this.isSleepTimerActive,
       sleepAtEndOfTrack: sleepAtEndOfTrack ?? this.sleepAtEndOfTrack,
     );
@@ -95,6 +110,7 @@ class PlayerState extends Equatable {
     isLoading,
     errorMessage,
     sleepTimerRemaining,
+    sleepTimerEndsAt,
     isSleepTimerActive,
     sleepAtEndOfTrack,
   ];

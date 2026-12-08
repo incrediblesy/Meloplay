@@ -11,6 +11,24 @@ val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
     keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
 }
+val requireReleaseSigning =
+    (project.findProperty("requireReleaseSigning")?.toString()?.equals("true", ignoreCase = true) == true) ||
+        (System.getenv("REQUIRE_RELEASE_SIGNING")?.equals("true", ignoreCase = true) == true)
+
+fun hasCompleteReleaseSigning(): Boolean {
+    if (!keystorePropertiesFile.exists()) return false
+    val requiredKeys = listOf("keyAlias", "keyPassword", "storeFile", "storePassword")
+    if (requiredKeys.any { keystoreProperties.getProperty(it).isNullOrBlank() }) return false
+    val storePath = keystoreProperties.getProperty("storeFile")
+    return file(storePath).exists()
+}
+
+if (requireReleaseSigning && !hasCompleteReleaseSigning()) {
+    throw GradleException(
+        "Official release signing is required (requireReleaseSigning=true), " +
+            "but android/key.properties or the keystore file is missing/incomplete.",
+    )
+}
 
 android {
     namespace = "com.sy.meloplay"
@@ -50,8 +68,10 @@ android {
 
     buildTypes {
         release {
-            signingConfig = if (keystorePropertiesFile.exists()) {
+            signingConfig = if (hasCompleteReleaseSigning()) {
                 signingConfigs.getByName("release")
+            } else if (requireReleaseSigning) {
+                throw GradleException("Refusing to fall back to debug signing for an official release.")
             } else {
                 signingConfigs.getByName("debug")
             }
@@ -63,6 +83,10 @@ android {
             )
         }
     }
+}
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
 }
 
 kotlin {

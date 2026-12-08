@@ -174,10 +174,9 @@ class _PlayerPageState extends State<PlayerPage> {
               ),
             );
 
+            final size = MediaQuery.sizeOf(context);
             final isWideLandscape =
-                MediaQuery.sizeOf(context).width >
-                    MediaQuery.sizeOf(context).height ||
-                MediaQuery.sizeOf(context).width > 680;
+                size.width > size.height && size.width >= 560;
             final enableFullScreenDrag = !_showLyrics && !isWideLandscape;
 
             return GestureDetector(
@@ -234,47 +233,56 @@ class _PlayerPageState extends State<PlayerPage> {
             ambientColor: _ambientColor,
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            0,
-            AppSpacing.lg,
-            14,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AnimatedSize(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                child: _showLyrics
-                    ? const SizedBox.shrink()
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          PlayerTrackHeader(
-                            mediaItem: mediaItem,
-                            songModel: songModel,
+        Flexible(
+          flex: 0,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: screenHeight * 0.62),
+            child: SingleChildScrollView(
+              physics: const ClampingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                0,
+                AppSpacing.lg,
+                14,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedSize(
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    child: _showLyrics
+                        ? const SizedBox.shrink()
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              PlayerTrackHeader(
+                                mediaItem: mediaItem,
+                                songModel: songModel,
+                              ),
+                              const SizedBox(height: AppSpacing.smMd),
+                            ],
                           ),
-                          const SizedBox(height: AppSpacing.smMd),
-                        ],
-                      ),
+                  ),
+                  const SeekBar(),
+                  const SizedBox(height: 14),
+                  const PlayerControlsRow(),
+                  const SleepTimerIndicator(),
+                  const SizedBox(height: 14),
+                  PlayerUtilityDock(
+                    mediaItem: mediaItem,
+                    songModel: songModel,
+                    showLyrics: _showLyrics,
+                    speedOptions: PlayerPage._speedOptions,
+                    onToggleLyrics: () =>
+                        setState(() => _showLyrics = !_showLyrics),
+                  ),
+                  const PlayerUpNextPill(),
+                ],
               ),
-              const SeekBar(),
-              const SizedBox(height: 14),
-              const PlayerControlsRow(),
-              const SleepTimerIndicator(),
-              const SizedBox(height: 14),
-              PlayerUtilityDock(
-                mediaItem: mediaItem,
-                songModel: songModel,
-                showLyrics: _showLyrics,
-                speedOptions: PlayerPage._speedOptions,
-                onToggleLyrics: () =>
-                    setState(() => _showLyrics = !_showLyrics),
-              ),
-              const PlayerUpNextPill(),
-            ],
+            ),
           ),
         ),
       ],

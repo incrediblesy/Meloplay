@@ -36,7 +36,8 @@ class _SearchPageState extends State<SearchPage> {
   final TextEditingController _controller = TextEditingController();
   ScrollController? _ownedScrollController;
   ScrollController get _scrollController =>
-      widget.scrollController ?? (_ownedScrollController ??= ScrollController());
+      widget.scrollController ??
+      (_ownedScrollController ??= ScrollController());
   late List<String> _history;
   _SearchFilter _filter = _SearchFilter.all;
 
@@ -252,29 +253,33 @@ class _SearchPageState extends State<SearchPage> {
             );
           }
           return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.search_rounded,
-                  size: 44,
-                  color: colorScheme.onSurface.withValues(alpha: 0.25),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  l10n.tr('searchYourLibrary'),
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w600,
-                    color: colorScheme.onSurface.withValues(alpha: 0.65),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.search_rounded,
+                    size: 44,
+                    color: colorScheme.onSurface.withValues(alpha: 0.25),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 10),
+                  Text(
+                    l10n.tr('searchYourLibrary'),
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: colorScheme.onSurface.withValues(alpha: 0.65),
+                    ),
+                  ),
+                ],
+              ),
             ),
           );
         }
 
-        if (state is SearchLoading) {
+        if (state is SearchLoading && state.previousResult == null) {
           return const Center(child: CircularProgressIndicator());
         }
 
@@ -291,28 +296,41 @@ class _SearchPageState extends State<SearchPage> {
           );
         }
 
-        if (state is! SearchLoaded) {
+        final isUpdating = state is SearchLoading;
+        final result = switch (state) {
+          SearchLoaded(:final searchResult) => searchResult,
+          SearchLoading(:final previousResult) => previousResult,
+          _ => null,
+        };
+        if (result == null) {
           return const SizedBox.shrink();
         }
+        final completedQuery = switch (state) {
+          SearchLoaded(:final query) when query.isNotEmpty => query,
+          SearchLoading(:final query) when query.isNotEmpty => query,
+          _ => _controller.text.trim(),
+        };
 
-        final result = state.searchResult;
         final isEmpty =
             result.songs.isEmpty &&
             result.albums.isEmpty &&
             result.artists.isEmpty &&
             result.genres.isEmpty;
 
-        if (isEmpty) {
+        if (isEmpty && !isUpdating) {
           return EmptyStateView(
             icon: Icons.search_off_rounded,
-            title: '${l10n.tr('noMatchesFor')} "${_controller.text.trim()}"',
+            title: '${l10n.tr('noMatchesFor')} "$completedQuery"',
           );
         }
 
         final filterChips = <(_SearchFilter, String)>[
           (_SearchFilter.all, l10n.tr('all')),
           if (result.songs.isNotEmpty)
-            (_SearchFilter.songs, '${l10n.tr('songs')} (${result.songs.length})'),
+            (
+              _SearchFilter.songs,
+              '${l10n.tr('songs')} (${result.songs.length})',
+            ),
           if (result.albums.isNotEmpty)
             (
               _SearchFilter.albums,
@@ -358,12 +376,12 @@ class _SearchPageState extends State<SearchPage> {
             if (filterChips.length > 2)
               SliverToBoxAdapter(
                 child: SizedBox(
-                  height: 40,
+                  height: 48,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,
-                      vertical: 2,
+                      vertical: 4,
                     ),
                     itemCount: filterChips.length,
                     separatorBuilder: (_, _) => const SizedBox(width: 8),
@@ -371,8 +389,7 @@ class _SearchPageState extends State<SearchPage> {
                       final (filter, label) = filterChips[index];
                       final selected = filter == activeFilter;
                       return ChoiceChip(
-                        visualDensity: VisualDensity.compact,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
                         showCheckmark: false,
                         selected: selected,
                         label: Text(label),
@@ -401,9 +418,30 @@ class _SearchPageState extends State<SearchPage> {
                 ),
               ),
             if (showSongs) ...[
-              _sectionHeader(context, l10n.tr('songs')),
+              Builder(
+                builder: (context) {
+                  final cap =
+                      activeFilter == _SearchFilter.all &&
+                          filterChips.length > 2 &&
+                          result.songs.length > 5
+                      ? 5
+                      : result.songs.length;
+                  return _sectionHeader(
+                    context,
+                    l10n.tr('songs'),
+                    onShowAll: cap < result.songs.length
+                        ? () {
+                            setState(() => _filter = _SearchFilter.songs);
+                            _resetScroll();
+                          }
+                        : null,
+                  );
+                },
+              ),
               SliverFixedExtentList(
-                itemExtent: AppSizing.songListExtent,
+                itemExtent: MediaQuery.textScalerOf(context)
+                    .scale(AppSizing.songListExtent)
+                    .clamp(AppSizing.songListExtent, 108.0),
                 delegate: SliverChildBuilderDelegate(
                   (context, index) => RepaintBoundary(
                     child: Listener(
@@ -414,15 +452,37 @@ class _SearchPageState extends State<SearchPage> {
                       ),
                     ),
                   ),
-                  childCount: result.songs.length,
+                  childCount:
+                      activeFilter == _SearchFilter.all &&
+                          filterChips.length > 2 &&
+                          result.songs.length > 5
+                      ? 5
+                      : result.songs.length,
                   addAutomaticKeepAlives: false,
                 ),
               ),
             ],
             if (showAlbums) ...[
-              _sectionHeader(context, l10n.tr('albums')),
+              _sectionHeader(
+                context,
+                l10n.tr('albums'),
+                onShowAll:
+                    activeFilter == _SearchFilter.all &&
+                        filterChips.length > 2 &&
+                        result.albums.length > 5
+                    ? () {
+                        setState(() => _filter = _SearchFilter.albums);
+                        _resetScroll();
+                      }
+                    : null,
+              ),
               SliverList.builder(
-                itemCount: result.albums.length,
+                itemCount:
+                    activeFilter == _SearchFilter.all &&
+                        filterChips.length > 2 &&
+                        result.albums.length > 5
+                    ? 5
+                    : result.albums.length,
                 itemBuilder: (context, index) {
                   final album = result.albums[index];
                   return ListTile(
@@ -449,9 +509,8 @@ class _SearchPageState extends State<SearchPage> {
                     ),
                     onTap: () {
                       _saveSearchTerm(_controller.text);
-                      Navigator.of(
-                        context,
-                      ).pushNamed(AppRouter.albumRoute, arguments: album);
+                      Navigator.of(context)
+                          .pushNamed(AppRouter.albumRoute, arguments: album);
                     },
                   );
                 },
@@ -485,9 +544,8 @@ class _SearchPageState extends State<SearchPage> {
                     ),
                     onTap: () {
                       _saveSearchTerm(_controller.text);
-                      Navigator.of(
-                        context,
-                      ).pushNamed(AppRouter.artistRoute, arguments: artist);
+                      Navigator.of(context)
+                          .pushNamed(AppRouter.artistRoute, arguments: artist);
                     },
                   );
                 },
@@ -527,9 +585,8 @@ class _SearchPageState extends State<SearchPage> {
                     ),
                     onTap: () {
                       _saveSearchTerm(_controller.text);
-                      Navigator.of(
-                        context,
-                      ).pushNamed(AppRouter.genreRoute, arguments: genre);
+                      Navigator.of(context)
+                          .pushNamed(AppRouter.genreRoute, arguments: genre);
                     },
                   );
                 },
@@ -542,17 +599,30 @@ class _SearchPageState extends State<SearchPage> {
     );
   }
 
-  SliverToBoxAdapter _sectionHeader(BuildContext context, String title) {
+  SliverToBoxAdapter _sectionHeader(
+    BuildContext context,
+    String title, {
+    VoidCallback? onShowAll,
+  }) {
+    final l10n = AppLocalizations.of(context);
     return SliverToBoxAdapter(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-        child: Text(
-          title,
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-            color: Theme.of(context).colorScheme.onSurface,
-          ),
+        padding: const EdgeInsets.fromLTRB(16, 10, 12, 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+            ),
+            if (onShowAll != null)
+              TextButton(onPressed: onShowAll, child: Text(l10n.tr('showAll'))),
+          ],
         ),
       ),
     );

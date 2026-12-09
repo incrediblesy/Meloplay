@@ -47,4 +47,21 @@ class ThemeColors {
       _ext(context).secondaryColor;
 
   static bool isAmoled(BuildContext context) => _ext(context).amoledBlack;
+
+  static Color surfaceSubtle(BuildContext context) =>
+      _ext(context).surfaceSubtle;
+
+  static Color surfaceRaised(BuildContext context) =>
+      _ext(context).surfaceRaised;
+
+  static Color onSurfaceMuted(BuildContext context) =>
+      _ext(context).onSurfaceMuted;
+
+  static Color artworkScrim(BuildContext context) => _ext(context).artworkScrim;
+
+  static Color activeTrackSurface(BuildContext context) =>
+      _ext(context).activeTrackSurface;
+
+  static Color dividerSubtle(BuildContext context) =>
+      _ext(context).dividerSubtle;
 }

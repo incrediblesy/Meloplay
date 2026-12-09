@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -7,9 +6,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
-import 'package:meloplay/src/core/helpers/audio_metadata_reader.dart';
 import 'package:meloplay/src/core/helpers/lrc_parser.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/services/lyrics_resolver.dart';
 import 'package:meloplay/src/core/services/storage/app_storage.dart';
 import 'package:meloplay/src/core/services/storage/hive_box.dart';
 import 'package:meloplay/src/core/services/online_lyrics_service.dart';
@@ -33,15 +32,15 @@ class PlayerLyricsView extends StatefulWidget {
 }
 
 class _PlayerLyricsViewState extends State<PlayerLyricsView> {
-  static const String _instrumentalMarker = '__INSTRUMENTAL__';
-
   final ScrollController _scrollController = ScrollController();
   final OnlineLyricsService _onlineService = OnlineLyricsService();
+  late final LyricsResolver _resolver;
 
   List<LrcLine> _lines = const [];
   List<GlobalKey> _lineKeys = const [];
   String? _plainLyrics;
   String? _sourceKey;
+  LyricsSourceType _sourceType = LyricsSourceType.none;
   bool _isInstrumental = false;
   bool _isLoading = true;
   bool _isFetchingOnline = false;
@@ -54,14 +53,14 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
   bool _userScrolling = false;
   Timer? _userScrollCooldownTimer;
 
-  String get _storageKey => 'custom_lyrics_${widget.song.id}';
   String get _offsetStorageKey => 'lyrics_offset_ms_${widget.song.id}';
 
   @override
   void initState() {
     super.initState();
-    if (sl.isRegistered<AppStorage>()) {
-      final storage = sl<AppStorage>();
+    final storage = sl.isRegistered<AppStorage>() ? sl<AppStorage>() : null;
+    _resolver = LyricsResolver(storage: storage, onlineService: _onlineService);
+    if (storage != null) {
       _fontScale = storage
           .getValue<double>(HiveBox.lyricsFontScaleKey, defaultValue: 1.0)
           .clamp(0.85, 1.35);
@@ -134,135 +133,75 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
 
     setState(() {
       _isLoading = true;
-      _isFetchingOnline = forceOnline;
+      _isFetchingOnline =
+          forceOnline && _resolver.getPolicy() != OnlineLyricsPolicy.off;
       _errorMessage = null;
       _lastActiveIndex = -1;
       _offsetMs = savedOffset.clamp(-10000, 10000);
     });
 
-    if (!forceOnline) {
-      // 1. Sidecar .lrc file (highest priority, 100% offline).
-      final sidecar = await LrcParser.loadSidecar(song.data);
-      if (!mounted || epoch != _loadEpoch) return;
-      if (sidecar.isNotEmpty) {
-        setState(() {
-          _lines = sidecar;
-          _plainLyrics = null;
-          _sourceKey = 'lyricsSourceSidecar';
-          _isInstrumental = false;
-          _isLoading = false;
-        });
-        return;
-      }
+    final resolution = await _resolver.resolve(song, forceOnline: forceOnline);
+    if (!mounted || epoch != _loadEpoch) return;
 
-      // 2. Embedded audio lyrics (MP3 USLT/SYLT, FLAC/OGG Vorbis, M4A ©lyr).
-      final embedded = await AudioMetadataReader.readLyricsFromFile(song.data);
-      if (!mounted || epoch != _loadEpoch) return;
-      if (embedded != null && !embedded.isEmpty) {
-        setState(() {
-          _lines = embedded.syncedLines;
-          _plainLyrics = embedded.hasSynced ? null : embedded.plainText?.trim();
-          _sourceKey = 'lyricsSourceEmbedded';
-          _isInstrumental = false;
-          _isLoading = false;
-        });
-        return;
-      }
+    setState(() {
+      _lines = resolution.lines;
+      _plainLyrics = resolution.plainText;
+      _sourceType = resolution.sourceType;
+      _sourceKey = resolution.sourceLocalizationKey;
+      _isInstrumental = resolution.isInstrumental;
+      _errorMessage = resolution.errorMessage;
+      _isLoading = false;
+      _isFetchingOnline = false;
+    });
+  }
 
-      // 3. Cached or user-edited lyrics in local Hive storage.
-      if (sl.isRegistered<AppStorage>()) {
-        final saved = sl<AppStorage>().getNullable<String>(_storageKey);
-        if (saved != null && saved.trim().isNotEmpty) {
-          if (saved.trim() == _instrumentalMarker) {
-            setState(() {
-              _lines = const [];
-              _plainLyrics = null;
-              _sourceKey = 'lyricsSourceCached';
-              _isInstrumental = true;
-              _isLoading = false;
-            });
-            return;
-          }
-          final parsed = LrcParser.parse(saved);
-          setState(() {
-            _lines = parsed;
-            _plainLyrics = parsed.isEmpty ? saved.trim() : null;
-            _sourceKey = 'lyricsSourceCached';
-            _isInstrumental = false;
-            _isLoading = false;
-          });
-          return;
-        }
-      }
-    }
+  Future<void> _resetUserOverride() async {
+    await _resolver.clearUserOverride(widget.song.id);
+    if (!mounted) return;
+    await _loadLyrics();
+  }
 
-    setState(() => _isFetchingOnline = true);
-
+  Future<void> _searchCandidatesAndPick() async {
+    if (_resolver.getPolicy() == OnlineLyricsPolicy.off) return;
+    final epoch = ++_loadEpoch;
+    final song = widget.song;
+    setState(() {
+      _isLoading = true;
+      _isFetchingOnline = true;
+      _errorMessage = null;
+    });
     try {
-      final result = await _onlineService.fetchLyrics(
+      final candidates = await _onlineService.searchCandidates(
         title: song.title,
         artist: song.artist,
         album: song.album,
         durationMs: song.duration,
       );
       if (!mounted || epoch != _loadEpoch) return;
-
-      if (result == null || result.isEmpty) {
+      if (candidates.isEmpty) {
         setState(() {
           _lines = const [];
           _plainLyrics = null;
+          _sourceType = LyricsSourceType.none;
+          _sourceKey = null;
           _isInstrumental = false;
           _isLoading = false;
           _isFetchingOnline = false;
         });
         return;
       }
-
-      if (result.hasSynced) {
-        final parsed = LrcParser.parse(result.syncedLyrics!);
-        if (parsed.isNotEmpty) {
-          if (sl.isRegistered<AppStorage>()) {
-            await sl<AppStorage>().setValue(_storageKey, result.syncedLyrics!);
-          }
-          if (!mounted || epoch != _loadEpoch) return;
-          setState(() {
-            _lines = parsed;
-            _plainLyrics = null;
-            _sourceKey = 'lyricsSourceOnline';
-            _isInstrumental = false;
-            _isLoading = false;
-            _isFetchingOnline = false;
-          });
-          return;
-        }
-      }
-
-      if (result.hasPlain) {
-        final plain = result.plainLyrics!.trim();
-        if (sl.isRegistered<AppStorage>()) {
-          await sl<AppStorage>().setValue(_storageKey, plain);
-        }
+      if (candidates.length == 1) {
+        final applied = await _resolver.applySelectedCandidate(
+          song.id,
+          candidates.first.result,
+        );
         if (!mounted || epoch != _loadEpoch) return;
         setState(() {
-          _lines = const [];
-          _plainLyrics = plain;
-          _sourceKey = 'lyricsSourceOnline';
-          _isInstrumental = false;
-          _isLoading = false;
-          _isFetchingOnline = false;
-        });
-        return;
-      }
-
-      if (result.instrumental) {
-        if (sl.isRegistered<AppStorage>()) {
-          await sl<AppStorage>().setValue(_storageKey, _instrumentalMarker);
-        }
-        if (!mounted || epoch != _loadEpoch) return;
-        setState(() {
-          _lines = const [];
-          _plainLyrics = null;
-          _isInstrumental = true;
+          _lines = applied.lines;
+          _plainLyrics = applied.plainText;
+          _sourceType = applied.sourceType;
+          _sourceKey = applied.sourceLocalizationKey;
+          _isInstrumental = applied.isInstrumental;
           _isLoading = false;
           _isFetchingOnline = false;
         });
@@ -272,6 +211,48 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
       setState(() {
         _isLoading = false;
         _isFetchingOnline = false;
+      });
+      final l10n = AppLocalizations.of(context);
+      final chosen = await showAppBottomSheet<OnlineLyricsResult>(
+        context: context,
+        title: l10n.tr('selectLyricsMatch'),
+        subtitle: song.title,
+        builder: (sheetCtx) => ListView.separated(
+          shrinkWrap: true,
+          itemCount: candidates.length.clamp(0, 8),
+          separatorBuilder: (_, _) => const Divider(height: 1),
+          itemBuilder: (_, idx) {
+            final cand = candidates[idx].result;
+            final typeLabel = cand.hasSynced
+                ? l10n.tr('syncedLyrics')
+                : (cand.instrumental
+                      ? l10n.tr('instrumentalTrack')
+                      : l10n.tr('unsyncedLyrics'));
+            final durText = cand.durationSeconds != null
+                ? ' · ${cand.durationSeconds! ~/ 60}:${(cand.durationSeconds! % 60).toString().padLeft(2, '0')}'
+                : '';
+            return ListTile(
+              title: Text(cand.trackName ?? song.title),
+              subtitle: Text(
+                '${cand.artistName ?? song.artist ?? ''} · $typeLabel$durText',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              onTap: () => Navigator.of(sheetCtx).pop(cand),
+            );
+          },
+        ),
+      );
+      if (chosen == null || !mounted || epoch != _loadEpoch) return;
+      final applied = await _resolver.applySelectedCandidate(song.id, chosen);
+      if (!mounted || epoch != _loadEpoch) return;
+      setState(() {
+        _lines = applied.lines;
+        _plainLyrics = applied.plainText;
+        _sourceType = applied.sourceType;
+        _sourceKey = applied.sourceLocalizationKey;
+        _isInstrumental = applied.isInstrumental;
+        _errorMessage = null;
       });
     } on OnlineLyricsException catch (e) {
       if (!mounted || epoch != _loadEpoch) return;
@@ -286,7 +267,6 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
   Future<void> _openEditorSheet() async {
     final l10n = AppLocalizations.of(context);
     final targetSongId = widget.song.id;
-    final targetStorageKey = _storageKey;
     final initialText =
         _plainLyrics ??
         _lines
@@ -307,19 +287,17 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
 
     var content = savedContent;
     if (!content.contains('\n') && content.toLowerCase().endsWith('.lrc')) {
-      final file = File(content);
-      if (!await file.exists()) {
+      try {
+        content = await LrcParser.readBoundedImportFile(content);
+      } on LrcImportException {
         if (mounted) {
           AppSnackBar.show(
             context,
-            AppLocalizations.of(context).tr('lrcFileNotFound'),
+            AppLocalizations.of(context).tr('lyricsTooLargeOrInvalid'),
             isError: true,
           );
         }
         return;
-      }
-      try {
-        content = await file.readAsString();
       } catch (_) {
         if (mounted) {
           AppSnackBar.show(
@@ -330,16 +308,25 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
         }
         return;
       }
+    } else if (content.length > LrcParser.maxDecodedChars) {
+      if (mounted) {
+        AppSnackBar.show(
+          context,
+          AppLocalizations.of(context).tr('lyricsTooLargeOrInvalid'),
+          isError: true,
+        );
+      }
+      return;
     }
 
     final parsed = LrcParser.parse(content);
-    if (sl.isRegistered<AppStorage>()) {
-      await sl<AppStorage>().setValue(targetStorageKey, content);
-    }
+    await _resolver.saveUserOverride(targetSongId, content);
     if (!mounted || widget.song.id != targetSongId) return;
     setState(() {
       _lines = parsed;
       _plainLyrics = parsed.isEmpty ? content : null;
+      _sourceType = LyricsSourceType.userOverride;
+      _sourceKey = 'lyricsSourceUserOverride';
       _isInstrumental = false;
       _errorMessage = null;
       _lastActiveIndex = -1;
@@ -432,6 +419,24 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
     );
   }
 
+  Widget _buildCompactActionIcon({
+    required VoidCallback onPressed,
+    required Widget icon,
+    required String tooltip,
+  }) {
+    return IconButton(
+      onPressed: onPressed,
+      icon: icon,
+      tooltip: tooltip,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+      visualDensity: VisualDensity.compact,
+      style: IconButton.styleFrom(
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+    );
+  }
+
   Widget _buildActionBar(
     BuildContext context, {
     String? badge,
@@ -440,22 +445,27 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 12, 2),
+      padding: const EdgeInsets.fromLTRB(16, 0, 12, 2),
       child: Row(
         children: [
           if (badge != null)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: colorScheme.onSurface.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                badge,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: colorScheme.onSurface.withValues(alpha: 0.7),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 140),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: colorScheme.onSurface.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  badge,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: colorScheme.onSurface.withValues(alpha: 0.7),
+                  ),
                 ),
               ),
             )
@@ -529,56 +539,79 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
                 ],
               ),
             ),
-          const Spacer(),
-          IconButton(
-            onPressed: _cycleFontScale,
-            icon: const Icon(Icons.format_size_rounded, size: 18),
-            tooltip: l10n.tr('lyricsFontSize'),
-            visualDensity: VisualDensity.compact,
-          ),
-          IconButton(
-            onPressed: _toggleAlignment,
-            icon: Icon(
-              _centered
-                  ? Icons.format_align_center_rounded
-                  : Icons.format_align_left_rounded,
-              size: 18,
+          const SizedBox(width: 6),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildCompactActionIcon(
+                      onPressed: _cycleFontScale,
+                      icon: const Icon(Icons.format_size_rounded, size: 18),
+                      tooltip: l10n.tr('lyricsFontSize'),
+                    ),
+                    _buildCompactActionIcon(
+                      onPressed: _toggleAlignment,
+                      icon: Icon(
+                        _centered
+                            ? Icons.format_align_center_rounded
+                            : Icons.format_align_left_rounded,
+                        size: 18,
+                      ),
+                      tooltip: l10n.tr('lyricsAlignment'),
+                    ),
+                    if (_lines.isNotEmpty ||
+                        (_plainLyrics?.isNotEmpty ?? false))
+                      _buildCompactActionIcon(
+                        onPressed: _shareLyricsExcerpt,
+                        icon: const Icon(Icons.share_rounded, size: 18),
+                        tooltip: l10n.tr('shareLyrics'),
+                      ),
+                    if (_sourceType == LyricsSourceType.userOverride)
+                      _buildCompactActionIcon(
+                        onPressed: () {
+                          HapticFeedback.selectionClick();
+                          _resetUserOverride();
+                        },
+                        icon: Icon(
+                          Icons.restart_alt_rounded,
+                          size: 19,
+                          color: colorScheme.primary,
+                        ),
+                        tooltip: l10n.tr('resetLyricsOverride'),
+                      ),
+                    if (_resolver.getPolicy() != OnlineLyricsPolicy.off)
+                      _buildCompactActionIcon(
+                        onPressed: () {
+                          HapticFeedback.selectionClick();
+                          _searchCandidatesAndPick();
+                        },
+                        icon: Icon(
+                          Icons.refresh_rounded,
+                          size: 19,
+                          color: colorScheme.onSurface.withValues(alpha: 0.72),
+                        ),
+                        tooltip: l10n.tr('searchOnlineLyrics'),
+                      ),
+                    _buildCompactActionIcon(
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        _openEditorSheet();
+                      },
+                      icon: Icon(
+                        Icons.edit_note_rounded,
+                        size: 20,
+                        color: colorScheme.onSurface.withValues(alpha: 0.72),
+                      ),
+                      tooltip: l10n.tr('attachLrc'),
+                    ),
+                  ],
+                ),
+              ),
             ),
-            tooltip: l10n.tr('lyricsAlignment'),
-            visualDensity: VisualDensity.compact,
-          ),
-          if (_lines.isNotEmpty || (_plainLyrics?.isNotEmpty ?? false))
-            IconButton(
-              onPressed: _shareLyricsExcerpt,
-              icon: const Icon(Icons.share_rounded, size: 18),
-              tooltip: l10n.tr('shareLyrics'),
-              visualDensity: VisualDensity.compact,
-            ),
-          IconButton(
-            onPressed: () {
-              HapticFeedback.selectionClick();
-              _loadLyrics(forceOnline: true);
-            },
-            icon: Icon(
-              Icons.refresh_rounded,
-              size: 19,
-              color: colorScheme.onSurface.withValues(alpha: 0.72),
-            ),
-            tooltip: l10n.tr('searchOnline'),
-            visualDensity: VisualDensity.compact,
-          ),
-          IconButton(
-            onPressed: () {
-              HapticFeedback.selectionClick();
-              _openEditorSheet();
-            },
-            icon: Icon(
-              Icons.edit_note_rounded,
-              size: 20,
-              color: colorScheme.onSurface.withValues(alpha: 0.72),
-            ),
-            tooltip: l10n.tr('attachLrc'),
-            visualDensity: VisualDensity.compact,
           ),
         ],
       ),
@@ -627,6 +660,7 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
     }
 
     if (_lines.isEmpty && _plainLyrics == null) {
+      final canOnline = _resolver.getPolicy() != OnlineLyricsPolicy.off;
       return EmptyStateView(
         icon: _errorMessage != null
             ? Icons.wifi_off_rounded
@@ -640,11 +674,16 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
           runSpacing: 8,
           alignment: WrapAlignment.center,
           children: [
-            FilledButton.icon(
-              onPressed: () => _loadLyrics(forceOnline: true),
-              icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: Text(l10n.tr('retry')),
-            ),
+            if (canOnline)
+              FilledButton.icon(
+                onPressed: _searchCandidatesAndPick,
+                icon: const Icon(Icons.search_rounded, size: 18),
+                label: Text(
+                  _errorMessage != null
+                      ? l10n.tr('retry')
+                      : l10n.tr('searchOnlineLyrics'),
+                ),
+              ),
             FilledButton.tonalIcon(
               onPressed: _openEditorSheet,
               icon: const Icon(Icons.edit_note_rounded, size: 18),

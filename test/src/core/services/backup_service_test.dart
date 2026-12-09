@@ -2,7 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meloplay/src/core/services/storage/backup_service.dart';
 import 'package:meloplay/src/core/services/storage/hive_box.dart';
 import 'package:meloplay/src/core/services/storage/playlist_db.dart';
+import 'package:meloplay/src/core/services/storage/storage_mutation_coordinator.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
+import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
 import '../../../helpers/fake_storage.dart';
@@ -57,6 +59,15 @@ class _InMemoryPlaylistDB implements PlaylistDB {
     _songs[id] = [];
     return id;
   }
+
+  @override
+  Future<int> createPlaylistWithMetadata(
+    String name, {
+    String description = '',
+    String? coverPath,
+    bool isPinned = false,
+    int pinOrder = 0,
+  }) => createPlaylist(name);
 
   @override
   Future<bool> addToPlaylist(int playlistId, SongModel song) async {
@@ -624,6 +635,71 @@ void main() {
 
       // Second call is idempotent no-op.
       expect(await service.recoverPendingRestore(), isFalse);
+    });
+
+    test('shared StorageMutationCoordinator serializes concurrent BackupService instances and SongRepository writes', () async {
+      final storage = FakeAppStorage();
+      final db = _InMemoryPlaylistDB();
+      final coordinator = StorageMutationCoordinator();
+      final repo = SongRepository(
+        storage: storage,
+        audioQuery: MediaLibrary(),
+        playlistDb: db,
+        coordinator: coordinator,
+      );
+      final serviceA = BackupService(
+        storage: storage,
+        playlistDb: db,
+        coordinator: coordinator,
+        loadLibrarySongs: () async => const [],
+      );
+      final serviceB = BackupService(
+        storage: storage,
+        playlistDb: db,
+        coordinator: coordinator,
+        loadLibrarySongs: () async => const [],
+      );
+
+      final backupJsonA = BackupService.encodeBackup(
+        const BackupPayload(
+          version: 1,
+          exportedAt: '2026-12-09T12:00:00.000Z',
+          favoriteIds: ['1'],
+          playCounts: {'1': 5},
+          settings: {},
+          playlists: [],
+        ),
+      );
+      final backupJsonB = BackupService.encodeBackup(
+        const BackupPayload(
+          version: 1,
+          exportedAt: '2026-12-09T12:01:00.000Z',
+          favoriteIds: ['2'],
+          playCounts: {'2': 3},
+          settings: {},
+          playlists: [],
+        ),
+      );
+
+      await Future.wait([
+        serviceA.restoreFromJson(backupJsonA, mode: BackupRestoreMode.replace),
+        repo.incrementPlayCount('1'),
+        serviceB.restoreFromJson(backupJsonB, mode: BackupRestoreMode.merge),
+      ]);
+
+      expect(
+        storage.getValue<List<dynamic>>(
+          HiveBox.favoriteSongsKey,
+          defaultValue: const [],
+        ),
+        containsAll(['1', '2']),
+      );
+      final counts = storage.getValue<Map<dynamic, dynamic>>(
+        HiveBox.playCountsKey,
+        defaultValue: const {},
+      );
+      expect(counts['1'], anyOf(5, 6));
+      expect(counts['2'], 3);
     });
   });
 }

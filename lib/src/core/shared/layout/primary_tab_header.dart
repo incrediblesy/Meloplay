@@ -4,20 +4,27 @@ import 'package:meloplay/src/core/l10n/app_localizations.dart';
 /// Shared 50dp top header for primary navigation tabs (`Home`, `Library`,
 /// `Playlists`, `Search`) matching [AppBarTheme.toolbarHeight].
 class PrimaryTabHeader extends StatelessWidget {
-  const PrimaryTabHeader({super.key, required this.title, this.onOpenSettings});
+  const PrimaryTabHeader({
+    super.key,
+    required this.title,
+    this.onOpenSettings,
+    this.trailingAction,
+  });
 
   final String title;
   final VoidCallback? onOpenSettings;
+  final Widget? trailingAction;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
+    final hasTrailing = trailingAction != null || onOpenSettings != null;
 
     return SizedBox(
       height: 50,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 0, onOpenSettings != null ? 4 : 16, 0),
+        padding: EdgeInsets.fromLTRB(16, 0, hasTrailing ? 4 : 16, 0),
         child: Row(
           children: [
             Expanded(
@@ -33,6 +40,7 @@ class PrimaryTabHeader extends StatelessWidget {
                 ),
               ),
             ),
+            ?trailingAction,
             if (onOpenSettings != null)
               IconButton(
                 icon: const Icon(Icons.settings_outlined),

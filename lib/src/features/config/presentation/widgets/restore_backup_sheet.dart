@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/services/native_file_picker.dart';
@@ -29,32 +30,55 @@ class RestoreBackupSheetContent extends StatefulWidget {
 class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
   final TextEditingController _controller = TextEditingController();
   bool _isLoading = false;
+  bool _isPreviewLoading = false;
+  int _previewGeneration = 0;
   BackupRestoreMode _mode = BackupRestoreMode.merge;
   BackupRestorePreview? _preview;
 
+  BackupService get _backupService =>
+      sl.isRegistered<BackupService>() ? sl<BackupService>() : BackupService();
+
   @override
   void dispose() {
+    _previewGeneration++;
     _controller.dispose();
     super.dispose();
   }
 
   Future<void> _updatePreview() async {
+    final generation = ++_previewGeneration;
     final input = _controller.text.trim();
+    final mode = _mode;
     if (!input.startsWith('{')) {
-      if (_preview != null && mounted) {
-        setState(() => _preview = null);
+      if (mounted) {
+        setState(() {
+          _preview = null;
+          _isPreviewLoading = false;
+        });
       }
       return;
     }
+    if (mounted) {
+      setState(() => _isPreviewLoading = true);
+    }
     try {
-      final preview = await BackupService().previewFromJson(input, mode: _mode);
-      if (mounted && _controller.text.trim() == input) {
-        setState(() => _preview = preview);
+      final preview = await _backupService.previewFromJson(input, mode: mode);
+      if (!mounted ||
+          generation != _previewGeneration ||
+          _controller.text.trim() != input ||
+          _mode != mode) {
+        return;
       }
+      setState(() {
+        _preview = preview;
+        _isPreviewLoading = false;
+      });
     } catch (_) {
-      if (mounted && _preview != null) {
-        setState(() => _preview = null);
-      }
+      if (!mounted || generation != _previewGeneration) return;
+      setState(() {
+        _preview = null;
+        _isPreviewLoading = false;
+      });
     }
   }
 
@@ -86,9 +110,31 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
   }
 
   Future<void> _restore() async {
-    if (_isLoading) return;
+    if (_isLoading || _isPreviewLoading) return;
     final input = _controller.text.trim();
     if (input.isEmpty) return;
+
+    if (_mode == BackupRestoreMode.replace) {
+      final l10n = AppLocalizations.of(context);
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(l10n.tr('replaceBackup')),
+          content: Text(l10n.tr('replaceBackupConfirm')),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(l10n.tr('cancel')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(l10n.tr('restore')),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
 
     setState(() => _isLoading = true);
     try {
@@ -105,10 +151,16 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
           }
           return;
         }
+        final fileLength = await file.length();
+        if (fileLength > BackupService.maxBackupBytes) {
+          throw const FormatException(
+            'Backup file exceeds maximum supported size',
+          );
+        }
         rawJson = await file.readAsString();
       }
 
-      final summary = await BackupService().restoreFromJson(
+      final summary = await _backupService.restoreFromJson(
         rawJson,
         mode: _mode,
       );
@@ -166,7 +218,14 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final canRestore = !_isLoading && _controller.text.trim().isNotEmpty;
+    final input = _controller.text.trim();
+    final isJsonInput = input.startsWith('{');
+    final hasValidPreview = !isJsonInput || _preview != null;
+    final canRestore =
+        !_isLoading &&
+        !_isPreviewLoading &&
+        input.isNotEmpty &&
+        hasValidPreview;
 
     return Column(
       mainAxisSize: MainAxisSize.min,

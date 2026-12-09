@@ -4,6 +4,7 @@ import 'package:meloplay/src/core/services/storage/app_storage.dart';
 import 'package:meloplay/src/core/services/storage/backup_service.dart';
 import 'package:meloplay/src/core/services/audio/music_player.dart';
 import 'package:meloplay/src/core/services/storage/playlist_db.dart';
+import 'package:meloplay/src/core/services/storage/storage_mutation_coordinator.dart';
 import 'package:meloplay/src/features/config/bloc/equalizer/equalizer_cubit.dart';
 import 'package:meloplay/src/features/config/bloc/locale/locale_cubit.dart';
 import 'package:meloplay/src/features/config/bloc/scan/scan_cubit.dart';
@@ -33,8 +34,20 @@ void init({required AppStorage storage, required PlaylistDB playlistDb}) {
 
   sl.registerSingleton<AppStorage>(storage);
   sl.registerSingleton<PlaylistDB>(playlistDb);
+  sl.registerLazySingleton<StorageMutationCoordinator>(
+    () => StorageMutationCoordinator(),
+  );
   sl.registerLazySingleton<BackupService>(
-    () => BackupService(storage: sl(), playlistDb: sl()),
+    () => BackupService(
+      storage: sl(),
+      playlistDb: sl(),
+      coordinator: sl(),
+      onDataChanged: () {
+        if (sl.isRegistered<SongRepository>()) {
+          sl<SongRepository>().notifyExternalDataChanged();
+        }
+      },
+    ),
   );
 
   /// -----------------------
@@ -65,7 +78,12 @@ void init({required AppStorage storage, required PlaylistDB playlistDb}) {
     () => HomeRepository(audioQuery: sl(), storage: sl(), libraryIndex: sl()),
   );
   sl.registerLazySingleton(
-    () => SongRepository(storage: sl(), audioQuery: sl(), playlistDb: sl()),
+    () => SongRepository(
+      storage: sl(),
+      audioQuery: sl(),
+      playlistDb: sl(),
+      coordinator: sl(),
+    ),
   );
   sl.registerLazySingleton(
     () => SearchRepository(audioQuery: sl(), storage: sl(), libraryIndex: sl()),

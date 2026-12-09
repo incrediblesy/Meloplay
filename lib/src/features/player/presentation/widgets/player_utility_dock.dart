@@ -48,9 +48,8 @@ class PlayerUtilityDock extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       decoration: BoxDecoration(
-        color: ThemeColors.cardSurface(context),
+        color: ThemeColors.surfaceSubtle(context),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: ThemeColors.borderColor(context)),
       ),
       child: Row(
         children: [

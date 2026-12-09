@@ -284,5 +284,47 @@ void main() {
         throwsA(isA<FormatException>()),
       );
     });
+
+    test('exact ABI classification prevents x86->x86_64 and armeabi->armeabi-v7a false matches', () {
+      const assets = [
+        {
+          'name': 'meloplay-v2.4.1-x86_64.apk',
+          'browser_download_url': 'https://example.com/x86_64.apk',
+        },
+        {
+          'name': 'meloplay-v2.4.1-armeabi-v7a.apk',
+          'browser_download_url': 'https://example.com/armeabi-v7a.apk',
+        },
+        {
+          'name': 'meloplay-v2.4.1-custom-unknown-abi.apk',
+          'browser_download_url': 'https://example.com/unknown.apk',
+        },
+      ];
+
+      expect(
+        UpdateCheckService.selectBestApkUrl(assets, const ['x86']),
+        isNull,
+      );
+      expect(
+        UpdateCheckService.selectBestApkUrl(assets, const ['armeabi']),
+        isNull,
+      );
+      expect(
+        UpdateCheckService.selectBestApkUrl(assets, const ['armeabi-v7a']),
+        'https://example.com/armeabi-v7a.apk',
+      );
+      expect(
+        UpdateCheckService.selectBestApkUrl(assets, const ['x86_64']),
+        'https://example.com/x86_64.apk',
+      );
+      expect(UpdateCheckService.isValidSemVerTag('v2.5.0-beta.1'), isFalse);
+      expect(
+        UpdateCheckService.isValidSemVerTag(
+          'v2.5.0-beta.1',
+          allowPrerelease: true,
+        ),
+        isTrue,
+      );
+    });
   });
 }

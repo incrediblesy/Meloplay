@@ -51,15 +51,23 @@ class UpdateCheckService {
   static const String _userAgent =
       'Meloplay-UpdateCheck (https://github.com/incrediblesy/Meloplay)';
 
-  static const List<String> _knownAbiMarkers = [
-    'arm64-v8a',
+  /// Ordered longest-first so shorter ABI tokens (e.g. `x86`, `armeabi`)
+  /// never match longer tokens (`x86_64`, `armeabi-v7a`).
+  static const List<String> _canonicalAbis = [
     'armeabi-v7a',
-    'armeabi',
-    'arm64',
+    'arm64-v8a',
     'x86_64',
+    'mips64',
+    'riscv64',
+    'armeabi',
     'x86',
     'mips',
   ];
+
+  static final RegExp _legacyUniversalVersionApk = RegExp(
+    r'^meloplay-v\d+\.\d+\.\d+\.apk$',
+    caseSensitive: false,
+  );
 
   static Future<String> _defaultCurrentVersion() async {
     final info = await PackageInfo.fromPlatform();
@@ -92,13 +100,54 @@ class UpdateCheckService {
     final uri = Uri.tryParse(url);
     if (uri == null || uri.scheme != 'https') return false;
     if (uri.userInfo.isNotEmpty) return false;
+    if (uri.hasPort && uri.port != 443) return false;
     if (uri.host.toLowerCase() != 'github.com') return false;
     return uri.path.toLowerCase().startsWith(_officialRepoPrefix);
   }
 
   /// Returns `true` when [raw] is a valid SemVer release tag (e.g. `v2.3.1`).
-  static bool isValidSemVerTag(String raw) =>
-      _semVerTagPattern.hasMatch(raw.trim());
+  static bool isValidSemVerTag(String raw, {bool allowPrerelease = false}) {
+    final trimmed = raw.trim();
+    if (!_semVerTagPattern.hasMatch(trimmed)) return false;
+    if (!allowPrerelease && trimmed.split('+').first.contains('-')) {
+      return false;
+    }
+    return true;
+  }
+
+  /// Extracts a canonical Android ABI from an APK filename anchored to the
+  /// `.apk` suffix, or `null` if the filename does not specify a recognized ABI.
+  static String? extractApkAbi(String filename) {
+    final lower = filename.trim().toLowerCase();
+    if (!_safeApkNamePattern.hasMatch(lower)) return null;
+    final stem = lower.substring(0, lower.length - 4);
+    for (final abi in _canonicalAbis) {
+      if (stem == abi || stem.endsWith('-$abi') || stem.endsWith('_$abi')) {
+        return abi;
+      }
+    }
+    if (stem == 'arm64' || stem.endsWith('-arm64') || stem.endsWith('_arm64')) {
+      return 'arm64-v8a';
+    }
+    return null;
+  }
+
+  /// Returns `true` only for explicitly labeled universal APKs or documented
+  /// legacy universal release filenames.
+  static bool isExplicitUniversalApk(String filename) {
+    final lower = filename.trim().toLowerCase();
+    if (!_safeApkNamePattern.hasMatch(lower)) return false;
+    final stem = lower.substring(0, lower.length - 4);
+    if (stem == 'universal' ||
+        stem.endsWith('-universal') ||
+        stem.endsWith('_universal')) {
+      return true;
+    }
+    if (lower == 'app-release.apk' || lower == 'meloplay-release.apk') {
+      return true;
+    }
+    return _legacyUniversalVersionApk.hasMatch(lower);
+  }
 
   /// Selects the best matching APK download URL from GitHub Release [assets]
   /// for the device's [supportedAbis] priority list.
@@ -107,7 +156,7 @@ class UpdateCheckService {
     List<String> supportedAbis, {
     bool requireOfficialHost = false,
   }) {
-    final apks = <(String name, String url)>[];
+    final apks = <(String name, String url, String? abi)>[];
     for (final asset in assets) {
       if (asset is Map<String, dynamic>) {
         final name = (asset['name'] as String?)?.trim().toLowerCase() ?? '';
@@ -116,7 +165,7 @@ class UpdateCheckService {
             url != null &&
             url.isNotEmpty) {
           if (requireOfficialHost && !isTrustedOfficialUrl(url)) continue;
-          apks.add((name, url));
+          apks.add((name, url, extractApkAbi(name)));
         }
       }
     }
@@ -126,18 +175,16 @@ class UpdateCheckService {
       final abi = rawAbi.trim().toLowerCase();
       if (abi.isEmpty) continue;
       for (final apk in apks) {
-        if (apk.$1.contains(abi) ||
-            (abi == 'arm64-v8a' && apk.$1.contains('arm64'))) {
+        if (apk.$3 == abi) {
           return apk.$2;
         }
       }
     }
 
     for (final apk in apks) {
-      final isUniversal =
-          apk.$1.contains('universal') ||
-          !_knownAbiMarkers.any((marker) => apk.$1.contains(marker));
-      if (isUniversal) return apk.$2;
+      if (apk.$3 == null && isExplicitUniversalApk(apk.$1)) {
+        return apk.$2;
+      }
     }
 
     // No compatible ABI or universal APK found — return null so the UI opens
@@ -174,7 +221,10 @@ class UpdateCheckService {
   /// Returns [AppUpdateInfo] if a newer GitHub release is available, or `null`
   /// if already up to date (or if the check fails silently when [throwOnError]
   /// is false).
-  Future<AppUpdateInfo?> checkForUpdate({bool throwOnError = false}) async {
+  Future<AppUpdateInfo?> checkForUpdate({
+    bool throwOnError = false,
+    bool allowPrerelease = false,
+  }) async {
     final client = _httpClientFactory();
     client.connectionTimeout = _timeout;
     final deadline = Stopwatch()..start();
@@ -187,7 +237,9 @@ class UpdateCheckService {
     }
 
     try {
-      final currentVersion = await _currentVersionProvider();
+      final currentVersion = await _currentVersionProvider().timeout(
+        remaining(),
+      );
       final request = await client.getUrl(_releaseUri).timeout(remaining());
       request.followRedirects = false;
       request.headers.set(HttpHeaders.userAgentHeader, _userAgent);
@@ -198,7 +250,7 @@ class UpdateCheckService {
 
       final response = await request.close().timeout(remaining());
       if (response.statusCode != HttpStatus.ok) {
-        await response.drain<void>();
+        await response.drain<void>().timeout(remaining());
         if (throwOnError) {
           throw HttpException('HTTP ${response.statusCode}', uri: _releaseUri);
         }
@@ -224,7 +276,12 @@ class UpdateCheckService {
 
       final tagName = (decoded['tag_name'] as String?)?.trim() ?? '';
       final htmlUrl = (decoded['html_url'] as String?)?.trim() ?? '';
-      if (tagName.isEmpty || htmlUrl.isEmpty || !isValidSemVerTag(tagName)) {
+      if (!allowPrerelease && decoded['prerelease'] == true) {
+        return null;
+      }
+      if (tagName.isEmpty ||
+          htmlUrl.isEmpty ||
+          !isValidSemVerTag(tagName, allowPrerelease: allowPrerelease)) {
         return null;
       }
 
@@ -237,7 +294,7 @@ class UpdateCheckService {
       String? apkUrl;
       final assets = decoded['assets'];
       if (assets is List) {
-        final abis = await _supportedAbisProvider();
+        final abis = await _supportedAbisProvider().timeout(remaining());
         apkUrl = selectBestApkUrl(
           assets,
           abis,

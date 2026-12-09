@@ -11,19 +11,23 @@ import 'package:meloplay/src/core/helpers/audio_metadata_reader.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/router/app_router.dart';
 import 'package:meloplay/src/core/services/audio/music_player.dart';
+import 'package:meloplay/src/core/services/online_lyrics_service.dart';
+import 'package:meloplay/src/core/services/storage/app_storage.dart';
 import 'package:meloplay/src/core/services/storage/backup_service.dart';
+import 'package:meloplay/src/core/services/storage/hive_box.dart';
 import 'package:meloplay/src/core/services/update_check_service.dart';
+import 'package:meloplay/src/core/shared/layout/themed_scaffold.dart';
 import 'package:meloplay/src/core/shared/sheets/app_bottom_sheet.dart';
 import 'package:meloplay/src/core/shared/sheets/app_update_sheet.dart';
-import 'package:meloplay/src/core/shared/sheets/sleep_timer_dialog.dart';
-import 'package:meloplay/src/core/shared/layout/themed_scaffold.dart';
+import 'package:meloplay/src/core/theme/theme_colors.dart';
 import 'package:meloplay/src/features/config/bloc/locale/locale_cubit.dart';
 import 'package:meloplay/src/features/config/bloc/theme/theme_bloc.dart';
 import 'package:meloplay/src/features/config/presentation/widgets/developer_card.dart';
 import 'package:meloplay/src/features/config/presentation/widgets/error_logs_sheet.dart';
-import 'package:meloplay/src/features/config/presentation/widgets/language_tile.dart';
 import 'package:meloplay/src/features/config/presentation/widgets/restore_backup_sheet.dart';
 import 'package:meloplay/src/features/config/presentation/widgets/settings_group.dart';
+import 'package:meloplay/src/features/config/presentation/widgets/settings_sheets.dart';
+import 'package:meloplay/src/features/home/presentation/views/home_tab_view.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:share_plus/share_plus.dart';
@@ -56,7 +60,7 @@ class _SettingsPageState extends State<SettingsPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _loadPackageInfo();
+    unawaited(_loadPackageInfo());
     unawaited(_loadBatteryOptimizationStatus());
   }
 
@@ -78,9 +82,7 @@ class _SettingsPageState extends State<SettingsPage>
     if (!Platform.isAndroid) return;
     try {
       final granted = await Permission.ignoreBatteryOptimizations.isGranted;
-      if (mounted) {
-        setState(() => _ignoringBatteryOptimizations = granted);
-      }
+      if (mounted) setState(() => _ignoringBatteryOptimizations = granted);
     } catch (_) {}
   }
 
@@ -100,21 +102,9 @@ class _SettingsPageState extends State<SettingsPage>
     }
   }
 
-  Future<void> _showErrorLogsSheet() {
-    final l10n = AppLocalizations.of(context);
-    return showAppBottomSheet<void>(
-      context: context,
-      title: l10n.tr('errorLogs'),
-      subtitle: l10n.tr('errorLogsSub'),
-      builder: (_) => const ErrorLogsSheetContent(),
-    );
-  }
-
   Future<void> _loadPackageInfo() async {
     final info = await PackageInfo.fromPlatform();
-    if (mounted) {
-      setState(() => _packageInfo = info);
-    }
+    if (mounted) setState(() => _packageInfo = info);
   }
 
   Future<void> _launchUrl(String url) async {
@@ -155,9 +145,7 @@ class _SettingsPageState extends State<SettingsPage>
         AppSnackBar.show(context, l10n.tr('updateCheckFailed'), isError: true);
       }
     } finally {
-      if (mounted) {
-        setState(() => _isCheckingUpdates = false);
-      }
+      if (mounted) setState(() => _isCheckingUpdates = false);
     }
   }
 
@@ -221,9 +209,7 @@ class _SettingsPageState extends State<SettingsPage>
         );
       }
     } finally {
-      if (mounted) {
-        setState(() => _isExportingBackup = false);
-      }
+      if (mounted) setState(() => _isExportingBackup = false);
     }
   }
 
@@ -237,234 +223,58 @@ class _SettingsPageState extends State<SettingsPage>
     );
   }
 
+  Future<void> _showErrorLogsSheet() {
+    final l10n = AppLocalizations.of(context);
+    return showAppBottomSheet<void>(
+      context: context,
+      title: l10n.tr('errorLogs'),
+      subtitle: l10n.tr('errorLogsSub'),
+      builder: (_) => const ErrorLogsSheetContent(),
+    );
+  }
+
   ReplayGainMode get _currentReplayGainMode => sl.isRegistered<MusicPlayer>()
       ? sl<MusicPlayer>().replayGainMode
       : ReplayGainMode.off;
 
-  String _replayGainLabel(AppLocalizations l10n, ReplayGainMode mode) {
-    return switch (mode) {
-      ReplayGainMode.off => l10n.tr('replayGainOff'),
-      ReplayGainMode.track => l10n.tr('replayGainTrack'),
-      ReplayGainMode.album => l10n.tr('replayGainAlbum'),
-    };
-  }
+  OnlineLyricsPolicy get _onlineLyricsPolicy => sl.isRegistered<AppStorage>()
+      ? parseOnlineLyricsPolicy(
+          sl<AppStorage>().getNullable<String>(HiveBox.onlineLyricsPolicyKey),
+        )
+      : OnlineLyricsPolicy.manual;
 
-  Future<void> _showReplayGainSheet() {
-    final l10n = AppLocalizations.of(context);
-    final currentMode = _currentReplayGainMode;
+  bool get _autoUpdateCheck => sl.isRegistered<AppStorage>()
+      ? sl<AppStorage>().getValue<bool>(
+          HiveBox.autoUpdateCheckKey,
+          defaultValue: false,
+        )
+      : false;
 
-    return showAppBottomSheet<void>(
-      context: context,
-      title: l10n.tr('replayGain'),
-      subtitle: l10n.tr('replayGainSub'),
-      builder: (sheetContext) {
-        final colorScheme = Theme.of(sheetContext).colorScheme;
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final mode in ReplayGainMode.values)
-              LanguageTile(
-                label: _replayGainLabel(l10n, mode),
-                selected: currentMode == mode,
-                colorScheme: colorScheme,
-                onTap: () async {
-                  if (sl.isRegistered<MusicPlayer>()) {
-                    await sl<MusicPlayer>().setReplayGainMode(mode);
-                  }
-                  if (mounted) setState(() {});
-                  if (sheetContext.mounted) {
-                    Navigator.of(sheetContext).pop();
-                  }
-                },
-              ),
-          ],
-        );
-      },
+  int _visibleHomeSectionsCount() {
+    if (!sl.isRegistered<AppStorage>()) return defaultHomeSectionOrder.length;
+    final rawHidden = sl<AppStorage>().getNullable<List<dynamic>>(
+      HiveBox.homeHiddenSectionsKey,
     );
+    final hiddenCount = rawHidden == null
+        ? 0
+        : rawHidden
+              .map((e) => e.toString())
+              .where(defaultHomeSectionOrder.contains)
+              .toSet()
+              .length;
+    final visible = defaultHomeSectionOrder.length - hiddenCount;
+    return visible > 0 ? visible : defaultHomeSectionOrder.length;
   }
 
-  Future<void> _showPlayerAppearanceSheet() {
-    final l10n = AppLocalizations.of(context);
-    final themeBloc = context.read<ThemeBloc>();
-    return showAppBottomSheet<void>(
-      context: context,
-      title: l10n.tr('playerAppearance'),
-      builder: (sheetContext) {
-        return BlocBuilder<ThemeBloc, ThemeState>(
-          bloc: themeBloc,
-          builder: (context, s) {
-            final colorScheme = Theme.of(context).colorScheme;
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final style in PlayerStyle.values)
-                  LanguageTile(
-                    label: _playerStyleLabel(l10n, style),
-                    selected: s.playerStyle == style,
-                    colorScheme: colorScheme,
-                    onTap: () => themeBloc.add(ChangePlayerStyle(style)),
-                  ),
-                const Divider(height: 16),
-                SwitchListTile(
-                  dense: true,
-                  value: s.playerBackgroundSolid,
-                  onChanged: (v) =>
-                      themeBloc.add(TogglePlayerBackgroundSolid(v)),
-                  title: Text(l10n.tr('solidPlayerBg')),
-                  subtitle: Text(l10n.tr('solidPlayerBgSub')),
-                ),
-                SwitchListTile(
-                  dense: true,
-                  value: s.floatingMiniPlayer,
-                  onChanged: (v) => themeBloc.add(ToggleFloatingMiniPlayer(v)),
-                  title: Text(l10n.tr('floatingMiniPlayer')),
-                  subtitle: Text(l10n.tr('floatingMiniPlayerSub')),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
+  List<({String title, List<SettingsRow> rows})> _buildGroups(
+    BuildContext context,
+    AppLocalizations l10n,
+    ThemeState themeState,
+    String currentLangLabel,
+  ) {
+    final visibleHomeSections = _visibleHomeSectionsCount();
 
-  Future<void> _showInterfaceMotionSheet() {
-    final l10n = AppLocalizations.of(context);
-    final themeBloc = context.read<ThemeBloc>();
-    return showAppBottomSheet<void>(
-      context: context,
-      title: l10n.tr('interfaceAndMotion'),
-      builder: (sheetContext) {
-        return BlocBuilder<ThemeBloc, ThemeState>(
-          bloc: themeBloc,
-          builder: (context, s) {
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SwitchListTile(
-                  dense: true,
-                  value: s.compactDensity,
-                  onChanged: (v) => themeBloc.add(ToggleCompactDensity(v)),
-                  title: Text(l10n.tr('compactDensity')),
-                  subtitle: Text(l10n.tr('compactDensitySub')),
-                ),
-                SwitchListTile(
-                  dense: true,
-                  value: s.reducedMotion,
-                  onChanged: (v) => themeBloc.add(ToggleReducedMotion(v)),
-                  title: Text(l10n.tr('reducedMotion')),
-                  subtitle: Text(l10n.tr('reducedMotionSub')),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Future<void> _showStartupScreenSheet() {
-    final l10n = AppLocalizations.of(context);
-    final themeBloc = context.read<ThemeBloc>();
-    return showAppBottomSheet<void>(
-      context: context,
-      title: l10n.tr('startupScreen'),
-      builder: (sheetContext) {
-        final colorScheme = Theme.of(sheetContext).colorScheme;
-        final current = themeBloc.state.startupDestination;
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            LanguageTile(
-              label: l10n.tr('library'),
-              selected: current != 'home',
-              colorScheme: colorScheme,
-              onTap: () {
-                themeBloc.add(ChangeStartupDestination('library'));
-                Navigator.of(sheetContext).pop();
-              },
-            ),
-            LanguageTile(
-              label: l10n.tr('home'),
-              selected: current == 'home',
-              colorScheme: colorScheme,
-              onTap: () {
-                themeBloc.add(ChangeStartupDestination('home'));
-                Navigator.of(sheetContext).pop();
-              },
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  String _playerStyleLabel(AppLocalizations l10n, PlayerStyle style) {
-    return switch (style) {
-      PlayerStyle.classic => l10n.tr('playerStyleClassic'),
-      PlayerStyle.immersive => l10n.tr('playerStyleImmersive'),
-      PlayerStyle.vinyl => l10n.tr('playerStyleVinyl'),
-    };
-  }
-
-  Future<void> _showLanguageSheet() {
-    final l10n = AppLocalizations.of(context);
-    final currentLocale = context.read<LocaleCubit>().state;
-    final currentCode = currentLocale?.languageCode;
-
-    return showAppBottomSheet<void>(
-      context: context,
-      title: l10n.tr('language'),
-      builder: (sheetContext) {
-        final colorScheme = Theme.of(sheetContext).colorScheme;
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            LanguageTile(
-              label: l10n.tr('languageSystem'),
-              selected: currentCode == null,
-              colorScheme: colorScheme,
-              onTap: () {
-                context.read<LocaleCubit>().setLocale(null);
-                Navigator.of(sheetContext).pop();
-              },
-            ),
-            for (final entry in AppLocalizations.languageNames.entries)
-              LanguageTile(
-                label: entry.value,
-                selected: currentCode == entry.key,
-                colorScheme: colorScheme,
-                onTap: () {
-                  context.read<LocaleCubit>().setLocale(Locale(entry.key));
-                  Navigator.of(sheetContext).pop();
-                },
-              ),
-          ],
-        );
-      },
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final l10n = AppLocalizations.of(context);
-    final currentLangCode = context.watch<LocaleCubit>().state?.languageCode;
-    final currentLangLabel = currentLangCode == null
-        ? l10n.tr('languageSystem')
-        : (AppLocalizations.languageNames[currentLangCode] ?? currentLangCode);
-
-    final themeState = context.watch<ThemeBloc>().state;
-
-    final query = _searchQuery.trim().toLowerCase();
-    bool matches(String groupTitle, SettingsRow row) {
-      if (query.isEmpty) return true;
-      return groupTitle.toLowerCase().contains(query) ||
-          row.title.toLowerCase().contains(query) ||
-          row.subtitle.toLowerCase().contains(query);
-    }
-
-    final groups = <({String title, List<SettingsRow> rows})>[
+    return [
       (
         title: l10n.tr('appearance'),
         rows: [
@@ -472,32 +282,58 @@ class _SettingsPageState extends State<SettingsPage>
             icon: Icons.palette_rounded,
             title: l10n.tr('themes'),
             subtitle: l10n.tr('themesSub'),
+            value: themeModeLabel(l10n, themeState.themeMode),
             onTap: () => Navigator.of(context).pushNamed(AppRouter.themesRoute),
           ),
           SettingsRow(
-            icon: Icons.translate_rounded,
-            title: l10n.tr('language'),
-            subtitle: currentLangLabel,
-            onTap: _showLanguageSheet,
+            icon: Icons.album_rounded,
+            title: l10n.tr('playerAppearance'),
+            value: playerStyleLabel(l10n, themeState.playerStyle),
+            onTap: () =>
+                Navigator.of(context)
+                    .pushNamed(AppRouter.playerAppearanceRoute),
+          ),
+          SettingsRow(
+            icon: Icons.apps_rounded,
+            title: l10n.tr('appIcon'),
+            onTap: () => showAppIconSheet(context),
           ),
           SettingsRow(
             icon: Icons.tune_rounded,
             title: l10n.tr('interfaceAndMotion'),
-            subtitle:
-                '${l10n.tr('compactDensity')} • ${l10n.tr('reducedMotion')}',
-            onTap: _showInterfaceMotionSheet,
+            value: densityLevelLabel(l10n, themeState.densityLevel),
+            onTap: () => showInterfaceMotionSheet(context),
+          ),
+          SettingsRow(
+            icon: Icons.dashboard_customize_outlined,
+            title: l10n.tr('homeCustomize'),
+            value: '$visibleHomeSections/${defaultHomeSectionOrder.length}',
+            onTap: () => showCustomizeHomeSheet(
+              context,
+              onChanged: () {
+                if (mounted) setState(() {});
+              },
+            ),
+          ),
+          SettingsRow(
+            icon: Icons.home_rounded,
+            title: l10n.tr('startupScreen'),
+            value: themeState.startupDestination == 'home'
+                ? l10n.tr('home')
+                : l10n.tr('library'),
+            onTap: () => showStartupScreenSheet(context),
+          ),
+          SettingsRow(
+            icon: Icons.translate_rounded,
+            title: l10n.tr('language'),
+            value: currentLangLabel,
+            onTap: () => showLanguageSheet(context),
           ),
         ],
       ),
       (
         title: l10n.tr('playback'),
         rows: [
-          SettingsRow(
-            icon: Icons.album_rounded,
-            title: l10n.tr('playerAppearance'),
-            subtitle: _playerStyleLabel(l10n, themeState.playerStyle),
-            onTap: _showPlayerAppearanceSheet,
-          ),
           SettingsRow(
             icon: Icons.equalizer_rounded,
             title: l10n.tr('audioEqualizer'),
@@ -508,14 +344,15 @@ class _SettingsPageState extends State<SettingsPage>
           SettingsRow(
             icon: Icons.graphic_eq_rounded,
             title: l10n.tr('replayGain'),
-            subtitle: _replayGainLabel(l10n, _currentReplayGainMode),
-            onTap: _showReplayGainSheet,
-          ),
-          SettingsRow(
-            icon: Icons.bedtime_rounded,
-            title: l10n.tr('sleepTimer'),
-            subtitle: l10n.tr('sleepTimerSub'),
-            onTap: () => showSleepTimerSheet(context),
+            subtitle: l10n.tr('replayGainSub'),
+            value: replayGainLabel(l10n, _currentReplayGainMode),
+            onTap: () => showReplayGainSheet(
+              context,
+              currentMode: _currentReplayGainMode,
+              onChanged: () {
+                if (mounted) setState(() {});
+              },
+            ),
           ),
           if (Platform.isAndroid)
             SettingsRow(
@@ -538,12 +375,12 @@ class _SettingsPageState extends State<SettingsPage>
             onTap: () => Navigator.of(context).pushNamed(AppRouter.scanRoute),
           ),
           SettingsRow(
-            icon: Icons.home_rounded,
-            title: l10n.tr('startupScreen'),
-            subtitle: themeState.startupDestination == 'home'
-                ? l10n.tr('home')
-                : l10n.tr('library'),
-            onTap: _showStartupScreenSheet,
+            icon: Icons.bar_chart_rounded,
+            title: l10n.tr('listeningInsights'),
+            subtitle: l10n.tr('listeningActivity'),
+            onTap: () =>
+                Navigator.of(context)
+                    .pushNamed(AppRouter.listeningInsightsRoute),
           ),
         ],
       ),
@@ -565,6 +402,41 @@ class _SettingsPageState extends State<SettingsPage>
         ],
       ),
       (
+        title: l10n.tr('privacyAndNetwork'),
+        rows: [
+          SettingsRow(
+            icon: Icons.lyrics_outlined,
+            title: l10n.tr('onlineLyrics'),
+            value: onlineLyricsPolicyLabel(l10n, _onlineLyricsPolicy),
+            onTap: () => showOnlineLyricsPolicySheet(
+              context,
+              current: _onlineLyricsPolicy,
+              onChanged: () {
+                if (mounted) setState(() {});
+              },
+            ),
+          ),
+          SettingsRow(
+            icon: Icons.update_rounded,
+            title: l10n.tr('autoUpdateCheck'),
+            subtitle: l10n.tr('autoUpdateCheckSub'),
+            showChevron: false,
+            trailing: Switch(
+              value: _autoUpdateCheck,
+              onChanged: (value) async {
+                if (sl.isRegistered<AppStorage>()) {
+                  await sl<AppStorage>().setValue(
+                    HiveBox.autoUpdateCheckKey,
+                    value,
+                  );
+                }
+                if (mounted) setState(() {});
+              },
+            ),
+          ),
+        ],
+      ),
+      (
         title: l10n.tr('about'),
         rows: [
           SettingsRow(
@@ -572,7 +444,8 @@ class _SettingsPageState extends State<SettingsPage>
             title: l10n.tr('checkForUpdates'),
             subtitle: _isCheckingUpdates
                 ? l10n.tr('checkingForUpdates')
-                : 'v${_packageInfo.version} (${_packageInfo.buildNumber}) • ${l10n.tr('checkForUpdatesSub')}',
+                : l10n.tr('checkForUpdatesSub'),
+            value: 'v${_packageInfo.version}',
             onTap: _isCheckingUpdates ? null : _checkForUpdates,
           ),
           SettingsRow(
@@ -606,7 +479,28 @@ class _SettingsPageState extends State<SettingsPage>
         ],
       ),
     ];
+  }
 
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context);
+    final currentLangCode = context.watch<LocaleCubit>().state?.languageCode;
+    final currentLangLabel = currentLangCode == null
+        ? l10n.tr('languageSystem')
+        : (AppLocalizations.languageNames[currentLangCode] ?? currentLangCode);
+    final themeState = context.watch<ThemeBloc>().state;
+
+    final query = _searchQuery.trim().toLowerCase();
+    bool matches(String groupTitle, SettingsRow row) {
+      if (query.isEmpty) return true;
+      return groupTitle.toLowerCase().contains(query) ||
+          row.title.toLowerCase().contains(query) ||
+          (row.subtitle?.toLowerCase().contains(query) ?? false) ||
+          (row.value?.toLowerCase().contains(query) ?? false);
+    }
+
+    final groups = _buildGroups(context, l10n, themeState, currentLangLabel);
     final filteredGroups = [
       for (final group in groups)
         (
@@ -617,7 +511,7 @@ class _SettingsPageState extends State<SettingsPage>
 
     final list = ListView(
       physics: const BouncingScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(16, widget.embedded ? 8 : 8, 16, 28),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
       children: [
         if (widget.embedded) ...[
           Text(
@@ -649,9 +543,7 @@ class _SettingsPageState extends State<SettingsPage>
                 : null,
             isDense: true,
             filled: true,
-            fillColor: colorScheme.surfaceContainerHighest.withValues(
-              alpha: 0.45,
-            ),
+            fillColor: ThemeColors.surfaceSubtle(context),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
               borderSide: BorderSide.none,
@@ -669,14 +561,24 @@ class _SettingsPageState extends State<SettingsPage>
         if (filteredGroups.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 32),
-            child: Center(
-              child: Text(
-                l10n.tr('noMatchingSettings'),
-                style: TextStyle(
-                  fontSize: 13.5,
-                  color: colorScheme.onSurface.withValues(alpha: 0.6),
+            child: Column(
+              children: [
+                Text(
+                  l10n.tr('noMatchingSettings'),
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: ThemeColors.onSurfaceMuted(context),
+                  ),
                 ),
-              ),
+                const SizedBox(height: 10),
+                TextButton(
+                  onPressed: () {
+                    _searchController.clear();
+                    setState(() => _searchQuery = '');
+                  },
+                  child: Text(l10n.tr('clearSearch')),
+                ),
+              ],
             ),
           ),
         if (query.isEmpty) ...[
@@ -694,10 +596,7 @@ class _SettingsPageState extends State<SettingsPage>
       ],
     );
 
-    if (widget.embedded) {
-      return list;
-    }
-
+    if (widget.embedded) return list;
     return ThemedScaffold(title: l10n.tr('settings'), body: list);
   }
 }

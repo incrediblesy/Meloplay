@@ -3,6 +3,7 @@ import 'package:meloplay/src/core/helpers/lrc_parser.dart';
 import 'package:meloplay/src/core/helpers/m3u_helper.dart';
 import 'package:meloplay/src/core/services/storage/playlist_db.dart';
 import 'package:meloplay/src/features/home/presentation/views/folders_view.dart';
+import 'package:meloplay/src/features/playlists/data/models/smart_playlist.dart';
 import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
@@ -139,5 +140,54 @@ void main() {
       expect(top.last.id, 451);
       expect(sw.elapsedMilliseconds, lessThan(500));
     });
+
+    test(
+      'SmartPlaylistEvaluator filters and sorts 10,000 tracks within budget',
+      () {
+        final songs = List<SongModel>.generate(
+          10000,
+          (i) => SongModel({
+            '_id': i + 1,
+            'title': 'Track $i',
+            'artist': 'Artist ${i % 50}',
+            'genre': i.isEven ? 'Electronic' : 'Rock',
+            'duration': 120000 + (i % 120) * 1000,
+            '_data': '/music/${i % 100}/track_$i.mp3',
+          }),
+        );
+        const def = SmartPlaylistDefinition(
+          matchMode: SmartRuleMatchMode.all,
+          rules: [
+            SmartPlaylistRule(
+              field: SmartRuleField.genre,
+              operator: SmartRuleOperator.equals,
+              value: 'electronic',
+            ),
+            SmartPlaylistRule(
+              field: SmartRuleField.durationMs,
+              operator: SmartRuleOperator.greaterThan,
+              value: '180000',
+            ),
+          ],
+          sortBy: SmartSortBy.playCountDesc,
+          limit: 100,
+        );
+        final counts = <String, int>{
+          for (var i = 1; i <= 10000; i += 2) i.toString(): i % 25,
+        };
+
+        final sw = Stopwatch()..start();
+        final result = SmartPlaylistEvaluator.evaluate(
+          def,
+          songs,
+          favoriteIds: const {},
+          playCounts: counts,
+        );
+        sw.stop();
+
+        expect(result.length, 100);
+        expect(sw.elapsedMilliseconds, lessThan(500));
+      },
+    );
   });
 }

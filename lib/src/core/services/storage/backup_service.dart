@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,7 +6,9 @@ import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/services/storage/app_storage.dart';
 import 'package:meloplay/src/core/services/storage/hive_box.dart';
 import 'package:meloplay/src/core/services/storage/playlist_db.dart';
+import 'package:meloplay/src/core/services/storage/storage_mutation_coordinator.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:meloplay/src/features/playlists/data/models/smart_playlist.dart';
 
 /// Pure-Dart representation of an exported Meloplay backup.
 class BackupPayload {
@@ -113,21 +116,50 @@ class BackupPayload {
 }
 
 class BackupPlaylist {
-  const BackupPlaylist({required this.name, required this.songs});
+  const BackupPlaylist({
+    required this.name,
+    required this.songs,
+    this.description = '',
+    this.isPinned = false,
+    this.pinOrder = 0,
+    this.isSmart = false,
+    this.smartDefinition,
+  });
 
   final String name;
   final List<Map<String, dynamic>> songs;
+  final String description;
+  final bool isPinned;
+  final int pinOrder;
+  final bool isSmart;
+  final Map<String, dynamic>? smartDefinition;
 
-  Map<String, dynamic> toJson() => {'name': name, 'songs': songs};
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'songs': songs,
+    if (description.isNotEmpty) 'description': description,
+    if (isPinned) 'isPinned': true,
+    if (isPinned) 'pinOrder': pinOrder,
+    if (isSmart) 'isSmart': true,
+    if (smartDefinition != null) 'smartDefinition': smartDefinition,
+  };
 
   factory BackupPlaylist.fromJson(Map<String, dynamic> json) {
     final rawSongs = json['songs'] as List<dynamic>? ?? const [];
+    final rawSmart = json['smartDefinition'];
     return BackupPlaylist(
       name: (json['name'] as String? ?? '').trim(),
       songs: rawSongs
           .whereType<Map<dynamic, dynamic>>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList(),
+      description: (json['description'] as String? ?? '').trim(),
+      isPinned: json['isPinned'] == true,
+      pinOrder: (json['pinOrder'] as num?)?.toInt() ?? 0,
+      isSmart: json['isSmart'] == true,
+      smartDefinition: rawSmart is Map<dynamic, dynamic>
+          ? Map<String, dynamic>.from(rawSmart)
+          : null,
     );
   }
 }
@@ -178,13 +210,34 @@ class BackupService {
     AppStorage? storage,
     PlaylistDB? playlistDb,
     Future<List<SongModel>> Function()? loadLibrarySongs,
+    StorageMutationCoordinator? coordinator,
+    void Function()? onDataChanged,
   }) : _storage = storage ?? sl<AppStorage>(),
        _playlistDb = playlistDb ?? PlaylistDB(),
-       _loadLibrarySongs = loadLibrarySongs ?? _defaultLoadLibrarySongs;
+       _loadLibrarySongs = loadLibrarySongs ?? _defaultLoadLibrarySongs,
+       _coordinator =
+           coordinator ??
+           (sl.isRegistered<StorageMutationCoordinator>()
+               ? sl<StorageMutationCoordinator>()
+               : StorageMutationCoordinator()),
+       _onDataChanged = onDataChanged;
 
   final AppStorage _storage;
   final PlaylistDB _playlistDb;
   final Future<List<SongModel>> Function() _loadLibrarySongs;
+  final StorageMutationCoordinator _coordinator;
+  final void Function()? _onDataChanged;
+  final StreamController<void> _restoreCompletedController =
+      StreamController<void>.broadcast();
+
+  Stream<void> get restoreCompletedStream => _restoreCompletedController.stream;
+
+  void _emitDataChanged() {
+    _onDataChanged?.call();
+    if (!_restoreCompletedController.isClosed) {
+      _restoreCompletedController.add(null);
+    }
+  }
 
   static Future<List<SongModel>> _defaultLoadLibrarySongs() =>
       MediaLibrary().querySongs();
@@ -206,8 +259,6 @@ class BackupService {
   static const int maxPlayCountsEntries = 100000;
   static const int maxPlaylistsCount = 2000;
 
-  static bool _isRestoring = false;
-
   static const Set<String> allowedSettingsKeys = {
     HiveBox.themeKey,
     HiveBox.themeModeKey,
@@ -221,9 +272,17 @@ class BackupService {
     HiveBox.startupDestinationKey,
     HiveBox.lyricsFontScaleKey,
     HiveBox.lyricsCenteredKey,
+    HiveBox.onlineLyricsPolicyKey,
     HiveBox.compactDensityKey,
+    HiveBox.densityLevelKey,
+    HiveBox.playerBackgroundIntensityKey,
     HiveBox.reducedMotionKey,
     HiveBox.localeKey,
+    HiveBox.autoUpdateCheckKey,
+    HiveBox.homeSectionsOrderKey,
+    HiveBox.homeHiddenSectionsKey,
+    HiveBox.libraryTabsOrderKey,
+    HiveBox.libraryHiddenTabsKey,
     HiveBox.minSongDurationKey,
     HiveBox.minSongSizeKey,
     HiveBox.excludedFoldersKey,
@@ -251,6 +310,7 @@ class BackupService {
     HiveBox.lyricsCenteredKey,
     HiveBox.compactDensityKey,
     HiveBox.reducedMotionKey,
+    HiveBox.autoUpdateCheckKey,
     HiveBox.skipSilenceKey,
     HiveBox.equalizerEnabledKey,
     HiveBox.albumsGridViewKey,
@@ -297,8 +357,31 @@ class BackupService {
         }
       } else if (key == HiveBox.playerStyleKey) {
         if (value is String &&
-            (value == 'classic' || value == 'immersive' || value == 'vinyl')) {
+            (value == 'classic' ||
+                value == 'immersive' ||
+                value == 'minimal' ||
+                value == 'vinyl')) {
           clean[key] = value;
+        }
+      } else if (key == HiveBox.densityLevelKey) {
+        if (value is String &&
+            (value == 'compact' ||
+                value == 'comfortable' ||
+                value == 'spacious')) {
+          clean[key] = value;
+        }
+      } else if (key == HiveBox.playerBackgroundIntensityKey) {
+        if (value is num && value.isFinite && value >= 0.0 && value <= 1.0) {
+          clean[key] = value.toDouble();
+        }
+      } else if (key == HiveBox.homeSectionsOrderKey ||
+          key == HiveBox.homeHiddenSectionsKey ||
+          key == HiveBox.libraryTabsOrderKey ||
+          key == HiveBox.libraryHiddenTabsKey) {
+        if (value is List &&
+            value.length <= 20 &&
+            value.every((e) => e is String && e.length <= 64)) {
+          clean[key] = List<String>.from(value);
         }
       } else if (key == HiveBox.startupDestinationKey) {
         if (value is String && (value == 'library' || value == 'home')) {
@@ -307,6 +390,11 @@ class BackupService {
       } else if (key == HiveBox.lyricsFontScaleKey) {
         if (value is num && value.isFinite && value >= 0.8 && value <= 1.5) {
           clean[key] = value.toDouble();
+        }
+      } else if (key == HiveBox.onlineLyricsPolicyKey) {
+        if (value is String &&
+            (value == 'off' || value == 'manual' || value == 'automatic')) {
+          clean[key] = value;
         }
       } else if (key == HiveBox.replayGainModeKey) {
         if (value is String &&
@@ -363,7 +451,7 @@ class BackupService {
     return BackupPayload.fromJson(decoded);
   }
 
-  Future<String> exportToJson() async {
+  Future<String> exportToJson() => _coordinator.runExclusive(() async {
     await _playlistDb.init();
 
     final favoriteIds = List<String>.from(
@@ -398,7 +486,14 @@ class BackupService {
       backupPlaylists.add(
         BackupPlaylist(
           name: playlist.playlist,
-          songs: songs.map((s) => Map<String, dynamic>.from(s.getMap)).toList(),
+          songs: playlist.isSmart
+              ? const []
+              : songs.map((s) => Map<String, dynamic>.from(s.getMap)).toList(),
+          description: playlist.description,
+          isPinned: playlist.isPinned,
+          pinOrder: playlist.pinOrder,
+          isSmart: playlist.isSmart,
+          smartDefinition: playlist.smartDefinition?.toJson(),
         ),
       );
     }
@@ -430,7 +525,7 @@ class BackupService {
     );
 
     return encodeBackup(payload);
-  }
+  });
 
   Future<File> writeBackupTempFile() async {
     final json = await exportToJson();
@@ -489,7 +584,15 @@ class BackupService {
   /// Recovers any interrupted backup restore left behind after an abrupt
   /// process termination. Idempotent: returns `true` if a pending journal was
   /// found and rolled back to the pre-restore snapshot.
-  Future<bool> recoverPendingRestore() async {
+  Future<bool> recoverPendingRestore() => _coordinator.runExclusive(() async {
+    final recovered = await _recoverPendingRestoreUnlocked();
+    if (recovered) {
+      _emitDataChanged();
+    }
+    return recovered;
+  });
+
+  Future<bool> _recoverPendingRestoreUnlocked() async {
     final raw = _storage.getNullable<dynamic>(HiveBox.pendingRestoreJournalKey);
     if (raw is! Map<dynamic, dynamic>) {
       if (raw != null) {
@@ -547,24 +650,23 @@ class BackupService {
     String rawJson, {
     BackupRestoreMode mode = BackupRestoreMode.merge,
   }) async {
-    if (_isRestoring) {
-      throw StateError('Backup restore already in progress');
-    }
-    _isRestoring = true;
-    try {
-      await recoverPendingRestore();
-      final payload = decodeBackup(rawJson);
-      await _playlistDb.init();
+    // Parse, validate, and resolve library identities before acquiring the
+    // exclusive storage transaction boundary.
+    final payload = decodeBackup(rawJson);
+    await _playlistDb.init();
 
-      final librarySongs = await _safeLoadLibrarySongs();
-      final remapper = _CrossDeviceSongMatcher(
-        librarySongs: librarySongs,
-        metadata: payload.trackMetadata,
-      );
+    final librarySongs = await _safeLoadLibrarySongs();
+    final remapper = _CrossDeviceSongMatcher(
+      librarySongs: librarySongs,
+      metadata: payload.trackMetadata,
+    );
 
-      final favResult = remapper.remapFavoriteIdsDetailed(payload.favoriteIds);
-      final countsResult = remapper.remapPlayCountsDetailed(payload.playCounts);
-      final cleanSettings = sanitizeSettings(payload.settings);
+    final favResult = remapper.remapFavoriteIdsDetailed(payload.favoriteIds);
+    final countsResult = remapper.remapPlayCountsDetailed(payload.playCounts);
+    final cleanSettings = sanitizeSettings(payload.settings);
+
+    return _coordinator.runExclusive(() async {
+      await _recoverPendingRestoreUnlocked();
 
       // Snapshot affected storage keys + existing playlists into a durable
       // pre-restore journal BEFORE mutating any box so even a process kill
@@ -647,15 +749,32 @@ class BackupService {
             skippedPlaylists++;
             continue;
           }
-          final id = await _playlistDb.createPlaylist(playlist.name);
+          final id = playlist.isSmart && playlist.smartDefinition != null
+              ? await _playlistDb.createSmartPlaylist(
+                  playlist.name,
+                  SmartPlaylistDefinition.fromJson(playlist.smartDefinition!),
+                  description: playlist.description,
+                  isPinned: playlist.isPinned,
+                  pinOrder: playlist.pinOrder,
+                )
+              : (playlist.description.isEmpty && !playlist.isPinned
+                    ? await _playlistDb.createPlaylist(playlist.name)
+                    : await _playlistDb.createPlaylistWithMetadata(
+                        playlist.name,
+                        description: playlist.description,
+                        isPinned: playlist.isPinned,
+                        pinOrder: playlist.pinOrder,
+                      ));
           if (id > 0) {
             existingNames.add(playlist.name.toLowerCase());
-            for (final songMap in playlist.songs) {
-              final resolvedSong = remapper.resolvePlaylistSong(songMap);
-              if (resolvedSong != null) {
-                await _playlistDb.addToPlaylist(id, resolvedSong);
-              } else {
-                unmatchedPlaylistTracks++;
+            if (!playlist.isSmart) {
+              for (final songMap in playlist.songs) {
+                final resolvedSong = remapper.resolvePlaylistSong(songMap);
+                if (resolvedSong != null) {
+                  await _playlistDb.addToPlaylist(id, resolvedSong);
+                } else {
+                  unmatchedPlaylistTracks++;
+                }
               }
             }
             restoredPlaylists++;
@@ -664,8 +783,10 @@ class BackupService {
 
         // All mutations succeeded: commit by clearing the recovery journal.
         await _storage.deleteValue(HiveBox.pendingRestoreJournalKey);
+        _emitDataChanged();
       } catch (_) {
-        await recoverPendingRestore();
+        await _recoverPendingRestoreUnlocked();
+        _emitDataChanged();
         rethrow;
       }
 
@@ -679,9 +800,7 @@ class BackupService {
             unmatchedPlaylistTracks,
         skippedPlaylistsCount: skippedPlaylists,
       );
-    } finally {
-      _isRestoring = false;
-    }
+    });
   }
 
   static List<String> _mergeFavorites(

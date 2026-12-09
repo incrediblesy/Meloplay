@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:bloc/bloc.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
+import 'package:meloplay/src/features/playlists/data/models/smart_playlist.dart';
 import 'package:meloplay/src/core/services/storage/playlist_db.dart';
 // ignore: depend_on_referenced_packages
 import 'package:meta/meta.dart';
@@ -130,11 +131,111 @@ class PlaylistsCubit extends Cubit<PlaylistsState> {
     try {
       emit(PlaylistsLoading());
       await _dbService.renamePlaylist(playlistId, newName);
+      await queryPlaylists();
       emit(PlaylistUpdated(playlistId: playlistId));
       return true;
     } catch (e) {
       emit(
         PlaylistsError(message: 'Failed to rename playlist: ${e.toString()}'),
+      );
+      return false;
+    }
+  }
+
+  Future<bool> updatePlaylistMetadata(
+    int playlistId, {
+    String? name,
+    String? description,
+    String? coverPath,
+    bool clearCover = false,
+  }) async {
+    try {
+      await _dbService.updatePlaylistMetadata(
+        playlistId,
+        name: name,
+        description: description,
+        coverPath: coverPath,
+        clearCover: clearCover,
+      );
+      await queryPlaylists();
+      emit(PlaylistUpdated(playlistId: playlistId));
+      return true;
+    } catch (e) {
+      emit(
+        PlaylistsError(message: 'Failed to update playlist: ${e.toString()}'),
+      );
+      return false;
+    }
+  }
+
+  Future<bool> setPlaylistPinned(int playlistId, bool pinned) async {
+    try {
+      await _dbService.setPlaylistPinned(playlistId, pinned);
+      await queryPlaylists();
+      return true;
+    } catch (e) {
+      emit(PlaylistsError(message: 'Failed to pin playlist: ${e.toString()}'));
+      return false;
+    }
+  }
+
+  Future<void> reorderPinnedPlaylists(List<int> orderedIds) async {
+    try {
+      await _dbService.reorderPinnedPlaylists(orderedIds);
+      await queryPlaylists();
+    } catch (e) {
+      emit(
+        PlaylistsError(
+          message: 'Failed to reorder pinned playlists: ${e.toString()}',
+        ),
+      );
+    }
+  }
+
+  Future<int?> createSmartPlaylist(
+    String name,
+    SmartPlaylistDefinition definition, {
+    String description = '',
+  }) async {
+    try {
+      final id = await _dbService.createSmartPlaylist(
+        name,
+        definition,
+        description: description,
+      );
+      await queryPlaylists();
+      return id;
+    } catch (e) {
+      emit(
+        PlaylistsError(
+          message: 'Failed to create smart playlist: ${e.toString()}',
+        ),
+      );
+      return null;
+    }
+  }
+
+  Future<bool> updateSmartPlaylist(
+    int playlistId, {
+    String? name,
+    String? description,
+    required SmartPlaylistDefinition definition,
+  }) async {
+    try {
+      await _dbService.updatePlaylistMetadata(
+        playlistId,
+        name: name,
+        description: description,
+        smartDefinition: definition,
+      );
+      await queryPlaylists();
+      emit(PlaylistUpdated(playlistId: playlistId));
+      return true;
+    } catch (e) {
+      emit(
+        PlaylistsError(
+          message: 'Failed to update smart playlist: ${e.toString()}',
+        ),
       );
       return false;
     }

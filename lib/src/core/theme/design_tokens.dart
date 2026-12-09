@@ -81,6 +81,12 @@ class MeloplayThemeExtension extends ThemeExtension<MeloplayThemeExtension> {
     required this.overlayColor,
     required this.textColor,
     required this.amoledBlack,
+    required this.surfaceSubtle,
+    required this.surfaceRaised,
+    required this.onSurfaceMuted,
+    required this.artworkScrim,
+    required this.activeTrackSurface,
+    required this.dividerSubtle,
   });
 
   final Color primaryColor;
@@ -98,6 +104,12 @@ class MeloplayThemeExtension extends ThemeExtension<MeloplayThemeExtension> {
   final Color overlayColor;
   final Color textColor;
   final bool amoledBlack;
+  final Color surfaceSubtle;
+  final Color surfaceRaised;
+  final Color onSurfaceMuted;
+  final Color artworkScrim;
+  final Color activeTrackSurface;
+  final Color dividerSubtle;
 
   factory MeloplayThemeExtension.fromAccent({
     required AppAccent accent,
@@ -144,6 +156,12 @@ class MeloplayThemeExtension extends ThemeExtension<MeloplayThemeExtension> {
         overlayColor: colorScheme.primary.withValues(alpha: 0.14),
         textColor: const Color(0xFF14141A),
         amoledBlack: false,
+        surfaceSubtle: Colors.black.withValues(alpha: 0.03),
+        surfaceRaised: const Color(0xFFFFFFFF),
+        onSurfaceMuted: const Color(0xFF14141A).withValues(alpha: 0.66),
+        artworkScrim: Colors.black.withValues(alpha: 0.36),
+        activeTrackSurface: colorScheme.primary.withValues(alpha: 0.11),
+        dividerSubtle: Colors.black.withValues(alpha: 0.06),
       );
     }
 
@@ -191,6 +209,14 @@ class MeloplayThemeExtension extends ThemeExtension<MeloplayThemeExtension> {
       overlayColor: colorScheme.primary.withValues(alpha: 0.16),
       textColor: Colors.white.withValues(alpha: 0.90),
       amoledBlack: amoledBlack,
+      surfaceSubtle: Colors.white.withValues(alpha: amoledBlack ? 0.04 : 0.045),
+      surfaceRaised: elevatedBase,
+      onSurfaceMuted: Colors.white.withValues(alpha: 0.68),
+      artworkScrim: Colors.black.withValues(alpha: 0.56),
+      activeTrackSurface: colorScheme.primary.withValues(
+        alpha: amoledBlack ? 0.14 : 0.16,
+      ),
+      dividerSubtle: Colors.white.withValues(alpha: 0.065),
     );
   }
 
@@ -211,6 +237,12 @@ class MeloplayThemeExtension extends ThemeExtension<MeloplayThemeExtension> {
     Color? overlayColor,
     Color? textColor,
     bool? amoledBlack,
+    Color? surfaceSubtle,
+    Color? surfaceRaised,
+    Color? onSurfaceMuted,
+    Color? artworkScrim,
+    Color? activeTrackSurface,
+    Color? dividerSubtle,
   }) {
     return MeloplayThemeExtension(
       primaryColor: primaryColor ?? this.primaryColor,
@@ -228,6 +260,12 @@ class MeloplayThemeExtension extends ThemeExtension<MeloplayThemeExtension> {
       overlayColor: overlayColor ?? this.overlayColor,
       textColor: textColor ?? this.textColor,
       amoledBlack: amoledBlack ?? this.amoledBlack,
+      surfaceSubtle: surfaceSubtle ?? this.surfaceSubtle,
+      surfaceRaised: surfaceRaised ?? this.surfaceRaised,
+      onSurfaceMuted: onSurfaceMuted ?? this.onSurfaceMuted,
+      artworkScrim: artworkScrim ?? this.artworkScrim,
+      activeTrackSurface: activeTrackSurface ?? this.activeTrackSurface,
+      dividerSubtle: dividerSubtle ?? this.dividerSubtle,
     );
   }
 
@@ -261,6 +299,16 @@ class MeloplayThemeExtension extends ThemeExtension<MeloplayThemeExtension> {
       overlayColor: Color.lerp(overlayColor, other.overlayColor, t)!,
       textColor: Color.lerp(textColor, other.textColor, t)!,
       amoledBlack: t < 0.5 ? amoledBlack : other.amoledBlack,
+      surfaceSubtle: Color.lerp(surfaceSubtle, other.surfaceSubtle, t)!,
+      surfaceRaised: Color.lerp(surfaceRaised, other.surfaceRaised, t)!,
+      onSurfaceMuted: Color.lerp(onSurfaceMuted, other.onSurfaceMuted, t)!,
+      artworkScrim: Color.lerp(artworkScrim, other.artworkScrim, t)!,
+      activeTrackSurface: Color.lerp(
+        activeTrackSurface,
+        other.activeTrackSurface,
+        t,
+      )!,
+      dividerSubtle: Color.lerp(dividerSubtle, other.dividerSubtle, t)!,
     );
   }
 }

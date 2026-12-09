@@ -48,7 +48,9 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar>
       selector: (state) => state.currentSong,
       builder: (context, mediaItem) {
         return AnimatedSwitcher(
-          duration: const Duration(milliseconds: 280),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 280),
           switchInCurve: Curves.easeOutCubic,
           switchOutCurve: Curves.easeInCubic,
           transitionBuilder: (child, animation) => FadeTransition(
@@ -72,8 +74,12 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar>
   Widget _buildBar(BuildContext context, MediaItem mediaItem) {
     final colorScheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final barColor = ThemeColors.miniPlayerSurface(context);
+    final baseBarColor = ThemeColors.miniPlayerSurface(context);
     final accent = colorScheme.primary;
+    final barColor = Color.alphaBlend(
+      accent.withValues(alpha: isDark ? 0.08 : 0.05),
+      baseBarColor,
+    );
     var isFloating = false;
     try {
       isFloating = context.select<ThemeBloc, bool>(
@@ -90,9 +96,9 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar>
     final artworkWidget = CachedArtwork(
       id: int.tryParse(mediaItem.id) ?? 0,
       type: ArtworkKind.audio,
-      size: 42,
+      size: 40,
       decodeSize: 256,
-      borderRadius: isFloating ? 21 : 10,
+      borderRadius: isFloating ? 20 : 10,
     );
 
     return RepaintBoundary(
@@ -110,20 +116,17 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar>
             decoration: BoxDecoration(
               color: barColor,
               borderRadius: BorderRadius.circular(barRadius),
-              border: Border.all(
-                color: accent.withValues(alpha: isDark ? 0.24 : 0.18),
-              ),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(
                     alpha: isDark
-                        ? (isFloating ? 0.52 : 0.44)
-                        : (isFloating ? 0.16 : 0.11),
+                        ? (isFloating ? 0.44 : 0.34)
+                        : (isFloating ? 0.14 : 0.09),
                   ),
                   blurRadius: isDark
-                      ? (isFloating ? 18 : 14)
-                      : (isFloating ? 12 : 8),
-                  offset: Offset(0, isFloating ? 5 : 3),
+                      ? (isFloating ? 16 : 12)
+                      : (isFloating ? 10 : 8),
+                  offset: Offset(0, isFloating ? 4 : 2),
                 ),
               ],
             ),
@@ -262,8 +265,9 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar>
                                                   .tr('unknownArtist'),
                                           style: TextStyle(
                                             fontSize: 12,
-                                            color: colorScheme.onSurface
-                                                .withValues(alpha: 0.62),
+                                            color: ThemeColors.onSurfaceMuted(
+                                              context,
+                                            ),
                                           ),
                                         ),
                                       ],
@@ -291,24 +295,24 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar>
                                 ),
                               ),
                               Container(
-                                width: 42,
-                                height: 42,
+                                width: 38,
+                                height: 38,
                                 margin: const EdgeInsets.symmetric(
-                                  horizontal: 3,
+                                  horizontal: 2,
                                 ),
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   color: accent.withValues(
-                                    alpha: isDark ? 0.28 : 0.16,
+                                    alpha: isDark ? 0.24 : 0.14,
                                   ),
                                 ),
                                 child: PlayPauseButton(
-                                  width: 22,
+                                  width: 21,
                                   color: colorScheme.onSurface,
                                   padding: EdgeInsets.zero,
                                   constraints: const BoxConstraints.tightFor(
-                                    width: 42,
-                                    height: 42,
+                                    width: 38,
+                                    height: 38,
                                   ),
                                 ),
                               ),
@@ -464,7 +468,7 @@ class _MiniProgressBarState extends State<_MiniProgressBar> {
                   onHorizontalDragCancel: () =>
                       setState(() => _dragProgress = null),
                   child: SizedBox(
-                    height: 16,
+                    height: 14,
                     child: Stack(
                       alignment: Alignment.centerLeft,
                       clipBehavior: Clip.none,
@@ -473,11 +477,11 @@ class _MiniProgressBarState extends State<_MiniProgressBar> {
                           borderRadius: BorderRadius.circular(4),
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 120),
-                            height: isDragging ? 4.5 : 3.0,
+                            height: isDragging ? 4.0 : 2.0,
                             child: LinearProgressIndicator(
                               value: progress,
                               backgroundColor: colorScheme.onSurface.withValues(
-                                alpha: 0.14,
+                                alpha: 0.12,
                               ),
                               valueColor: AlwaysStoppedAnimation<Color>(
                                 colorScheme.primary,
@@ -486,29 +490,32 @@ class _MiniProgressBarState extends State<_MiniProgressBar> {
                           ),
                         ),
                         Positioned(
-                          left: (width * progress - (isDragging ? 6.0 : 4.0))
-                              .clamp(
-                                0.0,
-                                (width - (isDragging ? 12.0 : 8.0)).clamp(
-                                  0.0,
-                                  double.infinity,
+                          left: (width * progress - 5.5).clamp(
+                            0.0,
+                            (width - 11.0).clamp(0.0, double.infinity),
+                          ),
+                          child: AnimatedOpacity(
+                            duration: const Duration(milliseconds: 120),
+                            opacity: isDragging ? 1.0 : 0.0,
+                            child: AnimatedScale(
+                              duration: const Duration(milliseconds: 120),
+                              scale: isDragging ? 1.0 : 0.4,
+                              child: Container(
+                                width: 11,
+                                height: 11,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: colorScheme.primary,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: colorScheme.primary.withValues(
+                                        alpha: 0.45,
+                                      ),
+                                      blurRadius: 6,
+                                    ),
+                                  ],
                                 ),
                               ),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 120),
-                            width: isDragging ? 12 : 8,
-                            height: isDragging ? 12 : 8,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: colorScheme.primary,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: colorScheme.primary.withValues(
-                                    alpha: isDragging ? 0.5 : 0.25,
-                                  ),
-                                  blurRadius: isDragging ? 6 : 3,
-                                ),
-                              ],
                             ),
                           ),
                         ),

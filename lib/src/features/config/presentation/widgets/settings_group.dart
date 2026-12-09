@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/theme/design_tokens.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';
 
-/// Grouped card container with a section title for Settings rows.
+/// Grouped tonal container with a section title for Settings rows.
 class SettingsGroup extends StatelessWidget {
   const SettingsGroup({super.key, required this.title, required this.children});
 
@@ -11,30 +12,25 @@ class SettingsGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardColor = ThemeColors.cardSurface(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 6),
+          padding: const EdgeInsets.only(left: 6, bottom: 8),
           child: Text(
             title,
             style: TextStyle(
-              fontSize: 12,
+              fontSize: 12.5,
               fontWeight: FontWeight.w700,
-              letterSpacing: 0.4,
+              letterSpacing: 0.3,
               color: colorScheme.primary,
             ),
           ),
         ),
         Material(
-          color: cardColor,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(15),
-            side: BorderSide(color: ThemeColors.borderColor(context)),
-          ),
+          color: ThemeColors.surfaceSubtle(context),
+          borderRadius: BorderRadius.circular(AppRadius.card),
           clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
@@ -43,11 +39,9 @@ class SettingsGroup extends StatelessWidget {
                 if (i < children.length - 1)
                   Divider(
                     height: 1,
-                    indent: 56,
+                    indent: 64,
                     endIndent: 14,
-                    color: colorScheme.outlineVariant.withValues(
-                      alpha: isDark ? 0.14 : 0.3,
-                    ),
+                    color: ThemeColors.dividerSubtle(context),
                   ),
               ],
             ],
@@ -64,7 +58,8 @@ class SettingsRow extends StatelessWidget {
     super.key,
     required this.icon,
     required this.title,
-    required this.subtitle,
+    this.subtitle,
+    this.value,
     this.onTap,
     this.showChevron = true,
     this.trailing,
@@ -72,7 +67,8 @@ class SettingsRow extends StatelessWidget {
 
   final IconData icon;
   final String title;
-  final String subtitle;
+  final String? subtitle;
+  final String? value;
   final VoidCallback? onTap;
   final bool showChevron;
   final Widget? trailing;
@@ -80,43 +76,73 @@ class SettingsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final hasSubtitle = subtitle != null && subtitle!.isNotEmpty;
+
+    Widget? resolvedTrailing = trailing;
+    if (resolvedTrailing == null && (value != null || showChevron)) {
+      resolvedTrailing = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (value != null)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 120),
+              child: Text(
+                value!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: ThemeColors.onSurfaceMuted(context),
+                ),
+              ),
+            ),
+          if (value != null && showChevron) const SizedBox(width: 4),
+          if (showChevron)
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 20,
+              color: colorScheme.onSurface.withValues(alpha: 0.54),
+            ),
+        ],
+      );
+    }
+
     return ListTile(
-      dense: true,
       onTap: onTap,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+      minVerticalPadding: 8,
       leading: Container(
-        width: 34,
-        height: 34,
+        width: 36,
+        height: 36,
         decoration: BoxDecoration(
-          color: colorScheme.primary.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(9),
+          color: colorScheme.primary.withValues(alpha: 0.11),
+          borderRadius: BorderRadius.circular(10),
         ),
-        child: Icon(icon, size: 18, color: colorScheme.primary),
+        child: Icon(icon, size: 19, color: colorScheme.primary),
       ),
       title: Text(
         title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(
-          fontSize: 14,
+          fontSize: 14.5,
           fontWeight: FontWeight.w600,
           color: colorScheme.onSurface,
         ),
       ),
-      subtitle: Text(
-        subtitle,
-        style: TextStyle(
-          fontSize: 12,
-          color: colorScheme.onSurface.withValues(alpha: 0.6),
-        ),
-      ),
-      trailing:
-          trailing ??
-          (showChevron
-              ? Icon(
-                  Icons.chevron_right_rounded,
-                  size: 20,
-                  color: colorScheme.onSurface.withValues(alpha: 0.4),
-                )
-              : null),
+      subtitle: hasSubtitle
+          ? Text(
+              subtitle!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12.5,
+                color: ThemeColors.onSurfaceMuted(context),
+              ),
+            )
+          : null,
+      trailing: resolvedTrailing,
     );
   }
 }

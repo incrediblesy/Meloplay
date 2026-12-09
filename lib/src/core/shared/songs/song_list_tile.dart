@@ -10,6 +10,8 @@ import 'package:meloplay/src/core/shared/player/animated_eq_bars.dart';
 import 'package:meloplay/src/core/shared/player/current_song_scope.dart';
 import 'package:meloplay/src/core/shared/sheets/song_options_sheet.dart';
 import 'package:meloplay/src/core/shared/songs/cached_artwork.dart';
+import 'package:meloplay/src/core/theme/theme_colors.dart';
+import 'package:meloplay/src/features/config/bloc/theme/theme_bloc.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 
 class SongListTile extends StatefulWidget {
@@ -73,14 +75,24 @@ class _SongListTileState extends State<SongListTile> {
     );
   }
 
+  bool _isCompact(BuildContext context) {
+    try {
+      return context.select<ThemeBloc, bool>(
+        (bloc) => bloc.state.compactDensity,
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
   Widget _buildNormalTile(bool isCurrent) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final compact = _isCompact(context);
 
     final tile = Padding(
-      padding: const EdgeInsets.fromLTRB(8, 2, 4, 2),
+      padding: EdgeInsets.fromLTRB(8, compact ? 1 : 2, 4, compact ? 1 : 2),
       child: Material(
         color: isCurrent
-            ? colorScheme.primary.withValues(alpha: 0.14)
+            ? ThemeColors.activeTrackSurface(context)
             : Colors.transparent,
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
@@ -102,11 +114,16 @@ class _SongListTileState extends State<SongListTile> {
             }
           },
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 7, 0, 7),
+            padding: EdgeInsets.fromLTRB(
+              8,
+              compact ? 4.5 : 7,
+              0,
+              compact ? 4.5 : 7,
+            ),
             child: Row(
               children: [
                 if (widget.showAlbumArt) ...[
-                  _buildLeading(isCurrent),
+                  _buildLeading(isCurrent, compact: compact),
                   const SizedBox(width: 12),
                 ] else if (widget.trackNumber != null) ...[
                   _buildTrackNumberLeading(isCurrent),
@@ -118,7 +135,7 @@ class _SongListTileState extends State<SongListTile> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _buildTitle(isCurrent, context),
-                      const SizedBox(height: 2.5),
+                      const SizedBox(height: 2),
                       _buildSubtitle(),
                     ],
                   ),
@@ -247,19 +264,13 @@ class _SongListTileState extends State<SongListTile> {
     );
   }
 
-  Widget _buildLeading(bool isCurrent) {
+  Widget _buildLeading(bool isCurrent, {bool compact = false}) {
     final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final artSize = compact ? 44.0 : 48.0;
 
-    return Container(
-      width: 48,
-      height: 48,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: colorScheme.onSurface.withValues(alpha: isDark ? 0.12 : 0.08),
-        ),
-      ),
+    return SizedBox(
+      width: artSize,
+      height: artSize,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -267,14 +278,14 @@ class _SongListTileState extends State<SongListTile> {
             id: widget.song.albumId ?? 0,
             type: ArtworkKind.album,
             fallbackAudioId: widget.song.id,
-            size: 48,
+            size: artSize,
             decodeSize: 128,
-            borderRadius: 9,
+            borderRadius: 10,
           ),
           if (isCurrent)
             DecoratedBox(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(9),
+                borderRadius: BorderRadius.circular(10),
                 color: Colors.black.withValues(alpha: 0.52),
               ),
               child: Center(
@@ -319,7 +330,7 @@ class _SongListTileState extends State<SongListTile> {
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
         fontSize: 12.5,
-        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+        color: ThemeColors.onSurfaceMuted(context),
       ),
     );
   }
@@ -335,7 +346,8 @@ class _SongListTileState extends State<SongListTile> {
           fontSize: 12,
           fontWeight: FontWeight.w500,
           fontFeatures: const [FontFeature.tabularFigures()],
-          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5),
+          color: Theme.of(context).colorScheme.onSurface
+              .withValues(alpha: 0.62),
         ),
       ),
     );

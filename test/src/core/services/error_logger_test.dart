@@ -52,5 +52,24 @@ void main() {
         expect(await logger.readLog(), isEmpty);
       },
     );
+
+    test('redactSensitivePaths masks storage paths, content/file URIs, and credentials', () {
+      const raw =
+          'Failed reading /storage/emulated/0/Music/secret.mp3 and '
+          'content://media/external/audio/media/42 and '
+          'file:///data/user/0/com.sy.meloplay/cache/a.jpg via '
+          'https://alice:hunter2@example.com/api with Bearer eyJhbGciOi.abc123';
+
+      final redacted = ErrorLogger.redactSensitivePaths(raw);
+      expect(redacted, isNot(contains('secret.mp3')));
+      expect(redacted, isNot(contains('media/42')));
+      expect(redacted, isNot(contains('com.sy.meloplay')));
+      expect(redacted, isNot(contains('hunter2')));
+      expect(redacted, isNot(contains('eyJhbGciOi')));
+      expect(redacted, contains('<redacted-path>'));
+      expect(redacted, contains('<redacted-uri>'));
+      expect(redacted, contains('https://<redacted-creds>@example.com/api'));
+      expect(redacted, contains('Bearer <redacted-token>'));
+    });
   });
 }

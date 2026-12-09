@@ -6,6 +6,15 @@ class HiveBox {
   static const String amoledBlackKey = 'amoledBlack';
   static const String dynamicColorKey = 'dynamicColor';
   static const String artworkColorKey = 'artworkColor';
+  static const String customSeedColorKey = 'customSeedColor';
+  static const String playerBackgroundSolidKey = 'playerBackgroundSolid';
+  static const String playerStyleKey = 'playerStyle';
+  static const String floatingMiniPlayerKey = 'floatingMiniPlayer';
+  static const String startupDestinationKey = 'startupDestination';
+  static const String lyricsFontScaleKey = 'lyricsFontScale';
+  static const String lyricsCenteredKey = 'lyricsCentered';
+  static const String compactDensityKey = 'compactDensity';
+  static const String reducedMotionKey = 'reducedMotion';
   static const String localeKey = 'locale';
 
   static const String favoriteSongsKey = 'favoriteSongs';
@@ -15,6 +24,7 @@ class HiveBox {
   static const String lastPlayedTrackIdKey = 'lastPlayedTrackId';
   static const String recentlyPlayedSongsKey = 'recentlyPlayedSongs';
   static const String playCountsKey = 'playCounts';
+  static const String listeningStatsKey = 'listeningStats';
   // static const int maxRecentlyPlayed = 50;
 
   static const String searchHistoryKey = 'searchHistory';
@@ -36,6 +46,7 @@ class HiveBox {
   static const String shuffleModeKey = 'shuffleMode';
   static const String loopModeKey = 'loopMode';
   static const String skipSilenceKey = 'skipSilence';
+  static const String replayGainModeKey = 'replayGainMode';
 
   static const String equalizerEnabledKey = 'equalizerEnabled';
   static const String equalizerBandsKey = 'equalizerBands';
@@ -46,6 +57,7 @@ class HiveBox {
   static const String playlistsBox = 'playlists_box';
   static const String playlistSongsBox = 'playlist_songs_box';
   static const String counterKey = 'playlist_counter';
+  static const String pendingRestoreJournalKey = 'pendingRestoreJournal';
 
   /// User-preference keys that must remain synchronized with [BackupService].
   static const Set<String> backupPreferenceKeys = {
@@ -54,11 +66,21 @@ class HiveBox {
     amoledBlackKey,
     dynamicColorKey,
     artworkColorKey,
+    customSeedColorKey,
+    playerBackgroundSolidKey,
+    playerStyleKey,
+    floatingMiniPlayerKey,
+    startupDestinationKey,
+    lyricsFontScaleKey,
+    lyricsCenteredKey,
+    compactDensityKey,
+    reducedMotionKey,
     localeKey,
     minSongDurationKey,
     minSongSizeKey,
     excludedFoldersKey,
     skipSilenceKey,
+    replayGainModeKey,
     equalizerEnabledKey,
     equalizerBandsKey,
     equalizerPresetKey,

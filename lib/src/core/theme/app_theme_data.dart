@@ -10,6 +10,7 @@ class AppThemeData {
     required AppAccent accent,
     required Brightness brightness,
     bool amoledBlack = false,
+    bool compactDensity = false,
     ColorScheme? dynamicColorScheme,
   }) {
     final isDark = brightness == Brightness.dark;
@@ -61,6 +62,9 @@ class AppThemeData {
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
+      visualDensity: compactDensity
+          ? VisualDensity.compact
+          : VisualDensity.standard,
       colorScheme: colorScheme,
       fontFamily: fontFamily,
       textTheme: textTheme,

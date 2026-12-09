@@ -20,6 +20,9 @@ class _ControllableMusicPlayer implements MusicPlayer {
       StreamController<ProcessingState>.broadcast();
 
   Completer<void>? initCompleter;
+  Completer<void>? loadCompleter;
+  bool throwOnMoveInQueue = false;
+  bool throwOnRemoveFromQueue = false;
   List<SongModel> currentQueue = [];
   int? songIndex;
   MediaItem? authoritativeMediaItem;
@@ -58,8 +61,25 @@ class _ControllableMusicPlayer implements MusicPlayer {
     seekToPreviousCalls++;
   }
 
+  int _fakeLoadGeneration = 0;
+
+  @override
+  Future<void> clearQueue() async {
+    _fakeLoadGeneration++;
+    currentQueue = [];
+    songIndex = null;
+    playingState = false;
+    queueController.add(const []);
+    playingController.add(false);
+  }
+
   @override
   Future<void> load(MediaItem mediaItem, List<SongModel> playlist) async {
+    final gen = ++_fakeLoadGeneration;
+    if (loadCompleter != null) {
+      await loadCompleter!.future;
+    }
+    if (gen != _fakeLoadGeneration) return;
     currentQueue = List.of(playlist);
     songIndex = currentQueue.indexWhere((s) => s.id.toString() == mediaItem.id);
     if (songIndex == -1) songIndex = 0;
@@ -71,6 +91,9 @@ class _ControllableMusicPlayer implements MusicPlayer {
 
   @override
   Future<void> moveInQueue(int oldIndex, int newIndex) async {
+    if (throwOnMoveInQueue) {
+      throw StateError('Simulated ExoPlayer move failure');
+    }
     final moved = currentQueue.removeAt(oldIndex);
     currentQueue.insert(newIndex, moved);
     queueController.add(List.of(currentQueue));
@@ -78,6 +101,9 @@ class _ControllableMusicPlayer implements MusicPlayer {
 
   @override
   Future<void> removeFromQueue(int index) async {
+    if (throwOnRemoveFromQueue) {
+      throw StateError('Simulated ExoPlayer remove failure');
+    }
     currentQueue.removeAt(index);
     queueController.add(List.of(currentQueue));
   }
@@ -435,5 +461,87 @@ void main() {
         expect(player.stopCalls, 1);
       },
     );
+
+    test('PlayerMoveInQueue reverts optimistic UI reorder and reports error when engine fails', () async {
+      final songs = [_song(1, 'One'), _song(2, 'Two'), _song(3, 'Three')];
+      bloc.add(PlayerInit());
+      await Future<void>.delayed(Duration.zero);
+
+      bloc.add(
+        PlayerLoadPlaylist(
+          mediaItem: player.getMediaItemFromSong(songs[1]),
+          playlist: songs,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(bloc.state.currentIndex, 1);
+      expect(bloc.state.playlist.map((s) => s.id).toList(), [1, 2, 3]);
+
+      player.throwOnMoveInQueue = true;
+      bloc.add(const PlayerMoveInQueue(oldIndex: 1, newIndex: 0));
+      await Future<void>.delayed(Duration.zero);
+
+      // Must revert back to authoritative engine order and keep playing song intact.
+      expect(bloc.state.playlist.map((s) => s.id).toList(), [1, 2, 3]);
+      expect(bloc.state.currentIndex, 1);
+      expect(bloc.state.currentSong?.id, '2');
+      expect(bloc.state.isPlaying, isTrue);
+      expect(bloc.state.errorMessage, isNotNull);
+    });
+
+    test(
+      'PlayerRemoveFromQueue failure resyncs state without crashing the BLoC',
+      () async {
+        final songs = [_song(1, 'One'), _song(2, 'Two')];
+        bloc.add(PlayerInit());
+        await Future<void>.delayed(Duration.zero);
+        bloc.add(
+          PlayerLoadPlaylist(
+            mediaItem: player.getMediaItemFromSong(songs[0]),
+            playlist: songs,
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        player.throwOnRemoveFromQueue = true;
+        bloc.add(const PlayerRemoveFromQueue(1));
+        await Future<void>.delayed(Duration.zero);
+
+        expect(bloc.state.playlist.map((s) => s.id).toList(), [1, 2]);
+        expect(bloc.state.errorMessage, isNotNull);
+
+        // Subsequent valid commands still work after an engine failure.
+        player.throwOnRemoveFromQueue = false;
+        bloc.add(const PlayerRemoveFromQueue(1));
+        await Future<void>.delayed(Duration.zero);
+        expect(bloc.state.playlist.map((s) => s.id).toList(), [1]);
+      },
+    );
+
+    test('PlayerClearQueue during in-flight PlayerLoadPlaylist prevents stale load from overwriting cleared state', () async {
+      final songs = [_song(1, 'Slow Track')];
+      bloc.add(PlayerInit());
+      await Future<void>.delayed(Duration.zero);
+
+      player.loadCompleter = Completer<void>();
+      bloc.add(
+        PlayerLoadPlaylist(
+          mediaItem: player.getMediaItemFromSong(songs.first),
+          playlist: songs,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      bloc.add(const PlayerClearQueue());
+      await Future<void>.delayed(Duration.zero);
+
+      // Complete the earlier in-flight load.
+      player.loadCompleter!.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      // Clear wins over the superseded load.
+      expect(bloc.state.playlist, isEmpty);
+      expect(bloc.state.currentSong, isNull);
+    });
   });
 }

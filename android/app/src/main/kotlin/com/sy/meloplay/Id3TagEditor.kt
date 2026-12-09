@@ -699,15 +699,17 @@ object TagRecoveryJournal {
  */
 object Id3TagEditor {
     private const val IO_BUFFER_SIZE = 32 * 1024
+    private val ioLock = Any()
 
     private fun recoveryDir(context: Context): File =
         File(context.noBackupFilesDir, "tag_recovery").apply { mkdirs() }
 
     /**
      * Reconciles any incomplete MP3 tag write transactions left behind after a
-     * process crash or power loss. Safe to run on a background thread at startup.
+     * process crash or power loss. Safe to run on a background thread at startup
+     * and serialized against active tag edits via [ioLock].
      */
-    fun recoverPendingWrites(context: Context): Int {
+    fun recoverPendingWrites(context: Context): Int = synchronized(ioLock) {
         val dir = recoveryDir(context)
         val resolver = context.contentResolver
         var recovered = 0
@@ -721,7 +723,7 @@ object Id3TagEditor {
             )
             if (ok) recovered++
         }
-        return recovered
+        recovered
     }
 
     fun applyTags(
@@ -781,6 +783,15 @@ object Id3TagEditor {
     }
 
     private fun trySafeStagedMp3Write(
+        context: Context,
+        resolver: ContentResolver,
+        uri: Uri,
+        fields: TagFields,
+    ): TagUpdateResult = synchronized(ioLock) {
+        trySafeStagedMp3WriteUnlocked(context, resolver, uri, fields)
+    }
+
+    private fun trySafeStagedMp3WriteUnlocked(
         context: Context,
         resolver: ContentResolver,
         uri: Uri,

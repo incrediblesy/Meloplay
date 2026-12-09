@@ -33,6 +33,41 @@ final class UpdateArtworkColor extends ThemeEvent {
   final Color? color;
 }
 
+final class SetCustomSeedColor extends ThemeEvent {
+  SetCustomSeedColor(this.colorValue);
+  final int? colorValue;
+}
+
+final class TogglePlayerBackgroundSolid extends ThemeEvent {
+  TogglePlayerBackgroundSolid(this.enabled);
+  final bool enabled;
+}
+
+final class ToggleCompactDensity extends ThemeEvent {
+  ToggleCompactDensity(this.enabled);
+  final bool enabled;
+}
+
+final class ToggleReducedMotion extends ThemeEvent {
+  ToggleReducedMotion(this.enabled);
+  final bool enabled;
+}
+
+final class ChangePlayerStyle extends ThemeEvent {
+  ChangePlayerStyle(this.style);
+  final PlayerStyle style;
+}
+
+final class ToggleFloatingMiniPlayer extends ThemeEvent {
+  ToggleFloatingMiniPlayer(this.enabled);
+  final bool enabled;
+}
+
+final class ChangeStartupDestination extends ThemeEvent {
+  ChangeStartupDestination(this.destination);
+  final String destination;
+}
+
 /// Legacy event kept for backwards compatibility.
 final class ChangeTheme extends ThemeEvent {
   ChangeTheme(this.theme);

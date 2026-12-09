@@ -1,6 +1,7 @@
 import 'package:get_it/get_it.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:meloplay/src/core/services/storage/app_storage.dart';
+import 'package:meloplay/src/core/services/storage/backup_service.dart';
 import 'package:meloplay/src/core/services/audio/music_player.dart';
 import 'package:meloplay/src/core/services/storage/playlist_db.dart';
 import 'package:meloplay/src/features/config/bloc/equalizer/equalizer_cubit.dart';
@@ -32,6 +33,9 @@ void init({required AppStorage storage, required PlaylistDB playlistDb}) {
 
   sl.registerSingleton<AppStorage>(storage);
   sl.registerSingleton<PlaylistDB>(playlistDb);
+  sl.registerLazySingleton<BackupService>(
+    () => BackupService(storage: sl(), playlistDb: sl()),
+  );
 
   /// -----------------------
   /// THIRD PARTY

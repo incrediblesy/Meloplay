@@ -1,5 +1,6 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:meloplay/src/core/helpers/audio_metadata_reader.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
 export 'just_audio_player.dart';
@@ -44,6 +45,8 @@ abstract class MusicPlayer {
   Future<void> setLoopMode(LoopMode loopMode);
   Future<void> setSkipSilenceEnabled(bool enabled);
   bool isSkipSilenceEnabled();
+  ReplayGainMode get replayGainMode;
+  Future<void> setReplayGainMode(ReplayGainMode mode);
 
   // Queue/Playlist management
   Future<void> addToQueue(SongModel song);

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 import 'package:meloplay/src/core/services/app_icon_service.dart';
 import 'package:meloplay/src/core/shared/songs/cached_artwork.dart';
@@ -21,10 +22,11 @@ class ThemeLivePreviewCard extends StatelessWidget {
       playerState = context.watch<PlayerBloc>().state;
     } catch (_) {}
 
+    final l10n = AppLocalizations.of(context);
     final currentSong = playerState?.currentSong;
     final songId = currentSong != null ? int.tryParse(currentSong.id) : null;
-    final title = currentSong?.title ?? 'Midnight Drive';
-    final artist = currentSong?.artist ?? 'Meloplay Preview';
+    final title = currentSong?.title ?? l10n.tr('previewTrackTitle');
+    final artist = currentSong?.artist ?? l10n.tr('previewTrackArtist');
     final isPlaying = playerState?.isPlaying ?? false;
     final durationMs = playerState?.duration.inMilliseconds ?? 0;
     final positionMs = playerState?.position.inMilliseconds ?? 0;

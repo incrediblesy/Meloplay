@@ -7,6 +7,7 @@ import 'package:meloplay/src/core/router/app_router.dart';
 import 'package:meloplay/src/core/services/storage/app_storage.dart';
 import 'package:meloplay/src/core/services/storage/hive_box.dart';
 import 'package:meloplay/src/core/shared/layout/empty_state_view.dart';
+import 'package:meloplay/src/core/shared/layout/primary_tab_header.dart';
 import 'package:meloplay/src/core/shared/songs/cached_artwork.dart';
 import 'package:meloplay/src/core/shared/songs/song_list_tile.dart';
 import 'package:meloplay/src/core/theme/design_tokens.dart';
@@ -20,11 +21,13 @@ class SearchPage extends StatefulWidget {
     this.embedded = false,
     this.storage,
     this.scrollController,
+    this.onOpenSettings,
   });
 
   final bool embedded;
   final AppStorage? storage;
   final ScrollController? scrollController;
+  final VoidCallback? onOpenSettings;
 
   @override
   State<SearchPage> createState() => _SearchPageState();
@@ -107,17 +110,9 @@ class _SearchPageState extends State<SearchPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (widget.embedded)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: Text(
-              l10n.tr('search'),
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.5,
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            ),
+          PrimaryTabHeader(
+            title: l10n.tr('search'),
+            onOpenSettings: widget.onOpenSettings,
           ),
         Padding(
           padding: EdgeInsets.fromLTRB(16, widget.embedded ? 0 : 6, 16, 8),

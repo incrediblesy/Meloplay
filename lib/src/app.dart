@@ -103,7 +103,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       builder: (context, locale) {
         return BlocBuilder<ThemeBloc, ThemeState>(
           builder: (context, state) {
-            final baseAccent = AppAccents.byName(state.accentName);
+            final baseAccent = state.customSeedColorValue != null
+                ? AppAccent(
+                    name: 'Custom',
+                    seedColor: Color(state.customSeedColorValue!),
+                  )
+                : AppAccents.byName(state.accentName);
             final effectiveAccent =
                 state.useArtworkColor && state.artworkSeedColor != null
                 ? AppAccent(name: 'Artwork', seedColor: state.artworkSeedColor!)
@@ -132,6 +137,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                 theme: AppThemeData.build(
                   accent: effectiveAccent,
                   brightness: Brightness.light,
+                  compactDensity: state.compactDensity,
                   dynamicColorScheme: state.useDynamicColor
                       ? _lightDynamic
                       : null,
@@ -140,11 +146,19 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                   accent: effectiveAccent,
                   brightness: Brightness.dark,
                   amoledBlack: state.amoledBlack,
+                  compactDensity: state.compactDensity,
                   dynamicColorScheme: state.useDynamicColor
                       ? _darkDynamic
                       : null,
                 ),
                 builder: (context, child) {
+                  final mq = MediaQuery.of(context);
+                  final motionChild = state.reducedMotion
+                      ? MediaQuery(
+                          data: mq.copyWith(disableAnimations: true),
+                          child: child ?? const SizedBox.shrink(),
+                        )
+                      : (child ?? const SizedBox.shrink());
                   return BlocSelector<PlayerBloc, PlayerState, String?>(
                     selector: (playerState) => playerState.currentSong?.id,
                     builder: (context, currentSongId) {
@@ -157,7 +171,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                       }
                       return CurrentSongScope(
                         currentSongId: currentSongId,
-                        child: child ?? const SizedBox.shrink(),
+                        child: motionChild,
                       );
                     },
                   );

@@ -55,7 +55,7 @@ void main() {
           UpdateCheckService.isTrustedOfficialUrl(
             'https://objects.githubusercontent.com/github-production-release-asset/123.apk',
           ),
-          isTrue,
+          isFalse,
         );
         expect(
           UpdateCheckService.isTrustedOfficialUrl(

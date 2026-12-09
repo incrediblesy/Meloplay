@@ -170,10 +170,10 @@ void main() {
         await tester.pumpAndSettle();
 
         // 3 library songs, 12 total plays (ignoring 5 ghost plays)
-        expect(find.text('3 songs • Total Plays: 12'), findsOneWidget);
+        expect(find.textContaining('3 songs'), findsOneWidget);
         expect(find.text('12'), findsOneWidget);
-        // Weighted listening time: 3*10 + 2*1 + 2*1 = 34m (NOT 7m)
-        expect(find.text('34m'), findsOneWidget);
+        // Weighted listening time: 3*10 + 2*1 + 2*1 = 34 min (NOT 7 min)
+        expect(find.text('34 min'), findsOneWidget);
         // Weighted top artist/album: Artist Alpha (10 plays > 2 plays)
         expect(find.text('Artist Alpha'), findsWidgets);
         expect(find.text('Album Alpha'), findsOneWidget);

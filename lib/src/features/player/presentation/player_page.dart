@@ -9,6 +9,7 @@ import 'package:meloplay/src/core/media/media_library.dart';
 import 'package:meloplay/src/core/shared/layout/media_collection_header.dart';
 import 'package:meloplay/src/core/shared/player/seek_bar.dart';
 import 'package:meloplay/src/core/theme/design_tokens.dart';
+import 'package:meloplay/src/features/config/bloc/theme/theme_bloc.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/features/player/presentation/widgets/player_ambient_glow.dart';
 import 'package:meloplay/src/features/player/presentation/widgets/player_artwork_stage.dart';
@@ -118,27 +119,41 @@ class _PlayerPageState extends State<PlayerPage> {
               }
             }
 
+            var solidBackground = false;
+            try {
+              solidBackground = context.select<ThemeBloc, bool>(
+                (bloc) => bloc.state.playerBackgroundSolid,
+              );
+            } catch (_) {
+              solidBackground = false;
+            }
+            final reduceMotion = MediaQuery.disableAnimationsOf(context);
             final content = AnimatedContainer(
-              duration: const Duration(milliseconds: 420),
+              duration: reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 420),
               curve: Curves.easeOut,
               decoration: BoxDecoration(
                 color: Theme.of(context).scaffoldBackgroundColor,
-                gradient: _buildBackgroundGradient(context),
+                gradient: solidBackground
+                    ? null
+                    : _buildBackgroundGradient(context),
               ),
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  BlocSelector<PlayerBloc, PlayerState, bool>(
-                    selector: (state) => state.isPlaying,
-                    builder: (context, isPlaying) {
-                      return PlayerAmbientGlowBackdrop(
-                        isPlaying: isPlaying,
-                        glowColor:
-                            _ambientColor ??
-                            Theme.of(context).colorScheme.primary,
-                      );
-                    },
-                  ),
+                  if (!solidBackground)
+                    BlocSelector<PlayerBloc, PlayerState, bool>(
+                      selector: (state) => state.isPlaying,
+                      builder: (context, isPlaying) {
+                        return PlayerAmbientGlowBackdrop(
+                          isPlaying: isPlaying,
+                          glowColor:
+                              _ambientColor ??
+                              Theme.of(context).colorScheme.primary,
+                        );
+                      },
+                    ),
                   Material(
                     type: MaterialType.transparency,
                     child: SafeArea(

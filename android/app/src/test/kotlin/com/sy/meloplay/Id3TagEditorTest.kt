@@ -212,6 +212,51 @@ class Id3TagEditorTest {
         assertEquals(false, journalFile.exists())
     }
 
+    @Test
+    fun recoveryJournalRetainsCorruptJournalAndBackupHashMismatch() {
+        val corruptJournal = tempFolder.newFile("journal_corrupt.properties")
+        corruptJournal.writeText("uri=content://incomplete\n")
+        assertEquals(
+            false,
+            TagRecoveryJournal.reconcileEntry(
+                journalFile = corruptJournal,
+                readTargetFullSha256 = { "deadbeef" },
+                writeBackupToTarget = { true },
+            ),
+        )
+        assertTrue(corruptJournal.exists())
+
+        val backupFile = tempFolder.newFile("backup_corrupt.mp3")
+        backupFile.writeBytes(byteArrayOf(1, 2, 3, 4))
+        val journalFile = File(tempFolder.root, "journal_mismatch.properties")
+        TagRecoveryJournal.write(
+            journalFile,
+            TagRecoveryJournal.Entry(
+                uriString = "content://media/external/audio/media/99",
+                backupPath = backupFile.absolutePath,
+                backupFullSha256 = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                stagedFullSha256 = "0000000000000000000000000000000000000000000000000000000000000000",
+                expectedAudioSha256 = "abc",
+                expectedAudioLength = 4L,
+            ),
+        )
+        var writeAttempted = false
+        assertEquals(
+            false,
+            TagRecoveryJournal.reconcileEntry(
+                journalFile = journalFile,
+                readTargetFullSha256 = { "11111111" },
+                writeBackupToTarget = {
+                    writeAttempted = true
+                    true
+                },
+            ),
+        )
+        assertEquals(false, writeAttempted)
+        assertTrue(backupFile.exists())
+        assertTrue(journalFile.exists())
+    }
+
     private fun buildMp3WithId3v2(
         majorVersion: Int,
         frames: List<ByteArray>,

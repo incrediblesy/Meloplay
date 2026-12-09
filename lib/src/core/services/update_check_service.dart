@@ -77,25 +77,28 @@ class UpdateCheckService {
   }
 
   static const int _maxResponseBytes = 512 * 1024;
-  static const Set<String> _trustedOfficialHosts = {
-    'github.com',
-    'objects.githubusercontent.com',
-    'release-assets.githubusercontent.com',
-  };
+  static const String _officialRepoPrefix = '/incrediblesy/meloplay/releases/';
+  static final RegExp _semVerTagPattern = RegExp(
+    r'^[vV]?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$',
+  );
+  static final RegExp _safeApkNamePattern = RegExp(
+    r'^[a-z0-9._-]+\.apk$',
+    caseSensitive: false,
+  );
 
-  /// Verifies that [url] is an HTTPS URL pointing to the official Meloplay
-  /// GitHub repository or GitHub release-asset hosts.
+  /// Verifies that [url] is an HTTPS URL without credentials pointing strictly
+  /// to the official Meloplay GitHub repository releases path.
   static bool isTrustedOfficialUrl(String url) {
     final uri = Uri.tryParse(url);
     if (uri == null || uri.scheme != 'https') return false;
-    final host = uri.host.toLowerCase();
-    if (!_trustedOfficialHosts.contains(host)) return false;
-    if (host == 'github.com' &&
-        !uri.path.toLowerCase().startsWith('/incrediblesy/meloplay/')) {
-      return false;
-    }
-    return true;
+    if (uri.userInfo.isNotEmpty) return false;
+    if (uri.host.toLowerCase() != 'github.com') return false;
+    return uri.path.toLowerCase().startsWith(_officialRepoPrefix);
   }
+
+  /// Returns `true` when [raw] is a valid SemVer release tag (e.g. `v2.3.1`).
+  static bool isValidSemVerTag(String raw) =>
+      _semVerTagPattern.hasMatch(raw.trim());
 
   /// Selects the best matching APK download URL from GitHub Release [assets]
   /// for the device's [supportedAbis] priority list.
@@ -107,9 +110,11 @@ class UpdateCheckService {
     final apks = <(String name, String url)>[];
     for (final asset in assets) {
       if (asset is Map<String, dynamic>) {
-        final name = (asset['name'] as String?)?.toLowerCase() ?? '';
-        final url = asset['browser_download_url'] as String?;
-        if (name.endsWith('.apk') && url != null && url.isNotEmpty) {
+        final name = (asset['name'] as String?)?.trim().toLowerCase() ?? '';
+        final url = (asset['browser_download_url'] as String?)?.trim();
+        if (_safeApkNamePattern.hasMatch(name) &&
+            url != null &&
+            url.isNotEmpty) {
           if (requireOfficialHost && !isTrustedOfficialUrl(url)) continue;
           apks.add((name, url));
         }
@@ -172,16 +177,26 @@ class UpdateCheckService {
   Future<AppUpdateInfo?> checkForUpdate({bool throwOnError = false}) async {
     final client = _httpClientFactory();
     client.connectionTimeout = _timeout;
+    final deadline = Stopwatch()..start();
+    Duration remaining() {
+      final left = _timeout - deadline.elapsed;
+      if (left <= Duration.zero) {
+        throw TimeoutException('Update check exceeded deadline', _timeout);
+      }
+      return left;
+    }
+
     try {
       final currentVersion = await _currentVersionProvider();
-      final request = await client.getUrl(_releaseUri).timeout(_timeout);
+      final request = await client.getUrl(_releaseUri).timeout(remaining());
+      request.followRedirects = false;
       request.headers.set(HttpHeaders.userAgentHeader, _userAgent);
       request.headers.set(
         HttpHeaders.acceptHeader,
         'application/vnd.github+json',
       );
 
-      final response = await request.close().timeout(_timeout);
+      final response = await request.close().timeout(remaining());
       if (response.statusCode != HttpStatus.ok) {
         await response.drain<void>();
         if (throwOnError) {
@@ -191,7 +206,10 @@ class UpdateCheckService {
       }
 
       final chunks = <int>[];
-      await for (final chunk in response.timeout(_timeout)) {
+      await for (final chunk in response.timeout(remaining())) {
+        if (deadline.elapsed > _timeout) {
+          throw TimeoutException('Update check exceeded deadline', _timeout);
+        }
         if (chunks.length + chunk.length > _maxResponseBytes) {
           if (throwOnError) {
             throw const FormatException('Update response exceeds size limit');
@@ -206,7 +224,9 @@ class UpdateCheckService {
 
       final tagName = (decoded['tag_name'] as String?)?.trim() ?? '';
       final htmlUrl = (decoded['html_url'] as String?)?.trim() ?? '';
-      if (tagName.isEmpty || htmlUrl.isEmpty) return null;
+      if (tagName.isEmpty || htmlUrl.isEmpty || !isValidSemVerTag(tagName)) {
+        return null;
+      }
 
       final enforceOfficial =
           _releaseUri.host.toLowerCase() == 'api.github.com';

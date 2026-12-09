@@ -7,10 +7,13 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
+import 'package:meloplay/src/core/helpers/audio_metadata_reader.dart';
 import 'package:meloplay/src/core/helpers/lrc_parser.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/services/storage/app_storage.dart';
+import 'package:meloplay/src/core/services/storage/hive_box.dart';
 import 'package:meloplay/src/core/services/online_lyrics_service.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:meloplay/src/core/shared/sheets/app_bottom_sheet.dart';
 import 'package:meloplay/src/core/shared/layout/empty_state_view.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
@@ -38,6 +41,7 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
   List<LrcLine> _lines = const [];
   List<GlobalKey> _lineKeys = const [];
   String? _plainLyrics;
+  String? _sourceKey;
   bool _isInstrumental = false;
   bool _isLoading = true;
   bool _isFetchingOnline = false;
@@ -45,6 +49,8 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
   int _lastActiveIndex = -1;
   int _loadEpoch = 0;
   int _offsetMs = 0;
+  double _fontScale = 1.0;
+  bool _centered = false;
   bool _userScrolling = false;
   Timer? _userScrollCooldownTimer;
 
@@ -54,7 +60,46 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
   @override
   void initState() {
     super.initState();
+    if (sl.isRegistered<AppStorage>()) {
+      final storage = sl<AppStorage>();
+      _fontScale = storage
+          .getValue<double>(HiveBox.lyricsFontScaleKey, defaultValue: 1.0)
+          .clamp(0.85, 1.35);
+      _centered = storage.getValue<bool>(
+        HiveBox.lyricsCenteredKey,
+        defaultValue: false,
+      );
+    }
     _loadLyrics();
+  }
+
+  void _cycleFontScale() {
+    final next = _fontScale < 0.95 ? 1.0 : (_fontScale < 1.15 ? 1.22 : 0.88);
+    setState(() => _fontScale = next);
+    if (sl.isRegistered<AppStorage>()) {
+      unawaited(sl<AppStorage>().setValue(HiveBox.lyricsFontScaleKey, next));
+    }
+  }
+
+  void _toggleAlignment() {
+    final next = !_centered;
+    setState(() => _centered = next);
+    if (sl.isRegistered<AppStorage>()) {
+      unawaited(sl<AppStorage>().setValue(HiveBox.lyricsCenteredKey, next));
+    }
+  }
+
+  Future<void> _shareLyricsExcerpt() async {
+    final text = _lines.isNotEmpty
+        ? _lines.take(8).map((l) => l.text).join('\n')
+        : (_plainLyrics ?? '').split('\n').take(8).join('\n').trim();
+    if (text.isEmpty) return;
+    final header = '${widget.song.title} — ${widget.song.artist ?? ''}'.trim();
+    try {
+      await SharePlus.instance.share(
+        ShareParams(text: '$text\n\n$header', subject: widget.song.title),
+      );
+    } catch (_) {}
   }
 
   @override
@@ -96,18 +141,35 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
     });
 
     if (!forceOnline) {
+      // 1. Sidecar .lrc file (highest priority, 100% offline).
       final sidecar = await LrcParser.loadSidecar(song.data);
       if (!mounted || epoch != _loadEpoch) return;
       if (sidecar.isNotEmpty) {
         setState(() {
           _lines = sidecar;
           _plainLyrics = null;
+          _sourceKey = 'lyricsSourceSidecar';
           _isInstrumental = false;
           _isLoading = false;
         });
         return;
       }
 
+      // 2. Embedded audio lyrics (MP3 USLT/SYLT, FLAC/OGG Vorbis, M4A ©lyr).
+      final embedded = await AudioMetadataReader.readLyricsFromFile(song.data);
+      if (!mounted || epoch != _loadEpoch) return;
+      if (embedded != null && !embedded.isEmpty) {
+        setState(() {
+          _lines = embedded.syncedLines;
+          _plainLyrics = embedded.hasSynced ? null : embedded.plainText?.trim();
+          _sourceKey = 'lyricsSourceEmbedded';
+          _isInstrumental = false;
+          _isLoading = false;
+        });
+        return;
+      }
+
+      // 3. Cached or user-edited lyrics in local Hive storage.
       if (sl.isRegistered<AppStorage>()) {
         final saved = sl<AppStorage>().getNullable<String>(_storageKey);
         if (saved != null && saved.trim().isNotEmpty) {
@@ -115,6 +177,7 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
             setState(() {
               _lines = const [];
               _plainLyrics = null;
+              _sourceKey = 'lyricsSourceCached';
               _isInstrumental = true;
               _isLoading = false;
             });
@@ -124,6 +187,7 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
           setState(() {
             _lines = parsed;
             _plainLyrics = parsed.isEmpty ? saved.trim() : null;
+            _sourceKey = 'lyricsSourceCached';
             _isInstrumental = false;
             _isLoading = false;
           });
@@ -164,6 +228,7 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
           setState(() {
             _lines = parsed;
             _plainLyrics = null;
+            _sourceKey = 'lyricsSourceOnline';
             _isInstrumental = false;
             _isLoading = false;
             _isFetchingOnline = false;
@@ -181,6 +246,7 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
         setState(() {
           _lines = const [];
           _plainLyrics = plain;
+          _sourceKey = 'lyricsSourceOnline';
           _isInstrumental = false;
           _isLoading = false;
           _isFetchingOnline = false;
@@ -465,6 +531,30 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
             ),
           const Spacer(),
           IconButton(
+            onPressed: _cycleFontScale,
+            icon: const Icon(Icons.format_size_rounded, size: 18),
+            tooltip: l10n.tr('lyricsFontSize'),
+            visualDensity: VisualDensity.compact,
+          ),
+          IconButton(
+            onPressed: _toggleAlignment,
+            icon: Icon(
+              _centered
+                  ? Icons.format_align_center_rounded
+                  : Icons.format_align_left_rounded,
+              size: 18,
+            ),
+            tooltip: l10n.tr('lyricsAlignment'),
+            visualDensity: VisualDensity.compact,
+          ),
+          if (_lines.isNotEmpty || (_plainLyrics?.isNotEmpty ?? false))
+            IconButton(
+              onPressed: _shareLyricsExcerpt,
+              icon: const Icon(Icons.share_rounded, size: 18),
+              tooltip: l10n.tr('shareLyrics'),
+              visualDensity: VisualDensity.compact,
+            ),
+          IconButton(
             onPressed: () {
               HapticFeedback.selectionClick();
               _loadLyrics(forceOnline: true);
@@ -566,20 +656,26 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
     }
 
     if (_lines.isEmpty && _plainLyrics != null) {
+      final badgeText = _sourceKey != null
+          ? '${l10n.tr(_sourceKey!)} · ${l10n.tr('unsyncedLyrics')}'
+          : l10n.tr('unsyncedLyrics');
       return Column(
         children: [
-          _buildActionBar(context, badge: l10n.tr('unsyncedLyrics')),
+          _buildActionBar(context, badge: badgeText),
           Expanded(
             child: _buildEdgeFade(
               child: SingleChildScrollView(
                 controller: _scrollController,
                 padding: const EdgeInsets.fromLTRB(24, 24, 24, 48),
                 child: Align(
-                  alignment: Alignment.topLeft,
+                  alignment: _centered
+                      ? Alignment.topCenter
+                      : Alignment.topLeft,
                   child: SelectableText(
                     _plainLyrics!,
+                    textAlign: _centered ? TextAlign.center : TextAlign.start,
                     style: TextStyle(
-                      fontSize: 18,
+                      fontSize: 18 * _fontScale,
                       fontWeight: FontWeight.w600,
                       height: 1.65,
                       letterSpacing: -0.2,
@@ -596,7 +692,11 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
 
     return Column(
       children: [
-        _buildActionBar(context, showOffsetControls: true),
+        _buildActionBar(
+          context,
+          badge: _sourceKey != null ? l10n.tr(_sourceKey!) : null,
+          showOffsetControls: true,
+        ),
         Expanded(
           child: BlocSelector<PlayerBloc, PlayerState, Duration>(
             selector: (state) => state.position,
@@ -660,14 +760,22 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
                                 ),
                                 child: AnimatedScale(
                                   scale: isActive ? 1.03 : 0.96,
-                                  alignment: Alignment.centerLeft,
-                                  duration: const Duration(milliseconds: 240),
+                                  alignment: _centered
+                                      ? Alignment.center
+                                      : Alignment.centerLeft,
+                                  duration:
+                                      MediaQuery.disableAnimationsOf(context)
+                                      ? Duration.zero
+                                      : const Duration(milliseconds: 240),
                                   curve: Curves.easeOutCubic,
                                   child: AnimatedDefaultTextStyle(
-                                    duration: const Duration(milliseconds: 240),
+                                    duration:
+                                        MediaQuery.disableAnimationsOf(context)
+                                        ? Duration.zero
+                                        : const Duration(milliseconds: 240),
                                     curve: Curves.easeOutCubic,
                                     style: TextStyle(
-                                      fontSize: 19.5,
+                                      fontSize: 19.5 * _fontScale,
                                       fontWeight: FontWeight.w700,
                                       letterSpacing: -0.2,
                                       height: 1.32,
@@ -677,7 +785,15 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
                                               alpha: 0.35,
                                             ),
                                     ),
-                                    child: Text(line.text),
+                                    child: SizedBox(
+                                      width: double.infinity,
+                                      child: Text(
+                                        line.text,
+                                        textAlign: _centered
+                                            ? TextAlign.center
+                                            : TextAlign.start,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),

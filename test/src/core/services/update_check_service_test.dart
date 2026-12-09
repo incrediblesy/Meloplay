@@ -201,5 +201,88 @@ void main() {
         expect(info!.downloadUrl, 'https://example.com/v8a.apk');
       },
     );
+
+    test('isTrustedOfficialUrl rejects spoofed repos, shared CDN hosts, credentials, and non-HTTPS', () {
+      expect(
+        UpdateCheckService.isTrustedOfficialUrl(
+          'https://github.com/incrediblesy/Meloplay/releases/download/v2.4.0/meloplay-arm64-v8a.apk',
+        ),
+        isTrue,
+      );
+      expect(
+        UpdateCheckService.isTrustedOfficialUrl(
+          'https://github.com/evil/Meloplay/releases/download/v2.4.0/evil.apk',
+        ),
+        isFalse,
+      );
+      expect(
+        UpdateCheckService.isTrustedOfficialUrl(
+          'https://objects.githubusercontent.com/arbitrary-repo/evil.apk',
+        ),
+        isFalse,
+      );
+      expect(
+        UpdateCheckService.isTrustedOfficialUrl(
+          'https://user:pass@github.com/incrediblesy/Meloplay/releases/tag/v2.4.0',
+        ),
+        isFalse,
+      );
+      expect(
+        UpdateCheckService.isTrustedOfficialUrl(
+          'http://github.com/incrediblesy/Meloplay/releases/tag/v2.4.0',
+        ),
+        isFalse,
+      );
+    });
+
+    test('checkForUpdate rejects malformed tags, redirects, and oversized payloads', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+
+      var mode = 'malformed_tag';
+      server.listen((req) {
+        if (mode == 'malformed_tag') {
+          req.response
+            ..statusCode = HttpStatus.ok
+            ..headers.contentType = ContentType.json
+            ..write(
+              jsonEncode({
+                'tag_name': 'not-a-semver',
+                'html_url': 'https://github.com/incrediblesy/Meloplay/releases/tag/v9.0.0',
+              }),
+            )
+            ..close();
+        } else if (mode == 'redirect') {
+          req.response
+            ..statusCode = HttpStatus.found
+            ..headers.set(HttpHeaders.locationHeader, 'https://evil.example')
+            ..close();
+        } else {
+          req.response
+            ..statusCode = HttpStatus.ok
+            ..headers.contentType = ContentType.json
+            ..write('a' * (600 * 1024))
+            ..close();
+        }
+      });
+
+      final service = UpdateCheckService(
+        releaseUri: Uri.parse(
+          'http://127.0.0.1:${server.port}/releases/latest',
+        ),
+        currentVersionProvider: () async => '2.3.0',
+      );
+
+      expect(await service.checkForUpdate(), isNull);
+
+      mode = 'redirect';
+      expect(await service.checkForUpdate(), isNull);
+
+      mode = 'oversized';
+      await expectLater(
+        service.checkForUpdate(throwOnError: true),
+        throwsA(isA<FormatException>()),
+      );
+    });
   });
 }

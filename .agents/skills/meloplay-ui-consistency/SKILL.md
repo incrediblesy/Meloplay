@@ -11,7 +11,10 @@ description: >-
 
 ## 1. Material UI & Theming
 - **Always import `package:material_ui/material_ui.dart`**: Never import `package:flutter/material.dart` in `lib/` or `test/`.
-- **Use `Theme.of(context)` & `ThemeColors`**: Never hardcode theme colors or read `Hive.box(...)` inside `build()`. Use `Theme.of(context).colorScheme` and `ThemeColors` helpers (`lib/src/core/theme/theme_colors.dart`) so screens react cleanly to `ThemeBloc` (Light, Dark, System, Pure Black AMOLED, Material You `dynamic_color`, `Inter` typography, and Accent presets).
+- **Use `Theme.of(context)` & `ThemeColors`**: Never hardcode theme colors or read `Hive.box(...)` inside `build()`. Use `Theme.of(context).colorScheme` and `ThemeColors` helpers (`lib/src/core/theme/theme_colors.dart`) so screens react cleanly to `ThemeBloc` (Light, Dark, System, Pure Black AMOLED, Material You `dynamic_color`, Follow Now Playing, Custom Seed Color, `Inter` typography, and Accent presets).
+- **Deterministic color precedence**: `Material You` → `Follow Now Playing` (artwork seed) → `Custom seed color` → `Accent preset` (Violet default). Selecting a preset clears `customSeedColor`.
+- **Player background & AMOLED**: Honor `ThemeState.playerBackgroundSolid` in `PlayerPage` so pure-black AMOLED or solid surface mode is never overridden by ambient artwork gradients.
+- **Density & Motion**: `ThemeState.compactDensity` controls `ThemeData.visualDensity` while keeping `48×48dp` interactive hit bounds. `ThemeState.reducedMotion` is merged into `MediaQueryData.disableAnimations` at `MyApp` so every screen honors both OS and app reduced-motion settings without forcing animations on.
 - **Consistent Scaffolds**: Use `ThemedScaffold` (`lib/src/core/shared/layout/themed_scaffold.dart`) for standard pages and `SmartCollectionScaffold` (`lib/src/core/shared/layout/smart_collection_scaffold.dart`) for collection detail pages.
 
 ## 2. Adaptive Sizing, Accessibility & Overflow Safety

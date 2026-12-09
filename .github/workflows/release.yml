@@ -48,6 +48,8 @@ jobs:
           java-version: '17'
 
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.5.0'
 
       - uses: subosito/flutter-action@v2
         with:
@@ -66,8 +68,9 @@ jobs:
 
       - name: Run Android native JVM unit tests
         run: |
+          flutter build apk --debug --config-only
           cd android
-          ./gradlew :app:testDebugUnitTest
+          gradle :app:testDebugUnitTest
 
       - name: Configure release signing
         env:

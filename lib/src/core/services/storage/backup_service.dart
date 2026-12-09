@@ -214,11 +214,21 @@ class BackupService {
     HiveBox.amoledBlackKey,
     HiveBox.dynamicColorKey,
     HiveBox.artworkColorKey,
+    HiveBox.customSeedColorKey,
+    HiveBox.playerBackgroundSolidKey,
+    HiveBox.playerStyleKey,
+    HiveBox.floatingMiniPlayerKey,
+    HiveBox.startupDestinationKey,
+    HiveBox.lyricsFontScaleKey,
+    HiveBox.lyricsCenteredKey,
+    HiveBox.compactDensityKey,
+    HiveBox.reducedMotionKey,
     HiveBox.localeKey,
     HiveBox.minSongDurationKey,
     HiveBox.minSongSizeKey,
     HiveBox.excludedFoldersKey,
     HiveBox.skipSilenceKey,
+    HiveBox.replayGainModeKey,
     HiveBox.equalizerEnabledKey,
     HiveBox.equalizerBandsKey,
     HiveBox.equalizerPresetKey,
@@ -236,6 +246,11 @@ class BackupService {
     HiveBox.amoledBlackKey,
     HiveBox.dynamicColorKey,
     HiveBox.artworkColorKey,
+    HiveBox.playerBackgroundSolidKey,
+    HiveBox.floatingMiniPlayerKey,
+    HiveBox.lyricsCenteredKey,
+    HiveBox.compactDensityKey,
+    HiveBox.reducedMotionKey,
     HiveBox.skipSilenceKey,
     HiveBox.equalizerEnabledKey,
     HiveBox.albumsGridViewKey,
@@ -274,6 +289,28 @@ class BackupService {
         if (value is String && value.length <= 128) clean[key] = value;
       } else if (_nonNegIntSettingKeys.contains(key)) {
         if (value is int && value >= 0 && value <= 100000000) {
+          clean[key] = value;
+        }
+      } else if (key == HiveBox.customSeedColorKey) {
+        if (value is int && value >= 0 && value <= 0xFFFFFFFF) {
+          clean[key] = value;
+        }
+      } else if (key == HiveBox.playerStyleKey) {
+        if (value is String &&
+            (value == 'classic' || value == 'immersive' || value == 'vinyl')) {
+          clean[key] = value;
+        }
+      } else if (key == HiveBox.startupDestinationKey) {
+        if (value is String && (value == 'library' || value == 'home')) {
+          clean[key] = value;
+        }
+      } else if (key == HiveBox.lyricsFontScaleKey) {
+        if (value is num && value.isFinite && value >= 0.8 && value <= 1.5) {
+          clean[key] = value.toDouble();
+        }
+      } else if (key == HiveBox.replayGainModeKey) {
+        if (value is String &&
+            (value == 'off' || value == 'track' || value == 'album')) {
           clean[key] = value;
         }
       } else if (key == HiveBox.excludedFoldersKey) {
@@ -449,12 +486,62 @@ class BackupService {
     );
   }
 
+  /// Recovers any interrupted backup restore left behind after an abrupt
+  /// process termination. Idempotent: returns `true` if a pending journal was
+  /// found and rolled back to the pre-restore snapshot.
+  Future<bool> recoverPendingRestore() async {
+    final raw = _storage.getNullable<dynamic>(HiveBox.pendingRestoreJournalKey);
+    if (raw is! Map<dynamic, dynamic>) {
+      if (raw != null) {
+        await _storage.deleteValue(HiveBox.pendingRestoreJournalKey);
+      }
+      return false;
+    }
+
+    await _playlistDb.init();
+
+    final storageSnapshot = raw['storage'];
+    if (storageSnapshot is Map<dynamic, dynamic>) {
+      for (final entry in storageSnapshot.entries) {
+        final key = entry.key.toString();
+        if (entry.value == null) {
+          await _storage.deleteValue(key);
+        } else {
+          await _storage.setValue(key, entry.value);
+        }
+      }
+    }
+
+    final playlistsSnapshot = raw['playlists'];
+    if (playlistsSnapshot is List<dynamic>) {
+      final currentPlaylists = await _playlistDb.getPlaylists();
+      for (final p in currentPlaylists) {
+        await _playlistDb.deletePlaylist(p.id);
+      }
+      for (final item in playlistsSnapshot.whereType<Map<dynamic, dynamic>>()) {
+        final name = item['name']?.toString() ?? '';
+        if (name.isEmpty) continue;
+        final restoredId = await _playlistDb.createPlaylist(name);
+        if (restoredId <= 0) continue;
+        final songsRaw = item['songs'];
+        if (songsRaw is List<dynamic>) {
+          for (final songMap in songsRaw.whereType<Map<dynamic, dynamic>>()) {
+            await _playlistDb.addToPlaylist(restoredId, SongModel(songMap));
+          }
+        }
+      }
+    }
+
+    await _storage.deleteValue(HiveBox.pendingRestoreJournalKey);
+    return true;
+  }
+
   /// Restores data from [rawJson].
   /// - [BackupRestoreMode.merge]: unions favorites, merges play counts via max,
   ///   applies validated settings, and imports only non-conflicting playlists.
   /// - [BackupRestoreMode.replace]: replaces favorites and play counts with the
   ///   imported values (even when empty), replaces all existing playlists with
-  ///   the imported playlists (with rollback snapshot on failure), and applies
+  ///   the imported playlists (with durable pre-restore journal), and applies
   ///   validated settings.
   Future<BackupRestoreSummary> restoreFromJson(
     String rawJson, {
@@ -465,15 +552,9 @@ class BackupService {
     }
     _isRestoring = true;
     try {
+      await recoverPendingRestore();
       final payload = decodeBackup(rawJson);
       await _playlistDb.init();
-
-      final previousStorage = <String, dynamic>{};
-      void snapshotKey(String key) {
-        if (!previousStorage.containsKey(key)) {
-          previousStorage[key] = _storage.getNullable<dynamic>(key);
-        }
-      }
 
       final librarySongs = await _safeLoadLibrarySongs();
       final remapper = _CrossDeviceSongMatcher(
@@ -485,22 +566,46 @@ class BackupService {
       final countsResult = remapper.remapPlayCountsDetailed(payload.playCounts);
       final cleanSettings = sanitizeSettings(payload.settings);
 
-      final createdPlaylistIds = <int>[];
-      final deletedPlaylistsBackup = <({String name, List<SongModel> songs})>[];
+      // Snapshot affected storage keys + existing playlists into a durable
+      // pre-restore journal BEFORE mutating any box so even a process kill
+      // mid-restore can be cleanly rolled back on next startup.
+      final previousStorage = <String, dynamic>{
+        HiveBox.favoriteSongsKey: _storage.getNullable<dynamic>(
+          HiveBox.favoriteSongsKey,
+        ),
+        HiveBox.playCountsKey: _storage.getNullable<dynamic>(
+          HiveBox.playCountsKey,
+        ),
+        for (final key in cleanSettings.keys)
+          key: _storage.getNullable<dynamic>(key),
+      };
+
+      final existing = await _playlistDb.getPlaylists();
+      final preRestorePlaylists = <Map<String, dynamic>>[];
+      for (final oldPlaylist in existing) {
+        final oldSongs = await _playlistDb.getPlaylistSongs(oldPlaylist.id);
+        preRestorePlaylists.add({
+          'name': oldPlaylist.playlist,
+          'songs': oldSongs.map((s) => s.getMap).toList(),
+        });
+      }
+
+      await _storage.setValue(HiveBox.pendingRestoreJournalKey, {
+        'version': 1,
+        'storage': previousStorage,
+        'playlists': preRestorePlaylists,
+      });
+
       int restoredPlaylists = 0;
       int skippedPlaylists = 0;
       int unmatchedPlaylistTracks = 0;
 
       try {
         if (mode == BackupRestoreMode.replace) {
-          snapshotKey(HiveBox.favoriteSongsKey);
           await _storage.setValue(HiveBox.favoriteSongsKey, favResult.matched);
-
-          snapshotKey(HiveBox.playCountsKey);
           await _storage.setValue(HiveBox.playCountsKey, countsResult.matched);
         } else {
           if (favResult.matched.isNotEmpty) {
-            snapshotKey(HiveBox.favoriteSongsKey);
             final finalFavorites = _mergeFavorites(
               _storage.getValue<List<dynamic>>(
                 HiveBox.favoriteSongsKey,
@@ -512,7 +617,6 @@ class BackupService {
           }
 
           if (countsResult.matched.isNotEmpty) {
-            snapshotKey(HiveBox.playCountsKey);
             final finalCounts = _mergePlayCounts(
               _storage.getValue<Map<dynamic, dynamic>>(
                 HiveBox.playCountsKey,
@@ -525,20 +629,11 @@ class BackupService {
         }
 
         for (final entry in cleanSettings.entries) {
-          snapshotKey(entry.key);
           await _storage.setValue(entry.key, entry.value);
         }
 
-        final existing = await _playlistDb.getPlaylists();
         final existingNames = <String>{};
         if (mode == BackupRestoreMode.replace) {
-          for (final oldPlaylist in existing) {
-            final oldSongs = await _playlistDb.getPlaylistSongs(oldPlaylist.id);
-            deletedPlaylistsBackup.add((
-              name: oldPlaylist.playlist,
-              songs: oldSongs,
-            ));
-          }
           for (final oldPlaylist in existing) {
             await _playlistDb.deletePlaylist(oldPlaylist.id);
           }
@@ -554,7 +649,6 @@ class BackupService {
           }
           final id = await _playlistDb.createPlaylist(playlist.name);
           if (id > 0) {
-            createdPlaylistIds.add(id);
             existingNames.add(playlist.name.toLowerCase());
             for (final songMap in playlist.songs) {
               final resolvedSong = remapper.resolvePlaylistSong(songMap);
@@ -567,23 +661,11 @@ class BackupService {
             restoredPlaylists++;
           }
         }
+
+        // All mutations succeeded: commit by clearing the recovery journal.
+        await _storage.deleteValue(HiveBox.pendingRestoreJournalKey);
       } catch (_) {
-        for (final entry in previousStorage.entries) {
-          if (entry.value == null) {
-            await _storage.deleteValue(entry.key);
-          } else {
-            await _storage.setValue(entry.key, entry.value);
-          }
-        }
-        for (final id in createdPlaylistIds) {
-          await _playlistDb.deletePlaylist(id);
-        }
-        for (final old in deletedPlaylistsBackup) {
-          final restoredId = await _playlistDb.createPlaylist(old.name);
-          for (final song in old.songs) {
-            await _playlistDb.addToPlaylist(restoredId, song);
-          }
-        }
+        await recoverPendingRestore();
         rethrow;
       }
 

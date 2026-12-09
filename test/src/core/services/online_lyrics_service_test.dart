@@ -185,5 +185,51 @@ void main() {
       expect(seenQuery, 'Mystery Track');
       expect(result, isNull);
     });
+
+    test('rejects malformed JSON, redirects, and oversized payloads', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+
+      var mode = 'malformed';
+      server.listen((req) {
+        if (mode == 'malformed') {
+          req.response
+            ..statusCode = HttpStatus.ok
+            ..write('{invalid-json')
+            ..close();
+        } else if (mode == 'redirect') {
+          req.response
+            ..statusCode = HttpStatus.movedPermanently
+            ..headers.set(HttpHeaders.locationHeader, 'https://evil.example')
+            ..close();
+        } else {
+          req.response
+            ..statusCode = HttpStatus.ok
+            ..write('x' * (600 * 1024))
+            ..close();
+        }
+      });
+
+      final service = OnlineLyricsService(
+        baseUri: Uri.parse('http://127.0.0.1:${server.port}'),
+      );
+
+      await expectLater(
+        service.fetchLyrics(title: 'Song', artist: 'Artist'),
+        throwsA(isA<OnlineLyricsException>()),
+      );
+
+      mode = 'redirect';
+      await expectLater(
+        service.fetchLyrics(title: 'Song', artist: 'Artist'),
+        throwsA(isA<OnlineLyricsException>()),
+      );
+
+      mode = 'oversized';
+      await expectLater(
+        service.fetchLyrics(title: 'Song', artist: 'Artist'),
+        throwsA(isA<OnlineLyricsException>()),
+      );
+    });
   });
 }

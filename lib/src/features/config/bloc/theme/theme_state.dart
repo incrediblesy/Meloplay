@@ -1,5 +1,7 @@
 part of 'theme_bloc.dart';
 
+enum PlayerStyle { classic, immersive, vinyl }
+
 class ThemeState extends Equatable {
   const ThemeState({
     required this.accentName,
@@ -8,6 +10,13 @@ class ThemeState extends Equatable {
     this.useDynamicColor = false,
     this.useArtworkColor = false,
     this.artworkSeedColor,
+    this.customSeedColorValue,
+    this.playerBackgroundSolid = false,
+    this.playerStyle = PlayerStyle.classic,
+    this.floatingMiniPlayer = false,
+    this.startupDestination = 'library',
+    this.compactDensity = false,
+    this.reducedMotion = false,
   });
 
   final String accentName;
@@ -16,6 +25,13 @@ class ThemeState extends Equatable {
   final bool useDynamicColor;
   final bool useArtworkColor;
   final Color? artworkSeedColor;
+  final int? customSeedColorValue;
+  final bool playerBackgroundSolid;
+  final PlayerStyle playerStyle;
+  final bool floatingMiniPlayer;
+  final String startupDestination;
+  final bool compactDensity;
+  final bool reducedMotion;
 
   /// Backwards-compatible alias for [accentName].
   String get theme => accentName;
@@ -28,6 +44,14 @@ class ThemeState extends Equatable {
     bool? useArtworkColor,
     Color? artworkSeedColor,
     bool clearArtworkSeedColor = false,
+    int? customSeedColorValue,
+    bool clearCustomSeedColor = false,
+    bool? playerBackgroundSolid,
+    PlayerStyle? playerStyle,
+    bool? floatingMiniPlayer,
+    String? startupDestination,
+    bool? compactDensity,
+    bool? reducedMotion,
   }) {
     return ThemeState(
       accentName: accentName ?? this.accentName,
@@ -38,6 +62,16 @@ class ThemeState extends Equatable {
       artworkSeedColor: clearArtworkSeedColor
           ? null
           : (artworkSeedColor ?? this.artworkSeedColor),
+      customSeedColorValue: clearCustomSeedColor
+          ? null
+          : (customSeedColorValue ?? this.customSeedColorValue),
+      playerBackgroundSolid:
+          playerBackgroundSolid ?? this.playerBackgroundSolid,
+      playerStyle: playerStyle ?? this.playerStyle,
+      floatingMiniPlayer: floatingMiniPlayer ?? this.floatingMiniPlayer,
+      startupDestination: startupDestination ?? this.startupDestination,
+      compactDensity: compactDensity ?? this.compactDensity,
+      reducedMotion: reducedMotion ?? this.reducedMotion,
     );
   }
 
@@ -49,5 +83,12 @@ class ThemeState extends Equatable {
     useDynamicColor,
     useArtworkColor,
     artworkSeedColor,
+    customSeedColorValue,
+    playerBackgroundSolid,
+    playerStyle,
+    floatingMiniPlayer,
+    startupDestination,
+    compactDensity,
+    reducedMotion,
   ];
 }

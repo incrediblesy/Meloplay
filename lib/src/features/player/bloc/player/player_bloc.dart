@@ -15,6 +15,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   final MusicPlayer _player;
   Timer? _sleepTimer;
   bool _isReorderingQueue = false;
+  int _loadEpoch = 0;
 
   StreamSubscription<dynamic>? _positionSub;
   StreamSubscription<dynamic>? _indexSub;
@@ -55,10 +56,34 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     );
     on<PlayerQueueChanged>(_onQueueChanged);
     on<PlayerSpeedChanged>((e, emit) => emit(state.copyWith(speed: e.speed)));
-    on<PlayerAddToQueue>((e, emit) => _player.addToQueue(e.song));
-    on<PlayerAddToQueueNext>((e, emit) => _player.addToQueueNext(e.song));
-    on<PlayerRemoveFromQueue>((e, emit) => _player.removeFromQueue(e.index));
-    on<PlayerRemoveSongById>((e, emit) => _player.removeSongById(e.songId));
+    on<PlayerAddToQueue>((e, emit) async {
+      try {
+        await _player.addToQueue(e.song);
+      } catch (_) {
+        _resyncQueueFromPlayer(emit, errorMessage: 'Could not update queue');
+      }
+    });
+    on<PlayerAddToQueueNext>((e, emit) async {
+      try {
+        await _player.addToQueueNext(e.song);
+      } catch (_) {
+        _resyncQueueFromPlayer(emit, errorMessage: 'Could not update queue');
+      }
+    });
+    on<PlayerRemoveFromQueue>((e, emit) async {
+      try {
+        await _player.removeFromQueue(e.index);
+      } catch (_) {
+        _resyncQueueFromPlayer(emit, errorMessage: 'Could not update queue');
+      }
+    });
+    on<PlayerRemoveSongById>((e, emit) async {
+      try {
+        await _player.removeSongById(e.songId);
+      } catch (_) {
+        _resyncQueueFromPlayer(emit, errorMessage: 'Could not update queue');
+      }
+    });
     on<PlayerMoveInQueue>((e, emit) async {
       final list = List<SongModel>.from(state.playlist);
       if (e.oldIndex >= 0 &&
@@ -81,22 +106,30 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       _isReorderingQueue = true;
       try {
         await _player.moveInQueue(e.oldIndex, e.newIndex);
+      } catch (_) {
+        _resyncQueueFromPlayer(emit, errorMessage: 'Could not reorder queue');
       } finally {
         _isReorderingQueue = false;
       }
     });
     on<PlayerClearQueue>((e, emit) async {
-      await _player.clearQueue();
-      emit(
-        state.copyWith(
-          playlist: const [],
-          clearCurrentSong: true,
-          currentIndex: 0,
-          isPlaying: false,
-          position: Duration.zero,
-          duration: Duration.zero,
-        ),
-      );
+      _loadEpoch++;
+      try {
+        await _player.clearQueue();
+        emit(
+          state.copyWith(
+            playlist: const [],
+            clearCurrentSong: true,
+            currentIndex: 0,
+            isPlaying: false,
+            position: Duration.zero,
+            duration: Duration.zero,
+            clearError: true,
+          ),
+        );
+      } catch (_) {
+        _resyncQueueFromPlayer(emit, errorMessage: 'Could not clear queue');
+      }
     });
     on<PlayerSetSkipSilence>(_onSetSkipSilence);
     on<StartSleepTimer>(_onStartSleepTimer);
@@ -229,15 +262,50 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     _emitHydratedSnapshot(emit, preserveExistingSong: false);
   }
 
+  void _resyncQueueFromPlayer(
+    Emitter<PlayerState> emit, {
+    String? errorMessage,
+  }) {
+    final authoritativeQueue = _player.queue;
+    if (authoritativeQueue.isEmpty) {
+      emit(
+        state.copyWith(
+          playlist: const [],
+          clearCurrentSong: true,
+          currentIndex: 0,
+          isPlaying: _player.isPlaying,
+          position: Duration.zero,
+          duration: Duration.zero,
+          errorMessage: errorMessage,
+        ),
+      );
+      return;
+    }
+
+    final rawIdx = _player.currentSongIndex ?? state.currentIndex;
+    final safeIdx = rawIdx.clamp(0, authoritativeQueue.length - 1);
+    final resolvedSong = authoritativeQueue[safeIdx];
+    emit(
+      state.copyWith(
+        playlist: authoritativeQueue,
+        currentIndex: safeIdx,
+        currentSong: _player.getMediaItemFromSong(resolvedSong),
+        errorMessage: errorMessage,
+      ),
+    );
+  }
+
   Future<void> _onLoadPlaylist(
     PlayerLoadPlaylist event,
     Emitter<PlayerState> emit,
   ) async {
+    final epoch = ++_loadEpoch;
     await _ensureSubscribed();
     emit(state.copyWith(isLoading: true, clearError: true));
 
     try {
       await _player.load(event.mediaItem, event.playlist);
+      if (epoch != _loadEpoch) return;
 
       final activePlaylist = _player.queue.isNotEmpty
           ? _player.queue
@@ -261,6 +329,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         ),
       );
     } catch (_) {
+      if (epoch != _loadEpoch) return;
       emit(
         state.copyWith(
           isLoading: false,

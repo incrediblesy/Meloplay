@@ -145,6 +145,17 @@ class _EqualizerPageState extends State<EqualizerPage> {
 
         const SizedBox(height: AppSpacing.md),
 
+        if (state.bands.length >= 2) ...[
+          _EqResponseCurveCard(
+            gains: state.bands.map((b) => b.gain).toList(),
+            minDb: state.bands.first.minDecibels,
+            maxDb: state.bands.first.maxDecibels,
+            enabled: state.enabled,
+            caption: l10n.tr('eqApproxResponse'),
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
+
         // Presets
         Row(
           children: [
@@ -342,5 +353,148 @@ class _EqualizerPageState extends State<EqualizerPage> {
         ),
       ],
     );
+  }
+}
+
+class _EqResponseCurveCard extends StatelessWidget {
+  const _EqResponseCurveCard({
+    required this.gains,
+    required this.minDb,
+    required this.maxDb,
+    required this.enabled,
+    required this.caption,
+  });
+
+  final List<double> gains;
+  final double minDb;
+  final double maxDb;
+  final bool enabled;
+  final String caption;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Material(
+      color: ThemeColors.surfaceColor(context),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        side: BorderSide(color: ThemeColors.borderColor(context)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            RepaintBoundary(
+              child: SizedBox(
+                height: 76,
+                width: double.infinity,
+                child: CustomPaint(
+                  painter: _EqResponseCurvePainter(
+                    gains: gains,
+                    minDb: minDb,
+                    maxDb: maxDb,
+                    lineColor: enabled
+                        ? colorScheme.primary
+                        : colorScheme.onSurface.withValues(alpha: 0.35),
+                    gridColor: colorScheme.onSurface.withValues(alpha: 0.14),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              caption,
+              style: TextStyle(
+                fontSize: 11,
+                color: colorScheme.onSurface.withValues(alpha: 0.55),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EqResponseCurvePainter extends CustomPainter {
+  _EqResponseCurvePainter({
+    required this.gains,
+    required this.minDb,
+    required this.maxDb,
+    required this.lineColor,
+    required this.gridColor,
+  });
+
+  final List<double> gains;
+  final double minDb;
+  final double maxDb;
+  final Color lineColor;
+  final Color gridColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (gains.length < 2 || size.width <= 0 || size.height <= 0) return;
+
+    final span = (maxDb - minDb).abs() < 0.01 ? 1.0 : (maxDb - minDb);
+    final midY = size.height / 2;
+
+    // 0 dB reference line
+    final gridPaint = Paint()
+      ..color = gridColor
+      ..strokeWidth = 1;
+    canvas.drawLine(Offset(0, midY), Offset(size.width, midY), gridPaint);
+
+    final points = <Offset>[];
+    for (var i = 0; i < gains.length; i++) {
+      final x = size.width * (i / (gains.length - 1));
+      final norm = ((gains[i] - minDb) / span).clamp(0.0, 1.0);
+      final y = size.height - (norm * (size.height - 16) + 8);
+      points.add(Offset(x, y));
+    }
+
+    final path = Path()..moveTo(points.first.dx, points.first.dy);
+    for (var i = 0; i < points.length - 1; i++) {
+      final p0 = points[i];
+      final p1 = points[i + 1];
+      final cpX = (p0.dx + p1.dx) / 2;
+      path.cubicTo(cpX, p0.dy, cpX, p1.dy, p1.dx, p1.dy);
+    }
+
+    final fillPath = Path.from(path)
+      ..lineTo(points.last.dx, midY)
+      ..lineTo(points.first.dx, midY)
+      ..close();
+
+    final fillPaint = Paint()
+      ..color = lineColor.withValues(alpha: 0.14)
+      ..style = PaintingStyle.fill;
+    canvas.drawPath(fillPath, fillPaint);
+
+    final strokePaint = Paint()
+      ..color = lineColor
+      ..strokeWidth = 2.4
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    canvas.drawPath(path, strokePaint);
+
+    final dotPaint = Paint()..color = lineColor;
+    for (final pt in points) {
+      canvas.drawCircle(pt, 3.5, dotPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _EqResponseCurvePainter oldDelegate) {
+    if (oldDelegate.lineColor != lineColor ||
+        oldDelegate.minDb != minDb ||
+        oldDelegate.maxDb != maxDb ||
+        oldDelegate.gains.length != gains.length) {
+      return true;
+    }
+    for (var i = 0; i < gains.length; i++) {
+      if ((oldDelegate.gains[i] - gains[i]).abs() > 0.01) return true;
+    }
+    return false;
   }
 }

@@ -11,6 +11,7 @@ import 'package:meloplay/src/core/shared/player/buttons/play_pause_button.dart';
 import 'package:meloplay/src/core/shared/songs/cached_artwork.dart';
 import 'package:meloplay/src/core/shared/layout/marquee_text.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';
+import 'package:meloplay/src/features/config/bloc/theme/theme_bloc.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
@@ -73,13 +74,25 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final barColor = ThemeColors.miniPlayerSurface(context);
     final accent = colorScheme.primary;
+    var isFloating = false;
+    try {
+      isFloating = context.select<ThemeBloc, bool>(
+        (bloc) => bloc.state.floatingMiniPlayer,
+      );
+    } catch (_) {
+      isFloating = false;
+    }
+    final barRadius = isFloating ? 26.0 : 16.0;
+    final barPadding = isFloating
+        ? const EdgeInsets.fromLTRB(14, 0, 14, 8)
+        : const EdgeInsets.fromLTRB(8, 0, 8, 4);
 
     final artworkWidget = CachedArtwork(
       id: int.tryParse(mediaItem.id) ?? 0,
       type: ArtworkKind.audio,
       size: 42,
       decodeSize: 256,
-      borderRadius: 10,
+      borderRadius: isFloating ? 21 : 10,
     );
 
     return RepaintBoundary(
@@ -87,27 +100,35 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar>
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+          padding: barPadding,
           child: AnimatedContainer(
             key: _barKey,
-            duration: const Duration(milliseconds: 360),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 300),
             curve: Curves.easeOut,
             decoration: BoxDecoration(
               color: barColor,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(barRadius),
               border: Border.all(
                 color: accent.withValues(alpha: isDark ? 0.24 : 0.18),
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.44 : 0.11),
-                  blurRadius: isDark ? 14 : 8,
-                  offset: const Offset(0, 3),
+                  color: Colors.black.withValues(
+                    alpha: isDark
+                        ? (isFloating ? 0.52 : 0.44)
+                        : (isFloating ? 0.16 : 0.11),
+                  ),
+                  blurRadius: isDark
+                      ? (isFloating ? 18 : 14)
+                      : (isFloating ? 12 : 8),
+                  offset: Offset(0, isFloating ? 5 : 3),
                 ),
               ],
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(barRadius),
               child: Material(
                 type: MaterialType.transparency,
                 child: Column(

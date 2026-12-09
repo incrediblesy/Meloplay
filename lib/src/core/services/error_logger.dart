@@ -27,10 +27,29 @@ class ErrorLogger {
     r'/(?:storage/emulated/\d+|sdcard|mnt/[^/\s]+)/[^\s,\)\]]+',
     caseSensitive: false,
   );
+  static final RegExp _sensitiveUriPattern = RegExp(
+    r'(?:content|file)://[^\s,\)\]]+',
+    caseSensitive: false,
+  );
+  static final RegExp _urlCredentialsPattern = RegExp(
+    r'(https?://)[^/\s@]+@',
+    caseSensitive: false,
+  );
+  static final RegExp _bearerTokenPattern = RegExp(
+    r'Bearer\s+[A-Za-z0-9._~+/-]+=*',
+    caseSensitive: false,
+  );
 
-  /// Redacts local user storage paths before exporting diagnostic logs.
-  static String redactSensitivePaths(String raw) =>
-      raw.replaceAll(_sensitivePathPattern, '<redacted-path>');
+  /// Redacts local user storage paths, content/file URIs, and credentials
+  /// before exporting diagnostic logs.
+  static String redactSensitivePaths(String raw) => raw
+      .replaceAll(_sensitivePathPattern, '<redacted-path>')
+      .replaceAll(_sensitiveUriPattern, '<redacted-uri>')
+      .replaceAllMapped(
+        _urlCredentialsPattern,
+        (m) => '${m.group(1)}<redacted-creds>@',
+      )
+      .replaceAll(_bearerTokenPattern, 'Bearer <redacted-token>');
 
   File get logFile => File('${_logDirectory.path}/meloplay_errors.log');
 

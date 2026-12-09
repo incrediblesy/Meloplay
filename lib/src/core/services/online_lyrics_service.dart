@@ -44,7 +44,7 @@ class OnlineLyricsService {
   final Duration _timeout;
 
   static const String _userAgent =
-      'Meloplay/2.3.1 (https://github.com/incrediblesy/Meloplay)';
+      'Meloplay/2.4.0 (https://github.com/incrediblesy/Meloplay)';
 
   static final RegExp _noiseBrackets = RegExp(
     r'[\(\[\{][^)\]\}]*(official|video|audio|lyric|lyrics|visualizer|hd|hq|4k|remaster|kbps|flac|mp3|explicit|clean|version)[^)\]\}]*[\)\]\}]',
@@ -169,15 +169,27 @@ class OnlineLyricsService {
     );
   }
 
+  static const int _maxResponseBytes = 512 * 1024;
+
   Future<dynamic> _getJson(String path, Map<String, String> queryParams) async {
     final uri = _baseUri.replace(path: path, queryParameters: queryParams);
     final client = _httpClientFactory();
     client.connectionTimeout = _timeout;
+    final deadline = Stopwatch()..start();
+    Duration remaining() {
+      final left = _timeout - deadline.elapsed;
+      if (left <= Duration.zero) {
+        throw TimeoutException('Lyrics request exceeded deadline', _timeout);
+      }
+      return left;
+    }
+
     try {
-      final request = await client.getUrl(uri).timeout(_timeout);
+      final request = await client.getUrl(uri).timeout(remaining());
+      request.followRedirects = false;
       request.headers.set(HttpHeaders.userAgentHeader, _userAgent);
       request.headers.set(HttpHeaders.acceptHeader, 'application/json');
-      final response = await request.close().timeout(_timeout);
+      final response = await request.close().timeout(remaining());
       if (response.statusCode == HttpStatus.notFound) {
         await response.drain<void>();
         return null;
@@ -186,15 +198,24 @@ class OnlineLyricsService {
         await response.drain<void>();
         throw OnlineLyricsException('HTTP ${response.statusCode}');
       }
-      final body = await response
-          .transform(utf8.decoder)
-          .join()
-          .timeout(_timeout);
+      final chunks = <int>[];
+      await for (final chunk in response.timeout(remaining())) {
+        if (deadline.elapsed > _timeout) {
+          throw TimeoutException('Lyrics request exceeded deadline', _timeout);
+        }
+        if (chunks.length + chunk.length > _maxResponseBytes) {
+          throw const OnlineLyricsException('Lyrics response exceeds limit');
+        }
+        chunks.addAll(chunk);
+      }
+      final body = utf8.decode(chunks);
       return jsonDecode(body);
     } on TimeoutException {
       throw const OnlineLyricsException('Request timed out');
     } on SocketException {
       throw const OnlineLyricsException('No internet connection');
+    } on FormatException {
+      throw const OnlineLyricsException('Malformed lyrics response');
     } on OnlineLyricsException {
       rethrow;
     } catch (e) {

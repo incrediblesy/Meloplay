@@ -554,6 +554,76 @@ void main() {
       expect(playlists.map((p) => p.playlist).toList(), ['Chill']);
       final chillSongs = await db.getPlaylistSongs(playlists.single.id);
       expect(chillSongs.single.id, 99);
+      expect(
+        storage.getNullable<dynamic>(HiveBox.pendingRestoreJournalKey),
+        isNull,
+      );
+    });
+
+    test('recoverPendingRestore rolls back interrupted restore journal idempotently', () async {
+      final storage = FakeAppStorage();
+      final db = _InMemoryPlaylistDB();
+
+      // Simulate post-crash dirty state left behind mid-Replace restore:
+      // favorites/play counts wiped, old playlist deleted, partial playlist added.
+      await storage.setValue(HiveBox.favoriteSongsKey, <String>[]);
+      await storage.setValue(HiveBox.playCountsKey, <String, int>{});
+      final partialId = await db.createPlaylist('Partial Imported');
+      await db.addToPlaylist(
+        partialId,
+        SongModel({'_id': 99, 'title': 'Partial'}),
+      );
+
+      // Durable pre-restore journal written before mutations began:
+      await storage.setValue(HiveBox.pendingRestoreJournalKey, {
+        'version': 1,
+        'storage': {
+          HiveBox.favoriteSongsKey: ['7', '8'],
+          HiveBox.playCountsKey: {'7': 12},
+        },
+        'playlists': [
+          {
+            'name': 'Original Mix',
+            'songs': [
+              {'_id': 7, 'title': 'Original Track', '_data': '/orig.mp3'},
+            ],
+          },
+        ],
+      });
+
+      final service = BackupService(
+        storage: storage,
+        playlistDb: db,
+        loadLibrarySongs: () async => const [],
+      );
+
+      // First startup recovery must restore pre-crash state and clear journal.
+      expect(await service.recoverPendingRestore(), isTrue);
+      expect(
+        storage.getValue<List<dynamic>>(
+          HiveBox.favoriteSongsKey,
+          defaultValue: const [],
+        ),
+        ['7', '8'],
+      );
+      expect(
+        storage.getValue<Map<dynamic, dynamic>>(
+          HiveBox.playCountsKey,
+          defaultValue: const {},
+        ),
+        {'7': 12},
+      );
+      final playlists = await db.getPlaylists();
+      expect(playlists.map((p) => p.playlist).toList(), ['Original Mix']);
+      final restoredSongs = await db.getPlaylistSongs(playlists.single.id);
+      expect(restoredSongs.single.id, 7);
+      expect(
+        storage.getNullable<dynamic>(HiveBox.pendingRestoreJournalKey),
+        isNull,
+      );
+
+      // Second call is idempotent no-op.
+      expect(await service.recoverPendingRestore(), isFalse);
     });
   });
 }

@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   analyze_and_test:
     name: Format, Analyze & Test
@@ -23,6 +27,8 @@ jobs:
           java-version: '17'
 
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.5.0'
 
       - uses: subosito/flutter-action@v2
         with:
@@ -39,10 +45,18 @@ jobs:
       - name: Analyze
         run: flutter analyze --fatal-infos
 
-      - name: Run Flutter tests
-        run: flutter test
+      - name: Run Flutter tests with coverage
+        run: flutter test --coverage
+
+      - name: Upload coverage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-coverage
+          path: coverage/lcov.info
+          retention-days: 14
 
       - name: Run Android native JVM unit tests
         run: |
+          flutter build apk --debug --config-only
           cd android
-          ./gradlew :app:testDebugUnitTest
+          gradle :app:testDebugUnitTest

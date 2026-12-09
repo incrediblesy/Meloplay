@@ -20,7 +20,8 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
     on<ChangeAccent>((event, emit) async {
       final accent = AppAccents.byName(event.accentName);
       await _storage.setValue(HiveBox.themeKey, accent.name);
-      emit(state.copyWith(accentName: accent.name));
+      await _storage.deleteValue(HiveBox.customSeedColorKey);
+      emit(state.copyWith(accentName: accent.name, clearCustomSeedColor: true));
     });
 
     on<ToggleAmoledBlack>((event, emit) async {
@@ -66,6 +67,48 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
           clearArtworkSeedColor: event.color == null,
         ),
       );
+    });
+
+    on<SetCustomSeedColor>((event, emit) async {
+      if (event.colorValue == null) {
+        await _storage.deleteValue(HiveBox.customSeedColorKey);
+        emit(state.copyWith(clearCustomSeedColor: true));
+      } else {
+        final opaque = 0xFF000000 | (event.colorValue! & 0x00FFFFFF);
+        await _storage.setValue(HiveBox.customSeedColorKey, opaque);
+        emit(state.copyWith(customSeedColorValue: opaque));
+      }
+    });
+
+    on<TogglePlayerBackgroundSolid>((event, emit) async {
+      await _storage.setValue(HiveBox.playerBackgroundSolidKey, event.enabled);
+      emit(state.copyWith(playerBackgroundSolid: event.enabled));
+    });
+
+    on<ToggleCompactDensity>((event, emit) async {
+      await _storage.setValue(HiveBox.compactDensityKey, event.enabled);
+      emit(state.copyWith(compactDensity: event.enabled));
+    });
+
+    on<ToggleReducedMotion>((event, emit) async {
+      await _storage.setValue(HiveBox.reducedMotionKey, event.enabled);
+      emit(state.copyWith(reducedMotion: event.enabled));
+    });
+
+    on<ChangePlayerStyle>((event, emit) async {
+      await _storage.setValue(HiveBox.playerStyleKey, event.style.name);
+      emit(state.copyWith(playerStyle: event.style));
+    });
+
+    on<ToggleFloatingMiniPlayer>((event, emit) async {
+      await _storage.setValue(HiveBox.floatingMiniPlayerKey, event.enabled);
+      emit(state.copyWith(floatingMiniPlayer: event.enabled));
+    });
+
+    on<ChangeStartupDestination>((event, emit) async {
+      final normalized = event.destination == 'home' ? 'home' : 'library';
+      await _storage.setValue(HiveBox.startupDestinationKey, normalized);
+      emit(state.copyWith(startupDestination: normalized));
     });
 
     on<ChangeTheme>((event, emit) async {
@@ -129,12 +172,59 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
       defaultValue: false,
     );
 
+    final rawCustomSeed = storage.getNullable<int>(HiveBox.customSeedColorKey);
+    final customSeedColorValue =
+        rawCustomSeed != null &&
+            rawCustomSeed >= 0 &&
+            rawCustomSeed <= 0xFFFFFFFF
+        ? (0xFF000000 | (rawCustomSeed & 0x00FFFFFF))
+        : null;
+
+    final playerBackgroundSolid = storage.getValue<bool>(
+      HiveBox.playerBackgroundSolidKey,
+      defaultValue: false,
+    );
+
+    final rawPlayerStyle = storage.getNullable<String>(HiveBox.playerStyleKey);
+    final playerStyle = switch (rawPlayerStyle) {
+      'immersive' => PlayerStyle.immersive,
+      'vinyl' => PlayerStyle.vinyl,
+      _ => PlayerStyle.classic,
+    };
+
+    final floatingMiniPlayer = storage.getValue<bool>(
+      HiveBox.floatingMiniPlayerKey,
+      defaultValue: false,
+    );
+
+    final rawStartup = storage.getNullable<String>(
+      HiveBox.startupDestinationKey,
+    );
+    final startupDestination = rawStartup == 'home' ? 'home' : 'library';
+
+    final compactDensity = storage.getValue<bool>(
+      HiveBox.compactDensityKey,
+      defaultValue: false,
+    );
+
+    final reducedMotion = storage.getValue<bool>(
+      HiveBox.reducedMotionKey,
+      defaultValue: false,
+    );
+
     return ThemeState(
       accentName: accent.name,
       themeMode: mode,
       amoledBlack: amoled,
       useDynamicColor: useDynamicColor,
       useArtworkColor: useArtworkColor && !useDynamicColor,
+      customSeedColorValue: customSeedColorValue,
+      playerBackgroundSolid: playerBackgroundSolid,
+      playerStyle: playerStyle,
+      floatingMiniPlayer: floatingMiniPlayer,
+      startupDestination: startupDestination,
+      compactDensity: compactDensity,
+      reducedMotion: reducedMotion,
     );
   }
 }

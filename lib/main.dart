@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:meloplay/src/app.dart';
 import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/services/storage/app_storage.dart';
+import 'package:meloplay/src/core/services/storage/backup_service.dart';
 import 'package:meloplay/src/core/services/error_logger.dart';
 import 'package:meloplay/src/core/services/storage/playlist_db.dart';
 import 'package:meloplay/src/features/config/bloc/equalizer/equalizer_cubit.dart';
@@ -35,6 +38,15 @@ Future<void> main() async {
 
   // Initialize dependency injection
   init(storage: storage, playlistDb: playlistDb);
+
+  // Reconcile any interrupted backup restore journal before UI reads state.
+  try {
+    await sl<BackupService>().recoverPendingRestore();
+  } catch (e, st) {
+    unawaited(
+      ErrorLogger.instance.recordError(e, st, context: 'StartupBackupRecovery'),
+    );
+  }
 
   // Audio service & player initialize asynchronously inside PlayerBloc (PlayerInit)
   // so the first frame renders immediately without holding the native splash screen.

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:meloplay/src/core/services/audio/listening_stats.dart';
 import 'package:meloplay/src/core/shared/layout/marquee_text.dart';
 import 'package:meloplay/src/core/theme/design_tokens.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';
@@ -11,11 +12,27 @@ class ListeningInsightsCard extends StatelessWidget {
     required this.songs,
     required this.playCounts,
     required this.totalPlays,
+    this.periodSummary,
+    this.selectedPeriod = ListeningStatsPeriod.week,
+    this.onPeriodChanged,
   });
 
   final List<SongModel> songs;
   final Map<String, int> playCounts;
   final int totalPlays;
+  final ListeningStatsSummary? periodSummary;
+  final ListeningStatsPeriod selectedPeriod;
+  final ValueChanged<ListeningStatsPeriod>? onPeriodChanged;
+
+  String _formatPeriodDuration(AppLocalizations l10n, Duration d) {
+    final hours = d.inHours;
+    final mins = d.inMinutes % 60;
+    if (hours > 0) {
+      return '$hours ${l10n.tr('unitHr')} $mins ${l10n.tr('unitMin')}';
+    }
+    if (mins > 0) return '$mins ${l10n.tr('unitMin')}';
+    return '${d.inSeconds} ${l10n.tr('unitSec')}';
+  }
 
   int _weightFor(SongModel song) => playCounts[song.id.toString()] ?? 1;
 
@@ -33,7 +50,7 @@ class ListeningInsightsCard extends StatelessWidget {
     return counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
   }
 
-  String _formatTotalDuration() {
+  String _formatTotalDuration(AppLocalizations l10n) {
     final totalMs = songs.fold<int>(
       0,
       (sum, s) => sum + ((s.duration ?? 0) * _weightFor(s)),
@@ -41,7 +58,9 @@ class ListeningInsightsCard extends StatelessWidget {
     final dur = Duration(milliseconds: totalMs);
     final h = dur.inHours;
     final m = dur.inMinutes.remainder(60);
-    return h > 0 ? '${h}h ${m}m' : '${m}m';
+    return h > 0
+        ? '$h ${l10n.tr('unitHr')} $m ${l10n.tr('unitMin')}'
+        : '$m ${l10n.tr('unitMin')}';
   }
 
   @override
@@ -75,7 +94,7 @@ class ListeningInsightsCard extends StatelessWidget {
                 _InsightMetric(
                   icon: Icons.schedule_rounded,
                   label: l10n.tr('listeningTime'),
-                  value: _formatTotalDuration(),
+                  value: _formatTotalDuration(l10n),
                 ),
               ],
             ),
@@ -98,6 +117,83 @@ class ListeningInsightsCard extends StatelessWidget {
               label: l10n.tr('topAlbum'),
               value: topAlbum,
             ),
+            if (periodSummary != null && onPeriodChanged != null) ...[
+              const SizedBox(height: AppSpacing.smMd),
+              Divider(
+                height: 1,
+                color: colorScheme.outlineVariant.withValues(
+                  alpha: isDark ? 0.16 : 0.3,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Icon(
+                    Icons.bar_chart_rounded,
+                    size: 16,
+                    color: colorScheme.primary,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      l10n.tr('listeningActivity'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: colorScheme.onSurface.withValues(alpha: 0.62),
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '${_formatPeriodDuration(l10n, periodSummary!.listeningDuration)} • ${periodSummary!.plays}×',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: colorScheme.onSurface,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Row(
+                children: [
+                  for (final period in ListeningStatsPeriod.values)
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          right: period == ListeningStatsPeriod.values.last
+                              ? 0
+                              : AppSpacing.xs,
+                        ),
+                        child: ChoiceChip(
+                          showCheckmark: false,
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          label: SizedBox(
+                            width: double.infinity,
+                            child: Text(
+                              l10n.tr(switch (period) {
+                                ListeningStatsPeriod.day => 'periodToday',
+                                ListeningStatsPeriod.week => 'periodWeek',
+                                ListeningStatsPeriod.month => 'periodMonth',
+                              }),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
+                          selected: selectedPeriod == period,
+                          onSelected: (_) => onPeriodChanged!(period),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
           ],
         ),
       ),

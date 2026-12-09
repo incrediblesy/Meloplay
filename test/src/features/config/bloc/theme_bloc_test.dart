@@ -90,5 +90,61 @@ void main() {
         await hydrated.close();
       },
     );
+
+    test('custom seed color, solid player background, compact density, and reduced motion persist and rehydrate', () async {
+      final storage = FakeAppStorage();
+      final bloc = ThemeBloc(storage: storage);
+
+      bloc.add(SetCustomSeedColor(0x0012ABCD));
+      bloc.add(TogglePlayerBackgroundSolid(true));
+      bloc.add(ToggleCompactDensity(true));
+      bloc.add(ToggleReducedMotion(true));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(bloc.state.customSeedColorValue, 0xFF12ABCD);
+      expect(bloc.state.playerBackgroundSolid, isTrue);
+      expect(bloc.state.compactDensity, isTrue);
+      expect(bloc.state.reducedMotion, isTrue);
+      await bloc.close();
+
+      // Restart / rehydrate from storage.
+      final hydrated = ThemeBloc(storage: storage);
+      expect(hydrated.state.customSeedColorValue, 0xFF12ABCD);
+      expect(hydrated.state.playerBackgroundSolid, isTrue);
+      expect(hydrated.state.compactDensity, isTrue);
+      expect(hydrated.state.reducedMotion, isTrue);
+
+      // Selecting a preset accent clears custom seed color cleanly.
+      hydrated.add(ChangeAccent(AppAccents.emerald.name));
+      await Future<void>.delayed(Duration.zero);
+      expect(hydrated.state.customSeedColorValue, isNull);
+      expect(hydrated.state.accentName, AppAccents.emerald.name);
+      await hydrated.close();
+    });
+
+    test('player style, floating mini-player, and startup destination persist and rehydrate', () async {
+      final storage = FakeAppStorage();
+      final bloc = ThemeBloc(storage: storage);
+
+      expect(bloc.state.playerStyle, PlayerStyle.classic);
+      expect(bloc.state.floatingMiniPlayer, isFalse);
+      expect(bloc.state.startupDestination, 'library');
+
+      bloc.add(ChangePlayerStyle(PlayerStyle.vinyl));
+      bloc.add(ToggleFloatingMiniPlayer(true));
+      bloc.add(ChangeStartupDestination('home'));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(bloc.state.playerStyle, PlayerStyle.vinyl);
+      expect(bloc.state.floatingMiniPlayer, isTrue);
+      expect(bloc.state.startupDestination, 'home');
+      await bloc.close();
+
+      final hydrated = ThemeBloc(storage: storage);
+      expect(hydrated.state.playerStyle, PlayerStyle.vinyl);
+      expect(hydrated.state.floatingMiniPlayer, isTrue);
+      expect(hydrated.state.startupDestination, 'home');
+      await hydrated.close();
+    });
   });
 }

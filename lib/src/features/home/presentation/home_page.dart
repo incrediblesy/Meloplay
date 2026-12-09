@@ -6,11 +6,13 @@ import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:meloplay/src/core/router/app_router.dart';
 import 'package:meloplay/src/core/services/update_check_service.dart';
+import 'package:meloplay/src/core/shared/layout/primary_tab_header.dart';
 import 'package:meloplay/src/core/shared/sheets/app_update_sheet.dart';
 import 'package:meloplay/src/core/shared/player/player_bottom_app_bar.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';
-import 'package:meloplay/src/features/config/presentation/settings_page.dart';
+import 'package:meloplay/src/features/config/bloc/theme/theme_bloc.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/features/home/bloc/permission/permission_cubit.dart';
 import 'package:meloplay/src/features/search/presentation/search_page.dart';
@@ -18,6 +20,7 @@ import 'package:meloplay/src/features/home/presentation/views/albums_view.dart';
 import 'package:meloplay/src/features/home/presentation/views/artists_view.dart';
 import 'package:meloplay/src/features/home/presentation/views/folders_view.dart';
 import 'package:meloplay/src/features/home/presentation/views/genres_view.dart';
+import 'package:meloplay/src/features/home/presentation/views/home_tab_view.dart';
 import 'package:meloplay/src/features/home/presentation/views/playlists_view.dart';
 import 'package:meloplay/src/features/home/presentation/views/songs_view.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
@@ -37,10 +40,11 @@ class _HomePageState extends State<HomePage>
     5,
     (_) => ScrollController(),
   );
+  final ScrollController _homeScrollController = ScrollController();
   final ScrollController _playlistsScrollController = ScrollController();
   final ScrollController _searchScrollController = ScrollController();
   StreamSubscription<void>? _mediaChangesSub;
-  int _selectedNavIndex = 0;
+  int _selectedNavIndex = 1; // Default to Library for existing users.
   int _libraryTabIndex = 0;
 
   void _scrollToTop(ScrollController controller) {
@@ -57,6 +61,12 @@ class _HomePageState extends State<HomePage>
   @override
   void initState() {
     super.initState();
+    try {
+      final startup = context.read<ThemeBloc>().state.startupDestination;
+      _selectedNavIndex = startup == 'home' ? 0 : 1;
+    } catch (_) {
+      _selectedNavIndex = 1;
+    }
     _libraryTabController = TabController(length: 5, vsync: this)
       ..addListener(() {
         if (_libraryTabController.index != _libraryTabIndex) {
@@ -90,6 +100,7 @@ class _HomePageState extends State<HomePage>
     for (final controller in _libraryScrollControllers) {
       controller.dispose();
     }
+    _homeScrollController.dispose();
     _playlistsScrollController.dispose();
     _searchScrollController.dispose();
     super.dispose();
@@ -98,16 +109,22 @@ class _HomePageState extends State<HomePage>
   void _onNavDestinationSelected(int index) {
     if (index == _selectedNavIndex) {
       if (index == 0) {
-        _scrollToTop(_libraryScrollControllers[_libraryTabController.index]);
+        _scrollToTop(_homeScrollController);
       } else if (index == 1) {
-        _scrollToTop(_playlistsScrollController);
+        _scrollToTop(_libraryScrollControllers[_libraryTabController.index]);
       } else if (index == 2) {
+        _scrollToTop(_playlistsScrollController);
+      } else if (index == 3) {
         _scrollToTop(_searchScrollController);
       }
       return;
     }
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _selectedNavIndex = index);
+  }
+
+  void _openSettings() {
+    Navigator.of(context).pushNamed(AppRouter.settingsRoute);
   }
 
   @override
@@ -159,13 +176,16 @@ class _HomePageState extends State<HomePage>
                 child: IndexedStack(
                   index: _selectedNavIndex,
                   children: [
+                    SafeArea(
+                      bottom: false,
+                      child: HomeTabView(
+                        scrollController: _homeScrollController,
+                        onOpenSettings: _openSettings,
+                      ),
+                    ),
                     _buildLibraryTab(context),
                     SafeArea(bottom: false, child: _buildPlaylistsTab(context)),
                     SafeArea(bottom: false, child: _buildSearchTab(context)),
-                    const SafeArea(
-                      bottom: false,
-                      child: SettingsPage(embedded: true),
-                    ),
                   ],
                 ),
               ),
@@ -207,6 +227,11 @@ class _HomePageState extends State<HomePage>
                               NavigationDestinationLabelBehavior.alwaysShow,
                           destinations: [
                             NavigationDestination(
+                              icon: const Icon(Icons.home_outlined),
+                              selectedIcon: const Icon(Icons.home_rounded),
+                              label: l10n.tr('home'),
+                            ),
+                            NavigationDestination(
                               icon: const Icon(Icons.library_music_outlined),
                               selectedIcon: const Icon(
                                 Icons.library_music_rounded,
@@ -224,11 +249,6 @@ class _HomePageState extends State<HomePage>
                               icon: const Icon(Icons.search_outlined),
                               selectedIcon: const Icon(Icons.search_rounded),
                               label: l10n.tr('search'),
-                            ),
-                            NavigationDestination(
-                              icon: const Icon(Icons.settings_outlined),
-                              selectedIcon: const Icon(Icons.settings_rounded),
-                              label: l10n.tr('settings'),
                             ),
                           ],
                         ),
@@ -250,19 +270,9 @@ class _HomePageState extends State<HomePage>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
-            child: Text(
-              l10n.tr('library'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.5,
-                color: colorScheme.onSurface,
-              ),
-            ),
+          PrimaryTabHeader(
+            title: l10n.tr('library'),
+            onOpenSettings: _openSettings,
           ),
           TabBar(
             controller: _libraryTabController,
@@ -315,7 +325,7 @@ class _HomePageState extends State<HomePage>
                     SongsView(
                       scrollController: _libraryScrollControllers[0],
                       isActiveTab:
-                          _selectedNavIndex == 0 && _libraryTabIndex == 0,
+                          _selectedNavIndex == 1 && _libraryTabIndex == 0,
                     ),
                     AlbumsView(scrollController: _libraryScrollControllers[1]),
                     ArtistsView(scrollController: _libraryScrollControllers[2]),
@@ -332,22 +342,13 @@ class _HomePageState extends State<HomePage>
   }
 
   Widget _buildPlaylistsTab(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-          child: Text(
-            l10n.tr('playlists'),
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.5,
-              color: colorScheme.onSurface,
-            ),
-          ),
+        PrimaryTabHeader(
+          title: l10n.tr('playlists'),
+          onOpenSettings: _openSettings,
         ),
         Expanded(
           child: BlocBuilder<PermissionCubit, PermissionState>(
@@ -380,6 +381,7 @@ class _HomePageState extends State<HomePage>
         return SearchPage(
           embedded: true,
           scrollController: _searchScrollController,
+          onOpenSettings: _openSettings,
         );
       },
     );

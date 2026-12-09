@@ -11,9 +11,9 @@ import 'package:meloplay/src/core/services/storage/app_storage.dart';
 import 'package:meloplay/src/core/services/audio/audio_handler.dart';
 import 'package:meloplay/src/core/services/storage/hive_box.dart';
 import 'package:meloplay/src/core/services/audio/just_audio_equalizer.dart';
-import 'package:meloplay/src/core/services/audio/listening_stats.dart';
 import 'package:meloplay/src/core/services/audio/music_player.dart';
-import 'package:meloplay/src/core/services/audio/play_count_tracker.dart';
+import 'package:meloplay/src/core/services/audio/playback_accounting.dart';
+import 'package:meloplay/src/core/services/error_logger.dart';
 import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
 
 class JustAudioPlayer implements MusicPlayer {
@@ -22,9 +22,12 @@ class JustAudioPlayer implements MusicPlayer {
     required SongRepository songRepository,
     AudioPlayer? player,
     AndroidEqualizer? equalizer,
+    Future<ReplayGainTags?> Function(String path)? readReplayGain,
   }) : _storage = storage,
        _songRepository = songRepository,
-       _equalizer = equalizer ?? AndroidEqualizer() {
+       _equalizer = equalizer ?? AndroidEqualizer(),
+       _readReplayGain =
+           readReplayGain ?? AudioMetadataReader.readReplayGainFromFile {
     _player =
         player ??
         AudioPlayer(
@@ -34,11 +37,37 @@ class JustAudioPlayer implements MusicPlayer {
       storage: _storage,
       equalizer: _equalizer,
     );
+    _accounting = PlaybackAccountingCoordinator(
+      onPersist:
+          ({
+            required songId,
+            required addedSeconds,
+            required addedPlays,
+            required now,
+          }) => _songRepository.recordQualifiedPlayAndActivity(
+            songId: songId,
+            addedSeconds: addedSeconds,
+            addedPlays: addedPlays,
+            now: now,
+          ),
+      onError: (e, st) {
+        unawaited(
+          ErrorLogger.instance.recordError(
+            e,
+            st,
+            context: 'PlaybackAccounting',
+          ),
+        );
+      },
+    );
   }
 
   final AppStorage _storage;
   final SongRepository _songRepository;
   final AndroidEqualizer _equalizer;
+  final Future<ReplayGainTags?> Function(String path) _readReplayGain;
+  final Map<String, ReplayGainTags?> _replayGainCache = {};
+  static const int _maxReplayGainCacheEntries = 256;
   late final JustAudioEqualizerController _equalizerController;
 
   late final AudioPlayer _player;
@@ -57,8 +86,7 @@ class JustAudioPlayer implements MusicPlayer {
   StreamSubscription<ProcessingState>? _processingStateSub;
   DateTime _lastPositionSaveTime = DateTime.fromMillisecondsSinceEpoch(0);
   String? _lastRecentSongId;
-  final PlayCountTracker _playCountTracker = PlayCountTracker();
-  final ListeningStatsTracker _listeningStatsTracker = ListeningStatsTracker();
+  late final PlaybackAccountingCoordinator _accounting;
   bool _isLoadingSequence = false;
   bool _hasUserLoaded = false;
   int? _restoredIndex;
@@ -100,34 +128,96 @@ class JustAudioPlayer implements MusicPlayer {
     };
   }
 
+  void _applyEffectiveVolume() {
+    _volumeRampEpoch++;
+    unawaited(_player.setVolume(_effectiveVolume).catchError((_) {}));
+  }
+
+  /// Invalidates cached ReplayGain metadata (e.g. after tag editing or rescan).
+  void invalidateReplayGainCache([String? filePath]) {
+    if (filePath == null) {
+      _replayGainCache.clear();
+      return;
+    }
+    _replayGainCache.removeWhere((key, _) => key.startsWith('$filePath|'));
+  }
+
+  Future<String> _replayGainCacheKey(String path) async {
+    try {
+      final stat = await File(path).stat();
+      if (stat.type == FileSystemEntityType.file) {
+        return '$path|${stat.size}|${stat.modified.millisecondsSinceEpoch}';
+      }
+    } catch (_) {}
+    return path;
+  }
+
+  void _putReplayGainCache(String key, ReplayGainTags? tags) {
+    _replayGainCache.remove(key);
+    _replayGainCache[key] = tags;
+    if (_replayGainCache.length > _maxReplayGainCacheEntries) {
+      _replayGainCache.remove(_replayGainCache.keys.first);
+    }
+  }
+
   void _refreshReplayGainForCurrentTrack() {
     final epoch = ++_replayGainEpoch;
     if (_replayGainMode == ReplayGainMode.off) {
       if (_replayGainScale != 1.0) {
         _replayGainScale = 1.0;
-        _volumeRampEpoch++;
-        unawaited(_player.setVolume(_effectiveVolume).catchError((_) {}));
+        _applyEffectiveVolume();
       }
       return;
     }
 
     final idx = currentSongIndex;
     if (idx == null || idx < 0 || idx >= _currentPlaylist.length) {
-      _replayGainScale = 1.0;
+      if (_replayGainScale != 1.0) {
+        _replayGainScale = 1.0;
+        _applyEffectiveVolume();
+      }
       return;
     }
-    final path = _currentPlaylist[idx].data;
+    final song = _currentPlaylist[idx];
+    final songId = song.id;
+    final path = song.data;
     final mode = _replayGainMode;
+
+    // Reset to neutral while async metadata is resolved so a previous track's
+    // attenuation cannot linger on a track without ReplayGain tags.
+    if (_replayGainScale != 1.0) {
+      _replayGainScale = 1.0;
+      _applyEffectiveVolume();
+    }
+
     unawaited(() async {
-      final tags = await AudioMetadataReader.readReplayGainFromFile(path);
+      final cacheKey = await _replayGainCacheKey(path);
       if (epoch != _replayGainEpoch) return;
+
+      final ReplayGainTags? tags;
+      if (_replayGainCache.containsKey(cacheKey)) {
+        tags = _replayGainCache[cacheKey];
+        // Refresh LRU order.
+        _replayGainCache.remove(cacheKey);
+        _replayGainCache[cacheKey] = tags;
+      } else {
+        tags = await _readReplayGain(path);
+        if (epoch != _replayGainEpoch) return;
+        _putReplayGainCache(cacheKey, tags);
+      }
+
+      final currentIdx = currentSongIndex;
+      if (epoch != _replayGainEpoch ||
+          currentIdx == null ||
+          currentIdx < 0 ||
+          currentIdx >= _currentPlaylist.length ||
+          _currentPlaylist[currentIdx].id != songId) {
+        return;
+      }
       final nextScale = ReplayGainTags.computeScale(tags, mode);
       if ((nextScale - _replayGainScale).abs() > 0.001) {
         _replayGainScale = nextScale;
-        _volumeRampEpoch++;
-        try {
-          await _player.setVolume(_effectiveVolume);
-        } catch (_) {}
+        _applyEffectiveVolume();
       }
     }());
   }
@@ -317,7 +407,10 @@ class JustAudioPlayer implements MusicPlayer {
       _runSerializedQueueOp(() => _moveInQueueUnlocked(oldIndex, newIndex));
 
   Future<void> _clearQueueUnlocked() async {
+    _accounting.flush(resetPlayCount: true);
     _loadGeneration++;
+    _replayGainEpoch++;
+    _replayGainScale = 1.0;
     _volumeRampEpoch++;
     await _player.stop();
     await _player.setAudioSources(const []);
@@ -390,14 +483,15 @@ class JustAudioPlayer implements MusicPlayer {
 
     _recentTrackSub = _player.currentIndexStream.listen((_) {
       _recordCurrentTrackIfPlaying();
-      _updatePlayCount(_player.position);
+      _syncPlaybackAccounting(_player.position);
       _refreshReplayGainForCurrentTrack();
     });
     _playingCountSub = _player.playingStream.listen((_) {
       _recordCurrentTrackIfPlaying();
-      _updatePlayCount(_player.position);
+      _syncPlaybackAccounting(_player.position);
     });
     _processingStateSub = _player.processingStateStream.listen((state) {
+      _syncPlaybackAccounting(_player.position);
       if (state == ProcessingState.completed &&
           _player.loopMode == LoopMode.off) {
         unawaited(_player.pause());
@@ -428,8 +522,15 @@ class JustAudioPlayer implements MusicPlayer {
     }
 
     _positionPersistSub = _player.positionStream.listen((pos) {
-      _updatePlayCount(pos);
-      if (!_player.playing) return;
+      _syncPlaybackAccounting(pos);
+      if (!PlaybackAccountingCoordinator.isEffectivelyPlaying(
+        songId: _currentSongIdOrNull(),
+        isPlaying: _player.playing,
+        processingState: _player.processingState,
+        isLoadingSequence: _isLoadingSequence,
+      )) {
+        return;
+      }
       final now = DateTime.now();
       if (now.difference(_lastPositionSaveTime).inSeconds >= 30) {
         _lastPositionSaveTime = now;
@@ -571,8 +672,23 @@ class JustAudioPlayer implements MusicPlayer {
   Future<void> _restoreEqualizerSettings() =>
       _equalizerController.restoreSettings();
 
+  String? _currentSongIdOrNull() {
+    final index = _player.currentIndex;
+    if (index == null ||
+        _currentPlaylist.isEmpty ||
+        index < 0 ||
+        index >= _currentPlaylist.length) {
+      return null;
+    }
+    return _currentPlaylist[index].id.toString();
+  }
+
   void _recordCurrentTrackIfPlaying() {
-    if (_isLoadingSequence || !_player.playing) return;
+    if (_isLoadingSequence ||
+        !_player.playing ||
+        _player.processingState != ProcessingState.ready) {
+      return;
+    }
     final index = _player.currentIndex;
     if (index != null &&
         _currentPlaylist.isNotEmpty &&
@@ -581,46 +697,46 @@ class JustAudioPlayer implements MusicPlayer {
       final songId = _currentPlaylist[index].id.toString();
       if (songId == _lastRecentSongId) return;
       _lastRecentSongId = songId;
-      unawaited(_songRepository.addToRecentlyPlayed(songId));
+      unawaited(
+        _songRepository.addToRecentlyPlayed(songId).catchError((
+          Object e,
+          StackTrace st,
+        ) {
+          unawaited(
+            ErrorLogger.instance.recordError(
+              e,
+              st,
+              context: 'AddToRecentlyPlayed',
+            ),
+          );
+        }),
+      );
     }
   }
 
-  void _updatePlayCount(Duration position) {
-    if (_isLoadingSequence) return;
+  void _syncPlaybackAccounting(Duration position) {
     final index = _player.currentIndex;
-    if (index == null ||
-        _currentPlaylist.isEmpty ||
-        index < 0 ||
-        index >= _currentPlaylist.length) {
-      return;
-    }
-    final song = _currentPlaylist[index];
-    final songId = song.id.toString();
+    final hasValidIndex =
+        index != null &&
+        _currentPlaylist.isNotEmpty &&
+        index >= 0 &&
+        index < _currentPlaylist.length;
+    final song = hasValidIndex ? _currentPlaylist[index] : null;
+    final songId = song?.id.toString();
     final trackDuration =
         _player.duration ??
-        (song.duration != null && song.duration! > 0
+        (song != null && song.duration != null && song.duration! > 0
             ? Duration(milliseconds: song.duration!)
             : null);
-    final shouldCount = _playCountTracker.update(
+    _accounting.onPlaybackState(
       songId: songId,
+      queueIndex: hasValidIndex ? index : null,
       isPlaying: _player.playing,
+      processingState: _player.processingState,
+      isLoadingSequence: _isLoadingSequence,
       position: position,
       trackDuration: trackDuration,
     );
-    final flushedSeconds = _listeningStatsTracker.recordTick(
-      isPlaying: _player.playing,
-    );
-    if (flushedSeconds > 0 || shouldCount) {
-      unawaited(
-        _songRepository.recordListeningActivity(
-          addedSeconds: flushedSeconds,
-          addedPlays: shouldCount ? 1 : 0,
-        ),
-      );
-    }
-    if (shouldCount) {
-      unawaited(_songRepository.incrementPlayCount(songId));
-    }
   }
 
   @override
@@ -671,7 +787,7 @@ class JustAudioPlayer implements MusicPlayer {
         // Commit observable queue state ONLY after ExoPlayer confirms success.
         _currentPlaylist = validSongs;
         _queueController.add(List.unmodifiable(_currentPlaylist));
-        _playCountTracker.reset();
+        _accounting.flush(resetPlayCount: true);
         if (play) {
           _lastRecentSongId = null;
         }
@@ -785,6 +901,7 @@ class JustAudioPlayer implements MusicPlayer {
   @override
   Future<void> pause() async {
     _resumeAfterInterruption = false;
+    _accounting.flush();
     _persistCurrentSongSnapshot();
     await _storage.setValue(
       HiveBox.lastPlayedPositionMsKey,
@@ -805,6 +922,7 @@ class JustAudioPlayer implements MusicPlayer {
   @override
   Future<void> stop() async {
     _resumeAfterInterruption = false;
+    _accounting.flush(resetPlayCount: true);
     _volumeRampEpoch++;
     _persistCurrentSongSnapshot();
     await _storage.setValue(
@@ -1021,6 +1139,7 @@ class JustAudioPlayer implements MusicPlayer {
 
   @override
   Future<void> dispose() async {
+    _accounting.flush(resetPlayCount: true);
     _initFuture = null;
     await _recentTrackSub?.cancel();
     await _playingCountSub?.cancel();

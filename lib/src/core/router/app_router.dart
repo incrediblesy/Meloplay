@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/shared/layout/themed_scaffold.dart';
 import 'package:meloplay/src/features/config/presentation/equalizer_page.dart';
+import 'package:meloplay/src/features/config/presentation/player_appearance_page.dart';
 import 'package:meloplay/src/features/config/presentation/scan_page.dart';
 import 'package:meloplay/src/features/config/presentation/settings_page.dart';
 import 'package:meloplay/src/features/config/presentation/themes_page.dart';
@@ -18,6 +19,7 @@ import 'package:meloplay/src/features/player/presentation/queue_page.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
 import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
 import 'package:meloplay/src/features/playlists/presentation/favorites_page.dart';
+import 'package:meloplay/src/features/playlists/presentation/listening_insights_page.dart';
 import 'package:meloplay/src/features/playlists/presentation/manage_playlist.dart';
 import 'package:meloplay/src/features/playlists/presentation/most_played_page.dart';
 import 'package:meloplay/src/features/playlists/presentation/playlist_details_page.dart';
@@ -41,6 +43,7 @@ class AppRouter {
   static const String genreRoute = '/genre';
   static const String folderRoute = '/folder';
   static const String themesRoute = '/themes';
+  static const String playerAppearanceRoute = '/playerAppearance';
   static const String settingsRoute = '/settings';
   static const String equalizerRoute = '/equalizer';
   static const String playlistDetailsRoute = '/playlist';
@@ -49,6 +52,7 @@ class AppRouter {
   static const String scanRoute = '/scan';
   static const String managePlaylistRoute = '/managePlaylist';
   static const String tagEditorRoute = '/tagEditor';
+  static const String listeningInsightsRoute = '/listeningInsights';
 
   static PageRoute<dynamic> _buildRoute(
     WidgetBuilder builder,
@@ -90,6 +94,15 @@ class AppRouter {
       case mostPlayedRoute:
         return _buildRoute(
           (_) => MostPlayedPage(
+            repository: sl.isRegistered<SongRepository>()
+                ? sl<SongRepository>()
+                : null,
+          ),
+          settings,
+        );
+      case listeningInsightsRoute:
+        return _buildRoute(
+          (_) => ListeningInsightsPage(
             repository: sl.isRegistered<SongRepository>()
                 ? sl<SongRepository>()
                 : null,
@@ -151,6 +164,8 @@ class AppRouter {
         return _buildRoute((_) => FolderPage(folder: args), settings);
       case themesRoute:
         return _buildRoute((_) => const ThemesPage(), settings);
+      case playerAppearanceRoute:
+        return _buildRoute((_) => const PlayerAppearancePage(), settings);
       case settingsRoute:
         return _buildRoute((_) => const SettingsPage(), settings);
       case equalizerRoute:

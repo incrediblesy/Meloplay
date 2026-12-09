@@ -173,5 +173,68 @@ void main() {
       expect(albums.last.albumId, 20);
       expect(albums.last.albumName, 'Random Access Memories');
     });
+
+    test('rejects invalid calendar dates (e.g. Feb 30), future buckets, and malformed values', () {
+      final today = DateTime(2026, 12, 9, 12, 0);
+      final buckets = <String, dynamic>{
+        '2026-02-30': {'seconds': 500, 'plays': 2},
+        '2025-02-29': {'seconds': 500, 'plays': 2},
+        '2026-12-10': {'seconds': 500, 'plays': 2}, // Future relative to today
+        'not-a-date': {'seconds': 500, 'plays': 2},
+        '2026-12-09': {'seconds': double.nan, 'plays': -3},
+        '2026-12-08': {'seconds': 120, 'plays': 1},
+      };
+
+      final cleaned = ListeningStatsTracker.recordIntoBuckets(
+        buckets,
+        addedSeconds: 30,
+        addedPlays: 1,
+        now: today,
+      );
+
+      expect(cleaned.containsKey('2026-02-30'), isFalse);
+      expect(cleaned.containsKey('2025-02-29'), isFalse);
+      expect(cleaned.containsKey('2026-12-10'), isFalse);
+      expect(cleaned.containsKey('not-a-date'), isFalse);
+      expect(cleaned['2026-12-08'], {'seconds': 120, 'plays': 1});
+      expect(cleaned['2026-12-09'], {'seconds': 30, 'plays': 1});
+    });
+
+    test('splits listening seconds across local midnight boundaries', () {
+      final afterMidnight = DateTime(2026, 12, 10, 0, 0, 20);
+      final updated = ListeningStatsTracker.recordIntoBuckets(
+        null,
+        addedSeconds: 50,
+        addedPlays: 1,
+        now: afterMidnight,
+      );
+
+      expect(updated['2026-12-09'], {'seconds': 30, 'plays': 0});
+      expect(updated['2026-12-10'], {'seconds': 20, 'plays': 1});
+    });
+
+    test('dailySeries returns chronological zero-filled entries for week and leap day', () {
+      final leapEnd = DateTime(2024, 3, 2, 10, 0);
+      final buckets = {
+        '2024-02-29': {'seconds': 300, 'plays': 2},
+        '2024-03-02': {'seconds': 120, 'plays': 1},
+      };
+
+      final series = ListeningStatsTracker.dailySeries(
+        buckets,
+        ListeningStatsPeriod.week,
+        now: leapEnd,
+      );
+
+      expect(series, hasLength(7));
+      expect(series.first.dayKey, '2024-02-25');
+      expect(series[4].dayKey, '2024-02-29');
+      expect(series[4].seconds, 300);
+      expect(series[4].plays, 2);
+      expect(series[5].dayKey, '2024-03-01');
+      expect(series[5].seconds, 0);
+      expect(series.last.dayKey, '2024-03-02');
+      expect(series.last.seconds, 120);
+    });
   });
 }

@@ -45,9 +45,9 @@ void main() {
     );
 
     test('resolves managePlaylistRoute with ManagePlaylistArgs', () {
-      final playlist = Playlist(id: 1, playlist: 'Favorites', numOfSongs: 0);
+      const playlist = Playlist(id: 1, playlist: 'Favorites', numOfSongs: 0);
       final route = AppRouter.generateRoute(
-        RouteSettings(
+        const RouteSettings(
           name: AppRouter.managePlaylistRoute,
           arguments: ManagePlaylistArgs(playlist: playlist),
         ),

@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:meloplay/src/core/helpers/lrc_parser.dart';
 
 /// Read-only embedded lyrics extracted from an audio file container.
@@ -84,17 +84,23 @@ class AudioEmbeddedMetadata {
   final ReplayGainTags? replayGain;
 }
 
-/// Strictly bounded, read-only embedded metadata reader supporting:
+/// Strictly bounded, seek-based, read-only embedded metadata reader supporting:
 /// - MP3 (ID3v2.3 / ID3v2.4 `USLT`, `SYLT`, and `TXXX` ReplayGain frames)
 /// - FLAC (Vorbis Comment metadata block)
 /// - OGG Vorbis / Opus (Vorbis Comment header)
 /// - M4A / MP4 (`moov -> udta -> meta -> ilst -> ©lyr` and `----` ReplayGain)
 class AudioMetadataReader {
   static const int maxHeaderBytes = 1024 * 1024; // 1 MiB
+  static const int maxTotalBytesRead = 2 * 1024 * 1024; // 2 MiB read budget
   static const int maxLyricsBytes = 128 * 1024; // 128 KiB
+  static const int maxMetadataPayloadBytes = 512 * 1024; // 512 KiB
   static const int maxItems = 256;
+  static const int maxMp4Atoms = 512;
+  static const int maxMp4Depth = 8;
 
-  /// Reads embedded lyrics and ReplayGain tags from [filePath] safely.
+  /// Reads embedded lyrics and ReplayGain tags from [filePath] safely using
+  /// seek-based bounded traversal so large `mdat` or `APIC` payloads are skipped
+  /// rather than loaded into RAM.
   /// Never modifies the file and never throws on unreadable/malformed files.
   static Future<AudioEmbeddedMetadata> readFromFile(String filePath) async {
     if (filePath.isEmpty) return const AudioEmbeddedMetadata();
@@ -105,15 +111,54 @@ class AudioMetadataReader {
       try {
         final length = await raf.length();
         if (length <= 12) return const AudioEmbeddedMetadata();
-        final toRead = math.min(length, maxHeaderBytes);
-        final bytes = await raf.read(toRead);
-        return parseBytes(bytes);
+        final source = _RandomAccessByteSource(raf, length);
+        return await readFromSource(source);
       } finally {
         await raf.close();
       }
     } catch (_) {
       return const AudioEmbeddedMetadata();
     }
+  }
+
+  /// Reads embedded metadata from a [SeekableByteSource] within the strict
+  /// read budget. Exposed for instrumented unit testing of seek/budget behavior.
+  @visibleForTesting
+  static Future<AudioEmbeddedMetadata> readFromSource(
+    SeekableByteSource source,
+  ) async {
+    if (source.length < 12) return const AudioEmbeddedMetadata();
+    try {
+      final magic = await source.readAt(0, 12);
+      if (magic.length < 12) return const AudioEmbeddedMetadata();
+
+      if (magic[0] == 0x49 && magic[1] == 0x44 && magic[2] == 0x33) {
+        return await _parseId3v2FromSource(source, magic);
+      }
+      if (magic[0] == 0x66 &&
+          magic[1] == 0x4C &&
+          magic[2] == 0x61 &&
+          magic[3] == 0x43) {
+        return await _parseFlacFromSource(source);
+      }
+      if (magic[0] == 0x4F &&
+          magic[1] == 0x67 &&
+          magic[2] == 0x67 &&
+          magic[3] == 0x53) {
+        final toRead = math.min(source.length, maxHeaderBytes);
+        final bytes = await source.readAt(0, toRead);
+        return _parseOgg(bytes);
+      }
+      if (magic[4] == 0x66 &&
+          magic[5] == 0x74 &&
+          magic[6] == 0x79 &&
+          magic[7] == 0x70) {
+        return await _parseMp4FromSource(source);
+      }
+    } catch (_) {
+      // Malformed container headers or budget exhaustion fail closed.
+    }
+    return const AudioEmbeddedMetadata();
   }
 
   /// Convenience helper for reading only embedded lyrics from [filePath].
@@ -160,6 +205,216 @@ class AudioMetadataReader {
       // Malformed container headers fail closed with empty metadata.
     }
     return const AudioEmbeddedMetadata();
+  }
+
+  // ==================== SEEK-BASED CONTAINER TRAVERSAL ====================
+
+  static Future<AudioEmbeddedMetadata> _parseId3v2FromSource(
+    SeekableByteSource source,
+    Uint8List header,
+  ) async {
+    final major = header[3];
+    if (major != 3 && major != 4) return const AudioEmbeddedMetadata();
+    final flags = header[5];
+    final unsync = (flags & 0x80) != 0;
+    if (unsync) return const AudioEmbeddedMetadata();
+
+    final tagSize = _readSyncSafeInt(header, 6);
+    if (tagSize <= 0) return const AudioEmbeddedMetadata();
+    final tagEnd = math.min(source.length, 10 + tagSize);
+
+    var pos = 10;
+    if ((flags & 0x40) != 0) {
+      if (pos + 4 > tagEnd) return const AudioEmbeddedMetadata();
+      final extBytes = await source.readAt(pos, 4);
+      if (extBytes.length < 4) return const AudioEmbeddedMetadata();
+      final extSize = major == 4
+          ? _readSyncSafeInt(extBytes, 0)
+          : _readBigEndianInt(extBytes, 0);
+      if (extSize <= 0) return const AudioEmbeddedMetadata();
+      pos += major == 4 ? extSize : (4 + extSize);
+    }
+
+    List<LrcLine> syncedLines = const [];
+    String? plainLyrics;
+    double? trackGain;
+    double? trackPeak;
+    double? albumGain;
+    double? albumPeak;
+
+    var frameCount = 0;
+    while (pos + 10 <= tagEnd && frameCount < maxItems) {
+      final frameHeader = await source.readAt(pos, 10);
+      if (frameHeader.length < 10 || frameHeader[0] == 0) break;
+      final id = String.fromCharCodes(frameHeader.sublist(0, 4));
+      final frameSize = major == 4
+          ? _readSyncSafeInt(frameHeader, 4)
+          : _readBigEndianInt(frameHeader, 4);
+      final flag2 = frameHeader[9];
+      pos += 10;
+      if (frameSize <= 0 || pos + frameSize > tagEnd) break;
+      frameCount++;
+
+      // Skip compressed/encrypted/unsynchronized or large non-text frames
+      // (such as APIC artwork) by advancing pos without reading payload.
+      final isRelevant = id == 'SYLT' || id == 'USLT' || id == 'TXXX';
+      if (isRelevant && (flag2 & 0x0E) == 0 && frameSize <= maxLyricsBytes) {
+        final payload = await source.readAt(pos, frameSize);
+        if (payload.length == frameSize) {
+          if (id == 'SYLT' && syncedLines.isEmpty) {
+            syncedLines = _parseSyltFrame(payload);
+          } else if (id == 'USLT' && plainLyrics == null) {
+            final text = _parseUsltFrame(payload);
+            if (text != null && text.trim().isNotEmpty) {
+              final parsedLrc = LrcParser.parse(text);
+              if (parsedLrc.isNotEmpty && syncedLines.isEmpty) {
+                syncedLines = parsedLrc;
+              } else {
+                plainLyrics = text.trim();
+              }
+            }
+          } else if (id == 'TXXX') {
+            final kv = _parseTxxxFrame(payload);
+            if (kv != null) {
+              final key = kv.$1.trim().toUpperCase();
+              final val = kv.$2.trim();
+              if (key == 'REPLAYGAIN_TRACK_GAIN') {
+                trackGain ??= _parseGainDb(val);
+              } else if (key == 'REPLAYGAIN_TRACK_PEAK') {
+                trackPeak ??= _parsePeak(val);
+              } else if (key == 'REPLAYGAIN_ALBUM_GAIN') {
+                albumGain ??= _parseGainDb(val);
+              } else if (key == 'REPLAYGAIN_ALBUM_PEAK') {
+                albumPeak ??= _parsePeak(val);
+              }
+            }
+          }
+        }
+      }
+      pos += frameSize;
+    }
+
+    return _buildMetadata(
+      syncedLines: syncedLines,
+      plainLyrics: plainLyrics,
+      trackGain: trackGain,
+      trackPeak: trackPeak,
+      albumGain: albumGain,
+      albumPeak: albumPeak,
+    );
+  }
+
+  static Future<AudioEmbeddedMetadata> _parseFlacFromSource(
+    SeekableByteSource source,
+  ) async {
+    var pos = 4;
+    var blockCount = 0;
+    while (pos + 4 <= source.length && blockCount < 64) {
+      final header = await source.readAt(pos, 4);
+      if (header.length < 4) break;
+      final isLast = (header[0] & 0x80) != 0;
+      final blockType = header[0] & 0x7F;
+      final blockLen = (header[1] << 16) | (header[2] << 8) | header[3];
+      pos += 4;
+      if (blockLen < 0 || pos + blockLen > source.length) break;
+      blockCount++;
+
+      if (blockType == 4 && blockLen <= maxMetadataPayloadBytes) {
+        final payload = await source.readAt(pos, blockLen);
+        if (payload.length == blockLen) {
+          return _parseVorbisComments(payload);
+        }
+        break;
+      }
+      pos += blockLen;
+      if (isLast) break;
+    }
+    return const AudioEmbeddedMetadata();
+  }
+
+  static Future<AudioEmbeddedMetadata> _parseMp4FromSource(
+    SeekableByteSource source,
+  ) async {
+    final atomCounter = _AtomBudgetCounter();
+    final ilstRange = await _findMp4IlstFromSource(
+      source,
+      0,
+      source.length,
+      depth: 0,
+      budget: atomCounter,
+    );
+    if (ilstRange == null) return const AudioEmbeddedMetadata();
+    final ilstLen = ilstRange.$2 - ilstRange.$1;
+    if (ilstLen <= 0 || ilstLen > maxMetadataPayloadBytes) {
+      return const AudioEmbeddedMetadata();
+    }
+    final ilstBytes = await source.readAt(ilstRange.$1, ilstLen);
+    if (ilstBytes.length != ilstLen) return const AudioEmbeddedMetadata();
+    return _parseMp4IlstBytes(ilstBytes, 0, ilstBytes.length);
+  }
+
+  static Future<(int, int)?> _findMp4IlstFromSource(
+    SeekableByteSource source,
+    int start,
+    int end, {
+    required int depth,
+    required _AtomBudgetCounter budget,
+  }) async {
+    if (depth > maxMp4Depth) return null;
+    var pos = start;
+    while (pos + 8 <= end && budget.count < maxMp4Atoms) {
+      final hdr = await source.readAt(pos, 8);
+      if (hdr.length < 8) break;
+      final size32 = _readUint32BigEndian(hdr, 0);
+      final type = String.fromCharCodes(hdr.sublist(4, 8));
+
+      int headerSize = 8;
+      int atomSize;
+      if (size32 == 1) {
+        if (pos + 16 > end) break;
+        final ext = await source.readAt(pos + 8, 8);
+        if (ext.length < 8) break;
+        final size64 = _readUint64BigEndian(ext, 0);
+        if (size64 == null || size64 < 16) break;
+        headerSize = 16;
+        atomSize = size64;
+      } else if (size32 == 0) {
+        atomSize = end - pos;
+      } else {
+        if (size32 < 8) break;
+        atomSize = size32;
+      }
+
+      if (atomSize < headerSize || pos + atomSize > end) break;
+      final atomEnd = pos + atomSize;
+      if (atomEnd <= pos) break; // Forward-progress guard.
+      budget.count++;
+
+      if (type == 'ilst') {
+        return (pos + headerSize, atomEnd);
+      }
+      if (type == 'moov' || type == 'udta') {
+        final found = await _findMp4IlstFromSource(
+          source,
+          pos + headerSize,
+          atomEnd,
+          depth: depth + 1,
+          budget: budget,
+        );
+        if (found != null) return found;
+      } else if (type == 'meta' && pos + headerSize + 4 <= atomEnd) {
+        final found = await _findMp4IlstFromSource(
+          source,
+          pos + headerSize + 4,
+          atomEnd,
+          depth: depth + 1,
+          budget: budget,
+        );
+        if (found != null) return found;
+      }
+      pos = atomEnd;
+    }
+    return null;
   }
 
   // ==================== MP3 ID3v2.3 / ID3v2.4 ====================
@@ -484,7 +739,14 @@ class AudioMetadataReader {
   static AudioEmbeddedMetadata _parseMp4(Uint8List bytes) {
     final ilst = _findMp4Ilst(bytes, 0, bytes.length, depth: 0);
     if (ilst == null) return const AudioEmbeddedMetadata();
+    return _parseMp4IlstBytes(bytes, ilst.$1, ilst.$2);
+  }
 
+  static AudioEmbeddedMetadata _parseMp4IlstBytes(
+    Uint8List bytes,
+    int start,
+    int end,
+  ) {
     List<LrcLine> syncedLines = const [];
     String? plainLyrics;
     double? trackGain;
@@ -492,8 +754,7 @@ class AudioMetadataReader {
     double? albumGain;
     double? albumPeak;
 
-    var pos = ilst.$1;
-    final end = ilst.$2;
+    var pos = start;
     var atomCount = 0;
     while (pos + 8 <= end && atomCount < maxItems) {
       final size = _readBigEndianInt(bytes, pos);
@@ -685,6 +946,20 @@ class AudioMetadataReader {
       (b[offset + 2] << 8) |
       b[offset + 3];
 
+  static int _readUint32BigEndian(Uint8List b, int offset) =>
+      ((b[offset] & 0xFF) << 24) |
+      ((b[offset + 1] & 0xFF) << 16) |
+      ((b[offset + 2] & 0xFF) << 8) |
+      (b[offset + 3] & 0xFF);
+
+  static int? _readUint64BigEndian(Uint8List b, int offset) {
+    final hi = _readUint32BigEndian(b, offset);
+    final lo = _readUint32BigEndian(b, offset + 4);
+    // Reject sizes that would overflow signed 63-bit Dart ints or exceed 16 GiB.
+    if (hi > 3) return null;
+    return (hi * 0x100000000) + lo;
+  }
+
   static int _readLittleEndianInt(Uint8List b, int offset) =>
       b[offset] |
       (b[offset + 1] << 8) |
@@ -708,5 +983,71 @@ class AudioMetadataReader {
       if (match) return i;
     }
     return -1;
+  }
+}
+
+class _AtomBudgetCounter {
+  int count = 0;
+}
+
+/// Abstract bounded seekable byte source used by [AudioMetadataReader].
+abstract class SeekableByteSource {
+  int get length;
+  int get bytesRead;
+  Future<Uint8List> readAt(int offset, int count);
+}
+
+class _RandomAccessByteSource implements SeekableByteSource {
+  _RandomAccessByteSource(this._raf, this.length);
+
+  final RandomAccessFile _raf;
+  @override
+  final int length;
+  int _bytesRead = 0;
+
+  @override
+  int get bytesRead => _bytesRead;
+
+  @override
+  Future<Uint8List> readAt(int offset, int count) async {
+    if (offset < 0 || count <= 0 || offset >= length) {
+      return Uint8List(0);
+    }
+    final clamped = math.min(count, length - offset);
+    if (_bytesRead + clamped > AudioMetadataReader.maxTotalBytesRead) {
+      throw const FormatException('Metadata read budget exceeded');
+    }
+    await _raf.setPosition(offset);
+    final data = await _raf.read(clamped);
+    _bytesRead += data.length;
+    return data;
+  }
+}
+
+/// In-memory [SeekableByteSource] for instrumented unit tests.
+@visibleForTesting
+class InMemoryByteSource implements SeekableByteSource {
+  InMemoryByteSource(this._bytes);
+
+  final Uint8List _bytes;
+  int _bytesRead = 0;
+
+  @override
+  int get length => _bytes.length;
+
+  @override
+  int get bytesRead => _bytesRead;
+
+  @override
+  Future<Uint8List> readAt(int offset, int count) async {
+    if (offset < 0 || count <= 0 || offset >= _bytes.length) {
+      return Uint8List(0);
+    }
+    final clamped = math.min(count, _bytes.length - offset);
+    if (_bytesRead + clamped > AudioMetadataReader.maxTotalBytesRead) {
+      throw const FormatException('Metadata read budget exceeded');
+    }
+    _bytesRead += clamped;
+    return Uint8List.sublistView(_bytes, offset, offset + clamped);
   }
 }

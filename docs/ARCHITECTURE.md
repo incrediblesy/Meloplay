@@ -36,12 +36,18 @@ flowchart TD
 
 - On every app launch, `MainActivity.onCreate` runs `Id3TagEditor.recoverPendingWrites(applicationContext)` on a background executor to reconcile any incomplete transactions left by a crash.
 
-## 3. Durable Backup Restore Transaction
-`BackupService` validates schema version, byte/collection bounds, and per-key setting types (`sanitizeSettings`) before mutating Hive:
-1. Pre-restore storage keys and existing playlists are snapshotted into `HiveBox.pendingRestoreJournalKey`.
-2. `Merge` unions favorites, takes max play counts, and imports non-conflicting playlists; `Replace` replaces favorites, play counts (including empty incoming values), and playlists.
-3. On completion, the journal is cleared. On error or process restart (`main.dart` calls `BackupService.recoverPendingRestore()`), the pre-restore snapshot is restored idempotently.
+## 3. Shared Mutation Coordination & Durable Backup Restore
+`StorageMutationCoordinator` serializes all `SongRepository` writes (favorites, recents, play counts, daily listening stats, deletions) and `BackupService` restore/export/recovery transactions under one application-scoped FIFO boundary:
+1. `BackupService.restoreFromJson` parses, validates, and resolves cross-device track identities before acquiring the exclusive coordinator boundary.
+2. Pre-restore storage keys and existing playlists (including description, pin state, and smart rules) are snapshotted into `HiveBox.pendingRestoreJournalKey`.
+3. `Merge` unions favorites, takes max play counts, and imports non-conflicting playlists; `Replace` replaces favorites, play counts (including empty incoming values), and playlists.
+4. On completion, the journal is cleared and `SongRepository.notifyExternalDataChanged()` broadcasts a coherent refresh. On error or process restart (`main.dart` calls `BackupService.recoverPendingRestore()`), the pre-restore snapshot is restored idempotently.
 
-## 4. Lyrics Resolution & ReplayGain
-- **Lyrics priority**: sidecar `.lrc` → embedded offline lyrics (MP3 `USLT`/`SYLT`, FLAC/OGG Vorbis comments, M4A `©lyr`) → local Hive cache → optional LRCLIB.
-- **ReplayGain**: read-only bounded header scan across MP3/FLAC/OGG/M4A with Off / Track / Album modes and attenuation-only peak clipping protection (`[-18 dB, 0 dB]`, `scale * peak <= 1.0`).
+## 4. Playback Accounting, Lyrics Resolution & ReplayGain
+- **Playback accounting**: `PlaybackAccountingCoordinator` routes `currentIndexStream`, `playingStream`, `processingStateStream`, and `positionStream` through one effective-playback predicate (`valid track && playing && ProcessingState.ready && !isLoadingSequence`) using monotonic `Stopwatch` elapsed time and DST-safe calendar-day attribution (`ListeningStatsTracker` with midnight splitting and 90-day retention).
+- **Lyrics priority & privacy**: `LyricsResolver` enforces user-override (`user_lyrics_override_<songId>`) → sidecar `.lrc` (bounded at 256 KiB) → embedded offline lyrics → local Hive cache (`custom_lyrics_<songId>`) → optional LRCLIB governed by `OnlineLyricsPolicy` (`off`, `manual` default, `automatic`).
+- **ReplayGain**: Seek-based bounded container scan (`AudioMetadataReader`, 2 MiB read budget) across MP3/FLAC/OGG/M4A with Off / Track / Album modes, attenuation-only peak clipping protection (`[-18 dB, 0 dB]`, `scale * peak <= 1.0`), generation-guarded transitions, and bounded LRU cache (`256` entries).
+
+## 5. Smart Playlists & Theme Studio
+- **Smart playlists**: `SmartPlaylistEvaluator` deterministically evaluates versioned AND/OR rule groups (`SmartPlaylistDefinition`) against the live `HomeBloc` library snapshot; unknown future rule schemas fail closed to an empty list.
+- **Theme Studio**: `ThemeBloc` manages Light/Dark/System/AMOLED, Material You, Follow Now Playing, Custom Seed, 4 player layouts (`classic`, `immersive`, `minimal`, `vinyl`), 3 density levels (`compact`, `comfortable`, `spacious`), and visual style presets.

@@ -231,5 +231,58 @@ void main() {
         throwsA(isA<OnlineLyricsException>()),
       );
     });
+
+    test('wrong-artist synced candidate cannot outrank correct-artist plain lyrics', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+
+      server.listen((req) {
+        if (req.uri.path == '/api/get') {
+          req.response
+            ..statusCode = HttpStatus.notFound
+            ..close();
+        } else if (req.uri.path == '/api/search') {
+          req.response
+            ..statusCode = HttpStatus.ok
+            ..headers.contentType = ContentType.json
+            ..write(
+              jsonEncode([
+                {
+                  'trackName': 'Track',
+                  'artistName': 'Wrong Artist',
+                  'duration': 200,
+                  'syncedLyrics': '[00:01.00] Wrong artist synced',
+                },
+                {
+                  'trackName': 'Track (Live)',
+                  'artistName': 'Right Artist',
+                  'duration': 200,
+                  'syncedLyrics': '[00:01.00] Live version synced',
+                },
+                {
+                  'trackName': 'Track',
+                  'artistName': 'Right Artist',
+                  'duration': 200,
+                  'plainLyrics': 'Correct plain lyrics',
+                },
+              ]),
+            )
+            ..close();
+        }
+      });
+
+      final service = OnlineLyricsService(
+        baseUri: Uri.parse('http://127.0.0.1:${server.port}'),
+      );
+      final result = await service.fetchLyrics(
+        title: 'Track',
+        artist: 'Right Artist',
+        durationMs: 200000,
+      );
+
+      expect(result, isNotNull);
+      expect(result!.plainLyrics, 'Correct plain lyrics');
+      expect(result.hasSynced, isFalse);
+    });
   });
 }

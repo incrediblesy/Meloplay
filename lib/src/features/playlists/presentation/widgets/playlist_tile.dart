@@ -2,9 +2,13 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/shared/sheets/app_bottom_sheet.dart';
+import 'package:meloplay/src/core/theme/design_tokens.dart';
+import 'package:meloplay/src/core/theme/theme_colors.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
+import 'package:meloplay/src/features/playlists/presentation/widgets/playlist_cover.dart';
 
-/// List tile representing a user-created playlist with rename/delete actions.
+/// List tile representing a user-created or smart playlist with pin, edit,
+/// rename, and delete actions (U04 / P01 / P02).
 class PlaylistTile extends StatelessWidget {
   const PlaylistTile({
     super.key,
@@ -12,63 +16,85 @@ class PlaylistTile extends StatelessWidget {
     required this.onTap,
     required this.onRename,
     required this.onDelete,
+    this.onEditDetails,
+    this.onTogglePin,
   });
 
   final Playlist playlist;
   final VoidCallback onTap;
   final VoidCallback onRename;
   final VoidCallback onDelete;
+  final VoidCallback? onEditDetails;
+  final VoidCallback? onTogglePin;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
+    final countText = playlist.isSmart
+        ? l10n.tr('smartPlaylistRulesCount', {
+            'count': playlist.smartDefinition?.rules.length ?? 0,
+          })
+        : '${playlist.numOfSongs} ${l10n.tr(playlist.numOfSongs == 1 ? 'songSingular' : 'songPlural')}';
+    final subtitleText = playlist.description.isNotEmpty
+        ? '$countText · ${playlist.description}'
+        : countText;
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppRadius.card),
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(8, 6, 0, 6),
             child: Row(
               children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: colorScheme.primary.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(
-                    Icons.playlist_play_rounded,
-                    color: colorScheme.primary,
-                    size: 22,
-                  ),
+                PlaylistCoverWidget(
+                  coverPath: playlist.coverPath,
+                  isSmart: playlist.isSmart,
+                  size: 46,
+                  borderRadius: 10,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        playlist.playlist,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w600,
-                          color: colorScheme.onSurface,
-                        ),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              playlist.playlist,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: colorScheme.onSurface,
+                              ),
+                            ),
+                          ),
+                          if (playlist.isPinned) ...[
+                            const SizedBox(width: 6),
+                            Icon(
+                              Icons.push_pin_rounded,
+                              size: 13,
+                              color: colorScheme.primary,
+                            ),
+                          ],
+                        ],
                       ),
                       const SizedBox(height: 1.5),
                       Text(
-                        '${playlist.numOfSongs} ${l10n.tr(playlist.numOfSongs == 1 ? 'songSingular' : 'songPlural')}',
+                        subtitleText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 12,
-                          color: colorScheme.onSurface.withValues(alpha: 0.6),
+                          fontSize: 12.5,
+                          color: ThemeColors.onSurfaceMuted(context),
                         ),
                       ),
                     ],
@@ -78,13 +104,12 @@ class PlaylistTile extends StatelessWidget {
                   icon: Icon(
                     Icons.more_vert_rounded,
                     size: 20,
-                    color: colorScheme.onSurface.withValues(alpha: 0.65),
+                    color: ThemeColors.onSurfaceMuted(context),
                   ),
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
+                  tooltip: l10n.tr('options'),
                   constraints: const BoxConstraints(
-                    minWidth: 36,
-                    minHeight: 36,
+                    minWidth: 48,
+                    minHeight: 48,
                   ),
                   onPressed: () {
                     HapticFeedback.selectionClick();
@@ -105,19 +130,68 @@ class PlaylistTile extends StatelessWidget {
     showAppBottomSheet<void>(
       context: context,
       title: playlist.playlist,
-      subtitle:
-          '${playlist.numOfSongs} ${l10n.tr(playlist.numOfSongs == 1 ? 'songSingular' : 'songPlural')}',
+      subtitle: playlist.isSmart
+          ? l10n.tr('newSmartPlaylist')
+          : '${playlist.numOfSongs} ${l10n.tr(playlist.numOfSongs == 1 ? 'songSingular' : 'songPlural')}',
       contentPadding: const EdgeInsets.fromLTRB(8, 6, 8, 12),
       builder: (sheetContext) => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (onTogglePin != null)
+            ListTile(
+              dense: true,
+              visualDensity: VisualDensity.compact,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              leading: Icon(
+                playlist.isPinned
+                    ? Icons.push_pin_outlined
+                    : Icons.push_pin_rounded,
+                size: 19,
+                color: colorScheme.onSurface,
+              ),
+              title: Text(
+                l10n.tr(playlist.isPinned ? 'unpinPlaylist' : 'pinPlaylist'),
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: colorScheme.onSurface,
+                ),
+              ),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                onTogglePin!();
+              },
+            ),
+          if (onEditDetails != null && !playlist.isSmart)
+            ListTile(
+              dense: true,
+              visualDensity: VisualDensity.compact,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              leading: Icon(
+                Icons.tune_rounded,
+                size: 19,
+                color: colorScheme.onSurface,
+              ),
+              title: Text(
+                l10n.tr('editDetails'),
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: colorScheme.onSurface,
+                ),
+              ),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                onEditDetails!();
+              },
+            ),
           ListTile(
             dense: true,
             visualDensity: VisualDensity.compact,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 1,
-            ),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
@@ -142,10 +216,6 @@ class PlaylistTile extends StatelessWidget {
           ListTile(
             dense: true,
             visualDensity: VisualDensity.compact,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 1,
-            ),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
             ),
@@ -158,7 +228,7 @@ class PlaylistTile extends StatelessWidget {
               l10n.tr('delete'),
               style: TextStyle(
                 fontSize: 14,
-                fontWeight: FontWeight.w500,
+                fontWeight: FontWeight.w600,
                 color: colorScheme.error,
               ),
             ),

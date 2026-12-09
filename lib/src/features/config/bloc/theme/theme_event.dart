@@ -48,6 +48,23 @@ final class ToggleCompactDensity extends ThemeEvent {
   final bool enabled;
 }
 
+final class ChangeDensityLevel extends ThemeEvent {
+  ChangeDensityLevel(this.level);
+  final DensityLevel level;
+}
+
+final class ChangePlayerBackgroundIntensity extends ThemeEvent {
+  ChangePlayerBackgroundIntensity(this.intensity);
+  final double intensity;
+}
+
+final class ApplyVisualStylePreset extends ThemeEvent {
+  ApplyVisualStylePreset(this.preset);
+  final VisualStylePreset preset;
+}
+
+final class ResetAppearanceDefaults extends ThemeEvent {}
+
 final class ToggleReducedMotion extends ThemeEvent {
   ToggleReducedMotion(this.enabled);
   final bool enabled;

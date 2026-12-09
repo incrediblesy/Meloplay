@@ -13,9 +13,18 @@ class HiveBox {
   static const String startupDestinationKey = 'startupDestination';
   static const String lyricsFontScaleKey = 'lyricsFontScale';
   static const String lyricsCenteredKey = 'lyricsCentered';
+  static const String onlineLyricsPolicyKey = 'onlineLyricsPolicy';
   static const String compactDensityKey = 'compactDensity';
+  static const String densityLevelKey = 'densityLevel';
+  static const String playerBackgroundIntensityKey =
+      'playerBackgroundIntensity';
   static const String reducedMotionKey = 'reducedMotion';
   static const String localeKey = 'locale';
+  static const String autoUpdateCheckKey = 'autoUpdateCheck';
+  static const String homeSectionsOrderKey = 'homeSectionsOrder';
+  static const String homeHiddenSectionsKey = 'homeHiddenSections';
+  static const String libraryTabsOrderKey = 'libraryTabsOrder';
+  static const String libraryHiddenTabsKey = 'libraryHiddenTabs';
 
   static const String favoriteSongsKey = 'favoriteSongs';
 
@@ -73,9 +82,17 @@ class HiveBox {
     startupDestinationKey,
     lyricsFontScaleKey,
     lyricsCenteredKey,
+    onlineLyricsPolicyKey,
     compactDensityKey,
+    densityLevelKey,
+    playerBackgroundIntensityKey,
     reducedMotionKey,
     localeKey,
+    autoUpdateCheckKey,
+    homeSectionsOrderKey,
+    homeHiddenSectionsKey,
+    libraryTabsOrderKey,
+    libraryHiddenTabsKey,
     minSongDurationKey,
     minSongSizeKey,
     excludedFoldersKey,

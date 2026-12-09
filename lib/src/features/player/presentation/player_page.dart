@@ -8,6 +8,7 @@ import 'package:meloplay/src/core/helpers/show_player_sheet.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 import 'package:meloplay/src/core/shared/layout/media_collection_header.dart';
 import 'package:meloplay/src/core/shared/player/seek_bar.dart';
+import 'package:meloplay/src/core/shared/songs/cached_artwork.dart';
 import 'package:meloplay/src/core/theme/design_tokens.dart';
 import 'package:meloplay/src/features/config/bloc/theme/theme_bloc.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
@@ -120,39 +121,104 @@ class _PlayerPageState extends State<PlayerPage> {
             }
 
             var solidBackground = false;
+            var playerStyle = PlayerStyle.classic;
+            var bgIntensity = 0.7;
             try {
-              solidBackground = context.select<ThemeBloc, bool>(
-                (bloc) => bloc.state.playerBackgroundSolid,
-              );
+              final themeState = context
+                  .select<
+                    ThemeBloc,
+                    ({bool solid, PlayerStyle style, double intensity})
+                  >(
+                    (bloc) => (
+                      solid: bloc.state.playerBackgroundSolid,
+                      style: bloc.state.playerStyle,
+                      intensity: bloc.state.playerBackgroundIntensity,
+                    ),
+                  );
+              solidBackground = themeState.solid;
+              playerStyle = themeState.style;
+              bgIntensity = themeState.intensity;
             } catch (_) {
               solidBackground = false;
+              playerStyle = PlayerStyle.classic;
+              bgIntensity = 0.7;
             }
+            final size = MediaQuery.sizeOf(context);
+            final isWideLandscape =
+                size.width > size.height && size.width >= 560;
+            final showImmersiveBackdrop =
+                mediaItem != null &&
+                playerStyle == PlayerStyle.immersive &&
+                !_showLyrics &&
+                !isWideLandscape;
             final reduceMotion = MediaQuery.disableAnimationsOf(context);
+            final scaffoldBg = Theme.of(context).scaffoldBackgroundColor;
             final content = AnimatedContainer(
               duration: reduceMotion
                   ? Duration.zero
                   : const Duration(milliseconds: 420),
               curve: Curves.easeOut,
               decoration: BoxDecoration(
-                color: Theme.of(context).scaffoldBackgroundColor,
-                gradient: solidBackground
+                color: scaffoldBg,
+                gradient: solidBackground || showImmersiveBackdrop
                     ? null
                     : _buildBackgroundGradient(context),
               ),
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (!solidBackground)
-                    BlocSelector<PlayerBloc, PlayerState, bool>(
-                      selector: (state) => state.isPlaying,
-                      builder: (context, isPlaying) {
-                        return PlayerAmbientGlowBackdrop(
-                          isPlaying: isPlaying,
-                          glowColor:
-                              _ambientColor ??
-                              Theme.of(context).colorScheme.primary,
-                        );
-                      },
+                  if (showImmersiveBackdrop) ...[
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: screenHeight * 0.68,
+                      child: AnimatedSwitcher(
+                        duration: reduceMotion
+                            ? Duration.zero
+                            : const Duration(milliseconds: 300),
+                        child: SizedBox.expand(
+                          key: ValueKey('immersive_bg_${mediaItem.id}'),
+                          child: CachedArtwork(
+                            id: int.tryParse(mediaItem.id) ?? 0,
+                            type: ArtworkKind.audio,
+                            size: screenHeight * 0.68,
+                            decodeSize: 1080,
+                            borderRadius: 0,
+                          ),
+                        ),
+                      ),
+                    ),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          stops: const [0.0, 0.16, 0.42, 0.64, 1.0],
+                          colors: [
+                            Colors.black.withValues(alpha: 0.48),
+                            Colors.transparent,
+                            scaffoldBg.withValues(alpha: 0.22),
+                            scaffoldBg.withValues(alpha: 0.92),
+                            scaffoldBg,
+                          ],
+                        ),
+                      ),
+                    ),
+                  ] else if (!solidBackground && bgIntensity > 0.01)
+                    Opacity(
+                      opacity: bgIntensity.clamp(0.0, 1.0),
+                      child: BlocSelector<PlayerBloc, PlayerState, bool>(
+                        selector: (state) => state.isPlaying,
+                        builder: (context, isPlaying) {
+                          return PlayerAmbientGlowBackdrop(
+                            isPlaying: isPlaying,
+                            glowColor:
+                                _ambientColor ??
+                                Theme.of(context).colorScheme.primary,
+                          );
+                        },
+                      ),
                     ),
                   Material(
                     type: MaterialType.transparency,
@@ -189,9 +255,6 @@ class _PlayerPageState extends State<PlayerPage> {
               ),
             );
 
-            final size = MediaQuery.sizeOf(context);
-            final isWideLandscape =
-                size.width > size.height && size.width >= 560;
             final enableFullScreenDrag = !_showLyrics && !isWideLandscape;
 
             return GestureDetector(

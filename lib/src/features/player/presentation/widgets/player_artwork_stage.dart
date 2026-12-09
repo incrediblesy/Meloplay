@@ -118,14 +118,23 @@ class _PlayerArtworkStageState extends State<PlayerArtworkStage>
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final maxArt = playerStyle == PlayerStyle.immersive ? 380.0 : 340.0;
+        final maxArt = switch (playerStyle) {
+          PlayerStyle.immersive => 380.0,
+          PlayerStyle.minimal => 250.0,
+          _ => 340.0,
+        };
         final artSize = constraints.biggest.shortestSide.clamp(0.0, maxArt);
-        final radius = playerStyle == PlayerStyle.immersive ? 28.0 : 24.0;
+        final radius = switch (playerStyle) {
+          PlayerStyle.immersive => 24.0,
+          PlayerStyle.minimal => 16.0,
+          _ => 20.0,
+        };
         final dragFraction = (_dragX.abs() / 140.0).clamp(0.0, 1.0);
         final dragScale = 1.0 - (dragFraction * 0.06);
         final dragOpacity = 1.0 - (dragFraction * 0.28);
 
         return GestureDetector(
+          behavior: HitTestBehavior.translucent,
           onHorizontalDragUpdate: (details) {
             final next = (_dragX + details.delta.dx).clamp(-140.0, 140.0);
             final crossed = next.abs() >= 72;
@@ -156,76 +165,86 @@ class _PlayerArtworkStageState extends State<PlayerArtworkStage>
             _crossedSkipThreshold = false;
             if (_dragX != 0) setState(() => _dragX = 0);
           },
-          child: AnimatedContainer(
-            duration: _dragX == 0 && !reduceMotion
-                ? const Duration(milliseconds: 220)
-                : Duration.zero,
-            curve: Curves.easeOutCubic,
-            transform: Matrix4.translationValues(_dragX * 0.55, 0, 0),
-            child: AnimatedOpacity(
-              duration: _dragX == 0 && !reduceMotion
-                  ? const Duration(milliseconds: 200)
-                  : Duration.zero,
-              opacity: dragOpacity,
-              child: BlocSelector<PlayerBloc, PlayerState, bool>(
-                selector: (state) => state.isPlaying,
-                builder: (context, isPlaying) {
-                  if (playerStyle == PlayerStyle.vinyl) {
-                    _syncVinylSpin(shouldSpin: isPlaying && !reduceMotion);
-                  }
-                  final artChild = AnimatedSwitcher(
-                    duration: reduceMotion
-                        ? Duration.zero
-                        : const Duration(milliseconds: 220),
-                    switchInCurve: Curves.easeOutCubic,
-                    child: playerStyle == PlayerStyle.vinyl
-                        ? _buildVinylDisc(context, artSize)
-                        : CachedArtwork(
-                            key: ValueKey(widget.mediaItem.id),
-                            id: int.tryParse(widget.mediaItem.id) ?? 0,
-                            type: ArtworkKind.audio,
-                            size: artSize,
-                            decodeSize: 900,
-                            borderRadius: radius,
-                          ),
-                  );
-
-                  return AnimatedScale(
-                    scale: (isPlaying ? 1.0 : 0.92) * dragScale,
+          child: playerStyle == PlayerStyle.immersive && !widget.isLandscape
+              ? const SizedBox.expand()
+              : AnimatedContainer(
+                  duration: _dragX == 0 && !reduceMotion
+                      ? const Duration(milliseconds: 220)
+                      : Duration.zero,
+                  curve: Curves.easeOutCubic,
+                  transform: Matrix4.translationValues(_dragX * 0.55, 0, 0),
+                  child: AnimatedOpacity(
                     duration: _dragX == 0 && !reduceMotion
-                        ? const Duration(milliseconds: 300)
+                        ? const Duration(milliseconds: 200)
                         : Duration.zero,
-                    curve: Curves.easeOutCubic,
-                    child: Container(
-                      width: artSize,
-                      height: artSize,
-                      decoration: BoxDecoration(
-                        shape: playerStyle == PlayerStyle.vinyl
-                            ? BoxShape.circle
-                            : BoxShape.rectangle,
-                        borderRadius: playerStyle == PlayerStyle.vinyl
-                            ? null
-                            : BorderRadius.circular(radius),
-                        boxShadow: [
-                          BoxShadow(
-                            color: (widget.ambientColor ?? Colors.black)
-                                .withValues(
-                                  alpha: isDark
-                                      ? (isPlaying ? 0.46 : 0.28)
-                                      : 0.20,
+                    opacity: dragOpacity,
+                    child: BlocSelector<PlayerBloc, PlayerState, bool>(
+                      selector: (state) => state.isPlaying,
+                      builder: (context, isPlaying) {
+                        if (playerStyle == PlayerStyle.vinyl) {
+                          _syncVinylSpin(
+                            shouldSpin: isPlaying && !reduceMotion,
+                          );
+                        }
+                        final artChild = AnimatedSwitcher(
+                          duration: reduceMotion
+                              ? Duration.zero
+                              : const Duration(milliseconds: 220),
+                          switchInCurve: Curves.easeOutCubic,
+                          child: playerStyle == PlayerStyle.vinyl
+                              ? _buildVinylDisc(context, artSize)
+                              : CachedArtwork(
+                                  key: ValueKey(widget.mediaItem.id),
+                                  id: int.tryParse(widget.mediaItem.id) ?? 0,
+                                  type: ArtworkKind.audio,
+                                  size: artSize,
+                                  decodeSize: 900,
+                                  borderRadius: radius,
                                 ),
-                            blurRadius: isPlaying ? 34 : 20,
-                            offset: const Offset(0, 14),
+                        );
+
+                        return AnimatedScale(
+                          scale: (isPlaying ? 1.0 : 0.92) * dragScale,
+                          duration: _dragX == 0 && !reduceMotion
+                              ? const Duration(milliseconds: 300)
+                              : Duration.zero,
+                          curve: Curves.easeOutCubic,
+                          child: Container(
+                            width: artSize,
+                            height: artSize,
+                            decoration: BoxDecoration(
+                              shape: playerStyle == PlayerStyle.vinyl
+                                  ? BoxShape.circle
+                                  : BoxShape.rectangle,
+                              borderRadius: playerStyle == PlayerStyle.vinyl
+                                  ? null
+                                  : BorderRadius.circular(radius),
+                              boxShadow: playerStyle == PlayerStyle.minimal
+                                  ? const []
+                                  : [
+                                      BoxShadow(
+                                        color:
+                                            (widget.ambientColor ??
+                                                    Colors.black)
+                                                .withValues(
+                                                  alpha: isDark
+                                                      ? (isPlaying
+                                                            ? 0.42
+                                                            : 0.24)
+                                                      : 0.18,
+                                                ),
+                                        blurRadius: isPlaying ? 30 : 18,
+                                        offset: const Offset(0, 12),
+                                      ),
+                                    ],
+                            ),
+                            child: artChild,
                           ),
-                        ],
-                      ),
-                      child: artChild,
+                        );
+                      },
                     ),
-                  );
-                },
-              ),
-            ),
-          ),
+                  ),
+                ),
         );
       },
     );

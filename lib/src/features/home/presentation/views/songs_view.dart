@@ -12,6 +12,7 @@ import 'package:meloplay/src/core/shared/layout/empty_state_view.dart';
 import 'package:meloplay/src/core/shared/layout/library_section_bar.dart';
 import 'package:meloplay/src/core/shared/songs/song_list_tile.dart';
 import 'package:meloplay/src/core/shared/songs/song_selection_bar.dart';
+import 'package:meloplay/src/features/config/bloc/theme/theme_bloc.dart';
 import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/features/home/presentation/widgets/alphabet_scrubber.dart';
 import 'package:meloplay/src/features/home/presentation/widgets/sort_bottom_sheet.dart';
@@ -241,9 +242,22 @@ class _SongsViewState extends State<SongsView>
 
         final songs = state.songs;
         _syncSongsCache(songs);
+        var densityLevel = DensityLevel.comfortable;
+        try {
+          densityLevel = context.select<ThemeBloc, DensityLevel>(
+            (bloc) => bloc.state.densityLevel,
+          );
+        } catch (_) {
+          densityLevel = DensityLevel.comfortable;
+        }
+        final densityExtent = switch (densityLevel) {
+          DensityLevel.compact => 60.0,
+          DensityLevel.comfortable => _baseItemExtent,
+          DensityLevel.spacious => 82.0,
+        };
         final itemExtent = MediaQuery.textScalerOf(context)
-            .scale(_baseItemExtent)
-            .clamp(_baseItemExtent, 108.0);
+            .scale(densityExtent)
+            .clamp(densityExtent, 116.0);
         final isSortedByTitle = state.sortType == SongSortField.title.index;
         final isAscending =
             !sl.isRegistered<AppStorage>() ||

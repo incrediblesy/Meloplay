@@ -2,21 +2,27 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/helpers/artwork_color_extractor.dart';
 import 'package:meloplay/src/core/helpers/m3u_helper.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 import 'package:meloplay/src/core/router/app_router.dart';
+import 'package:meloplay/src/core/shared/sheets/app_bottom_sheet.dart';
 import 'package:meloplay/src/core/shared/sheets/app_dialog.dart';
-import 'package:meloplay/src/core/shared/songs/cached_artwork.dart';
 import 'package:meloplay/src/core/shared/layout/marquee_text.dart';
 import 'package:meloplay/src/core/shared/layout/media_collection_header.dart';
 import 'package:meloplay/src/core/shared/songs/play_shuffle_bar.dart';
 import 'package:meloplay/src/core/shared/layout/smart_collection_scaffold.dart';
 import 'package:meloplay/src/core/shared/songs/song_list_tile.dart';
+import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
+import 'package:meloplay/src/features/playlists/data/models/smart_playlist.dart';
+import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
+import 'package:meloplay/src/features/playlists/presentation/widgets/playlist_cover.dart';
+import 'package:meloplay/src/features/playlists/presentation/widgets/smart_playlist_builder_sheet.dart';
 import 'package:share_plus/share_plus.dart';
 
 class PlaylistDetailsPage extends StatefulWidget {
@@ -31,6 +37,8 @@ class PlaylistDetailsPage extends StatefulWidget {
 class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
   List<SongModel> _songs = [];
   late String _playlistName;
+  late String _description;
+  SmartPlaylistDefinition? _smartDef;
   Color? _ambientColor;
   int? _lastColorSongId;
   bool _isExporting = false;
@@ -39,11 +47,67 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
   void initState() {
     super.initState();
     _playlistName = widget.playlist.playlist;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        context.read<PlaylistsCubit>().queryPlaylistSongs(widget.playlist.id);
+    _description = widget.playlist.description;
+    _smartDef = widget.playlist.smartDefinition;
+    if (!widget.playlist.isSmart) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          context.read<PlaylistsCubit>().queryPlaylistSongs(widget.playlist.id);
+        }
+      });
+    }
+  }
+
+  List<SongModel> _evaluateSmartSongs(BuildContext context) {
+    final def = _smartDef;
+    if (def == null) return const [];
+    final allSongs = context.watch<HomeBloc>().state.songs;
+    final repo = sl.isRegistered<SongRepository>()
+        ? sl<SongRepository>()
+        : null;
+    final favs = <String>{};
+    final counts = <String, int>{};
+    if (repo != null) {
+      for (final s in allSongs) {
+        final id = s.id.toString();
+        if (repo.isFavorite(id)) favs.add(id);
+        final c = repo.getPlayCount(id);
+        if (c > 0) counts[id] = c;
       }
-    });
+    }
+    return SmartPlaylistEvaluator.evaluate(
+      def,
+      allSongs,
+      favoriteIds: favs,
+      playCounts: counts,
+    );
+  }
+
+  Future<void> _editSmartRules() async {
+    final l10n = AppLocalizations.of(context);
+    final res = await showAppBottomSheet<SmartPlaylistResult>(
+      context: context,
+      title: l10n.tr('newSmartPlaylist'),
+      builder: (_) => SmartPlaylistBuilderSheet(
+        initialName: _playlistName,
+        initialDescription: _description,
+        initialDefinition: _smartDef,
+      ),
+    );
+    if (res == null || !mounted) return;
+    final ok = await context.read<PlaylistsCubit>().updateSmartPlaylist(
+      widget.playlist.id,
+      name: res.name,
+      description: res.description,
+      definition: res.definition,
+    );
+    if (ok && mounted) {
+      setState(() {
+        _playlistName = res.name;
+        _description = res.description;
+        _smartDef = res.definition;
+      });
+    }
   }
 
   void _resolveAmbientColor(List<SongModel> songs) {
@@ -167,61 +231,7 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
 
   Widget _buildCoverMosaic(List<SongModel> songs, ColorScheme colorScheme) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final uniqueSongs = <SongModel>[];
-    final seenAlbums = <int>{};
-    for (final s in songs) {
-      final key = s.albumId ?? s.id;
-      if (seenAlbums.add(key)) {
-        uniqueSongs.add(s);
-        if (uniqueSongs.length == 4) break;
-      }
-    }
-
     const size = 168.0;
-    final accent = _ambientColor ?? colorScheme.primary;
-
-    Widget content;
-    if (uniqueSongs.length >= 4) {
-      content = ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: GridView.count(
-          crossAxisCount: 2,
-          physics: const NeverScrollableScrollPhysics(),
-          padding: EdgeInsets.zero,
-          children: uniqueSongs
-              .map(
-                (s) => CachedArtwork(
-                  id: s.albumId ?? 0,
-                  type: ArtworkKind.album,
-                  fallbackAudioId: s.id,
-                  size: size / 2,
-                  decodeSize: 256,
-                  borderRadius: 0,
-                ),
-              )
-              .toList(),
-        ),
-      );
-    } else if (uniqueSongs.isNotEmpty) {
-      final first = uniqueSongs.first;
-      content = CachedArtwork(
-        id: first.albumId ?? 0,
-        type: ArtworkKind.album,
-        fallbackAudioId: first.id,
-        size: size,
-        decodeSize: 512,
-        borderRadius: 20,
-        placeholderIcon: Icons.playlist_play_rounded,
-      );
-    } else {
-      content = Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          color: accent.withValues(alpha: 0.16),
-        ),
-        child: Icon(Icons.playlist_play_rounded, size: 64, color: accent),
-      );
-    }
 
     return Container(
       width: size,
@@ -240,7 +250,13 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
           ),
         ],
       ),
-      child: content,
+      child: PlaylistCoverWidget(
+        coverPath: widget.playlist.coverPath,
+        songs: songs,
+        isSmart: widget.playlist.isSmart,
+        size: size,
+        borderRadius: 20,
+      ),
     );
   }
 
@@ -265,7 +281,9 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
             state is PlaylistsSongsLoaded &&
             (state.playlistId == null ||
                 state.playlistId == widget.playlist.id);
-        final songs = isMatchingSongs ? state.songs : _songs;
+        final songs = widget.playlist.isSmart
+            ? _evaluateSmartSongs(context)
+            : (isMatchingSongs ? state.songs : _songs);
         if (songs.isNotEmpty) {
           _resolveAmbientColor(songs);
         }
@@ -277,17 +295,28 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
 
         return SmartCollectionScaffold(
           title: _playlistName,
-          icon: Icons.playlist_play_rounded,
+          icon: widget.playlist.isSmart
+              ? Icons.auto_awesome_rounded
+              : Icons.playlist_play_rounded,
           accentColor: _ambientColor,
           songs: songs,
-          isLoading: state is PlaylistsLoading && songs.isEmpty,
+          isLoading:
+              !widget.playlist.isSmart &&
+              state is PlaylistsLoading &&
+              songs.isEmpty,
           emptyTitle: l10n.tr('playlistEmpty'),
           emptySubtitle: l10n.tr('playlistEmptySub'),
-          emptyAction: FilledButton.icon(
-            onPressed: _openManageSongs,
-            icon: const Icon(Icons.add_rounded),
-            label: Text(l10n.tr('addSongs')),
-          ),
+          emptyAction: widget.playlist.isSmart
+              ? FilledButton.icon(
+                  onPressed: _editSmartRules,
+                  icon: const Icon(Icons.auto_awesome_rounded),
+                  label: Text(l10n.tr('editDetails')),
+                )
+              : FilledButton.icon(
+                  onPressed: _openManageSongs,
+                  icon: const Icon(Icons.add_rounded),
+                  label: Text(l10n.tr('addSongs')),
+                ),
           collapseOffset: 175,
           actions: [
             if (songs.isNotEmpty)
@@ -296,21 +325,33 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
                 onPressed: _exportPlaylist,
                 tooltip: l10n.tr('exportM3u'),
               ),
-            IconButton(
-              icon: const Icon(Icons.playlist_add_rounded),
-              onPressed: _openManageSongs,
-              tooltip: l10n.tr('addSongs'),
-            ),
-            IconButton(
-              icon: const Icon(Icons.edit_outlined),
-              onPressed: _showRenameDialog,
-              tooltip: l10n.tr('renamePlaylist'),
-            ),
+            if (widget.playlist.isSmart)
+              IconButton(
+                icon: const Icon(Icons.auto_awesome_rounded),
+                onPressed: _editSmartRules,
+                tooltip: l10n.tr('editDetails'),
+              )
+            else ...[
+              IconButton(
+                icon: const Icon(Icons.playlist_add_rounded),
+                onPressed: _openManageSongs,
+                tooltip: l10n.tr('addSongs'),
+              ),
+              IconButton(
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: _showRenameDialog,
+                tooltip: l10n.tr('renamePlaylist'),
+              ),
+            ],
           ],
-          onRefresh: () => context.read<PlaylistsCubit>().queryPlaylistSongs(
-            widget.playlist.id,
-          ),
-          onBulkRemoveFromPlaylist: _removeSelectedSongs,
+          onRefresh: widget.playlist.isSmart
+              ? null
+              : () => context.read<PlaylistsCubit>().queryPlaylistSongs(
+                  widget.playlist.id,
+                ),
+          onBulkRemoveFromPlaylist: widget.playlist.isSmart
+              ? null
+              : _removeSelectedSongs,
           customHeader: Padding(
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
             child: Column(
@@ -344,7 +385,9 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
           itemBuilder: (context, song, _) => SongListTile(
             song: song,
             songs: songs,
-            onRemoveFromPlaylist: () => _removeSong(song),
+            onRemoveFromPlaylist: widget.playlist.isSmart
+                ? null
+                : () => _removeSong(song),
           ),
         );
       },

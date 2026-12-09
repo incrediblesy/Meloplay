@@ -1,4 +1,4 @@
-﻿import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/shared/layout/app_segmented_button.dart';
@@ -8,7 +8,9 @@ import 'package:meloplay/src/core/theme/app_accent.dart';
 import 'package:meloplay/src/core/theme/design_tokens.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';
 import 'package:meloplay/src/features/config/bloc/theme/theme_bloc.dart';
-import 'package:meloplay/src/features/config/presentation/widgets/theme_appearance_widgets.dart';
+
+import 'widgets/theme_accent_tile.dart';
+import 'widgets/theme_live_preview_card.dart';
 
 class ThemesPage extends StatelessWidget {
   const ThemesPage({super.key});
@@ -21,7 +23,7 @@ class ThemesPage extends StatelessWidget {
     return BlocBuilder<ThemeBloc, ThemeState>(
       builder: (context, state) {
         return ThemedScaffold(
-          title: l10n.tr('appearance'),
+          title: l10n.tr('themes'),
           body: ListView(
             physics: const BouncingScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(
@@ -193,10 +195,14 @@ class ThemesPage extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.lg),
 
-              // 5. App Icon
-              _sectionLabel(l10n.tr('appIcon'), colorScheme),
-              const SizedBox(height: AppSpacing.sm),
-              const AppIconPicker(),
+              Center(
+                child: OutlinedButton.icon(
+                  onPressed: () =>
+                      context.read<ThemeBloc>().add(ResetAppearanceDefaults()),
+                  icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                  label: Text(l10n.tr('resetToDefault')),
+                ),
+              ),
             ],
           ),
         );

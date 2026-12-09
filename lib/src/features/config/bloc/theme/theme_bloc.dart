@@ -86,8 +86,124 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
     });
 
     on<ToggleCompactDensity>((event, emit) async {
+      final level = event.enabled
+          ? DensityLevel.compact
+          : DensityLevel.comfortable;
       await _storage.setValue(HiveBox.compactDensityKey, event.enabled);
-      emit(state.copyWith(compactDensity: event.enabled));
+      await _storage.setValue(HiveBox.densityLevelKey, level.name);
+      emit(state.copyWith(densityLevel: level));
+    });
+
+    on<ChangeDensityLevel>((event, emit) async {
+      await _storage.setValue(HiveBox.densityLevelKey, event.level.name);
+      await _storage.setValue(
+        HiveBox.compactDensityKey,
+        event.level == DensityLevel.compact,
+      );
+      emit(state.copyWith(densityLevel: event.level));
+    });
+
+    on<ChangePlayerBackgroundIntensity>((event, emit) async {
+      final clamped = event.intensity.clamp(0.0, 1.0);
+      await _storage.setValue(HiveBox.playerBackgroundIntensityKey, clamped);
+      emit(state.copyWith(playerBackgroundIntensity: clamped));
+    });
+
+    on<ApplyVisualStylePreset>((event, emit) async {
+      switch (event.preset) {
+        case VisualStylePreset.amoledMinimal:
+          await _storage.setValue(HiveBox.themeModeKey, ThemeMode.dark.index);
+          await _storage.setValue(HiveBox.amoledBlackKey, true);
+          await _storage.setValue(
+            HiveBox.playerStyleKey,
+            PlayerStyle.minimal.name,
+          );
+          await _storage.setValue(HiveBox.playerBackgroundSolidKey, true);
+          emit(
+            state.copyWith(
+              themeMode: ThemeMode.dark,
+              amoledBlack: true,
+              playerStyle: PlayerStyle.minimal,
+              playerBackgroundSolid: true,
+            ),
+          );
+        case VisualStylePreset.artworkImmersive:
+          await _storage.setValue(HiveBox.artworkColorKey, true);
+          await _storage.setValue(HiveBox.dynamicColorKey, false);
+          await _storage.setValue(
+            HiveBox.playerStyleKey,
+            PlayerStyle.immersive.name,
+          );
+          await _storage.setValue(HiveBox.playerBackgroundSolidKey, false);
+          await _storage.setValue(HiveBox.playerBackgroundIntensityKey, 0.9);
+          emit(
+            state.copyWith(
+              useArtworkColor: true,
+              useDynamicColor: false,
+              playerStyle: PlayerStyle.immersive,
+              playerBackgroundSolid: false,
+              playerBackgroundIntensity: 0.9,
+            ),
+          );
+        case VisualStylePreset.materialExpressive:
+          await _storage.setValue(HiveBox.dynamicColorKey, true);
+          await _storage.setValue(HiveBox.artworkColorKey, false);
+          await _storage.setValue(
+            HiveBox.playerStyleKey,
+            PlayerStyle.classic.name,
+          );
+          await _storage.setValue(HiveBox.floatingMiniPlayerKey, true);
+          emit(
+            state.copyWith(
+              useDynamicColor: true,
+              useArtworkColor: false,
+              playerStyle: PlayerStyle.classic,
+              floatingMiniPlayer: true,
+            ),
+          );
+        case VisualStylePreset.editorial:
+          await _storage.setValue(HiveBox.amoledBlackKey, false);
+          await _storage.setValue(HiveBox.dynamicColorKey, false);
+          await _storage.setValue(HiveBox.artworkColorKey, false);
+          await _storage.setValue(
+            HiveBox.playerStyleKey,
+            PlayerStyle.classic.name,
+          );
+          await _storage.setValue(
+            HiveBox.densityLevelKey,
+            DensityLevel.spacious.name,
+          );
+          await _storage.setValue(HiveBox.compactDensityKey, false);
+          emit(
+            state.copyWith(
+              amoledBlack: false,
+              useDynamicColor: false,
+              useArtworkColor: false,
+              playerStyle: PlayerStyle.classic,
+              densityLevel: DensityLevel.spacious,
+            ),
+          );
+      }
+    });
+
+    on<ResetAppearanceDefaults>((event, emit) async {
+      await _storage.setValue(HiveBox.themeKey, AppAccents.violet.name);
+      await _storage.setValue(HiveBox.themeModeKey, ThemeMode.system.index);
+      await _storage.setValue(HiveBox.amoledBlackKey, false);
+      await _storage.setValue(HiveBox.dynamicColorKey, false);
+      await _storage.setValue(HiveBox.artworkColorKey, false);
+      await _storage.deleteValue(HiveBox.customSeedColorKey);
+      await _storage.setValue(HiveBox.playerBackgroundSolidKey, false);
+      await _storage.setValue(HiveBox.playerBackgroundIntensityKey, 0.7);
+      await _storage.setValue(HiveBox.playerStyleKey, PlayerStyle.classic.name);
+      await _storage.setValue(HiveBox.floatingMiniPlayerKey, false);
+      await _storage.setValue(
+        HiveBox.densityLevelKey,
+        DensityLevel.comfortable.name,
+      );
+      await _storage.setValue(HiveBox.compactDensityKey, false);
+      await _storage.setValue(HiveBox.reducedMotionKey, false);
+      emit(_initialState(_storage));
     });
 
     on<ToggleReducedMotion>((event, emit) async {
@@ -185,9 +301,18 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
       defaultValue: false,
     );
 
+    final rawIntensity = storage.getNullable<double>(
+      HiveBox.playerBackgroundIntensityKey,
+    );
+    final playerBackgroundIntensity =
+        (rawIntensity != null && rawIntensity.isFinite)
+        ? rawIntensity.clamp(0.0, 1.0)
+        : 0.7;
+
     final rawPlayerStyle = storage.getNullable<String>(HiveBox.playerStyleKey);
     final playerStyle = switch (rawPlayerStyle) {
       'immersive' => PlayerStyle.immersive,
+      'minimal' => PlayerStyle.minimal,
       'vinyl' => PlayerStyle.vinyl,
       _ => PlayerStyle.classic,
     };
@@ -202,10 +327,17 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
     );
     final startupDestination = rawStartup == 'home' ? 'home' : 'library';
 
+    final rawDensity = storage.getNullable<String>(HiveBox.densityLevelKey);
     final compactDensity = storage.getValue<bool>(
       HiveBox.compactDensityKey,
       defaultValue: false,
     );
+    final densityLevel = switch (rawDensity) {
+      'compact' => DensityLevel.compact,
+      'spacious' => DensityLevel.spacious,
+      'comfortable' => DensityLevel.comfortable,
+      _ => compactDensity ? DensityLevel.compact : DensityLevel.comfortable,
+    };
 
     final reducedMotion = storage.getValue<bool>(
       HiveBox.reducedMotionKey,
@@ -220,10 +352,11 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
       useArtworkColor: useArtworkColor && !useDynamicColor,
       customSeedColorValue: customSeedColorValue,
       playerBackgroundSolid: playerBackgroundSolid,
+      playerBackgroundIntensity: playerBackgroundIntensity,
       playerStyle: playerStyle,
       floatingMiniPlayer: floatingMiniPlayer,
       startupDestination: startupDestination,
-      compactDensity: compactDensity,
+      densityLevel: densityLevel,
       reducedMotion: reducedMotion,
     );
   }

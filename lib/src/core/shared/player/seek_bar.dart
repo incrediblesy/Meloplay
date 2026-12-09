@@ -100,9 +100,14 @@ class _SeekBarState extends State<SeekBar> {
                 children: [
                   SliderTheme(
                     data: SliderTheme.of(context).copyWith(
-                      trackHeight: isDragging ? 5 : 4,
+                      trackHeight: isDragging ? 5.0 : 3.5,
+                      activeTrackColor: colorScheme.primary,
+                      inactiveTrackColor: colorScheme.onSurface.withValues(
+                        alpha: 0.16,
+                      ),
+                      thumbColor: colorScheme.primary,
                       thumbShape: RoundSliderThumbShape(
-                        enabledThumbRadius: isDragging ? 8.5 : 7,
+                        enabledThumbRadius: isDragging ? 8.5 : 5.5,
                       ),
                       overlayShape: const RoundSliderOverlayShape(
                         overlayRadius: 16,

@@ -9,21 +9,21 @@ environment:
 dependencies:
   audio_service: ^0.18.19
   audio_session: ^0.2.4
-  bloc: ^9.2.2 # state management
+  bloc: ^9.2.3 # state management
   device_info_plus: ^13.3.0
   equatable: ^3.0.0
   flutter:
     sdk: flutter # flutter sdk
   flutter_localizations:
     sdk: flutter
-  flutter_bloc: ^9.1.2 # state management
+  flutter_bloc: ^9.1.3 # state management
   get_it: ^9.3.0 # dependency injection
   hive: ^2.2.3 # local database
   hive_flutter: ^1.1.0 # local database
   just_audio: ^0.10.6 # audio player
-  material_ui: ^1.12.0
+  material_ui: ^1.13.0
   package_info_plus: ^10.2.2 # get app info
-  permission_handler: ^13.0.2 # get permission
+  permission_handler: ^13.1.1 # get permission
   share_plus: ^13.3.1 # share song
   url_launcher: ^6.3.3 # open url
   dynamic_color: ^2.1.0

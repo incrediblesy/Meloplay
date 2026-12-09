@@ -255,5 +255,116 @@ void main() {
       );
       expect(ReplayGainTags.computeScale(null, ReplayGainMode.track), 1.0);
     });
+
+    test(
+      'reads M4A tail moov after >1 MiB mdat without loading mdat into RAM',
+      () async {
+        final ftyp = _mp4Box('ftyp', ascii.encode('M4A \x00\x00\x00\x00'));
+        // 1.5 MiB mdat atom before moov.
+        const mdatSize = 1536 * 1024;
+        final mdat = Uint8List(mdatSize + 8);
+        mdat[0] = ((mdatSize + 8) >> 24) & 0xFF;
+        mdat[1] = ((mdatSize + 8) >> 16) & 0xFF;
+        mdat[2] = ((mdatSize + 8) >> 8) & 0xFF;
+        mdat[3] = (mdatSize + 8) & 0xFF;
+        mdat.setRange(4, 8, ascii.encode('mdat'));
+
+        final lyrData = _mp4Box('data', [
+          ...List<int>.filled(8, 0),
+          ...utf8.encode('Tail moov lyrics'),
+        ]);
+        final lyrAtom = _mp4Box('\u00A9lyr', lyrData);
+        final rgAtom = _mp4Box('----', [
+          ..._mp4Box('name', [
+            ...List<int>.filled(4, 0),
+            ...utf8.encode('replaygain_track_gain'),
+          ]),
+          ..._mp4Box('data', [
+            ...List<int>.filled(8, 0),
+            ...utf8.encode('-5.0 dB'),
+          ]),
+        ]);
+        final ilst = _mp4Box('ilst', [...lyrAtom, ...rgAtom]);
+        final metaBox = _mp4Box('meta', [...List<int>.filled(4, 0), ...ilst]);
+        final udta = _mp4Box('udta', metaBox);
+        final moov = _mp4Box('moov', udta);
+
+        final mp4 = Uint8List.fromList([...ftyp, ...mdat, ...moov]);
+        final source = InMemoryByteSource(mp4);
+        final meta = await AudioMetadataReader.readFromSource(source);
+
+        expect(meta.lyrics?.plainText, 'Tail moov lyrics');
+        expect(meta.replayGain?.trackGainDb, closeTo(-5.0, 0.001));
+        expect(source.bytesRead, lessThan(4096));
+
+        // Also verify real file path via readFromFile.
+        final tempDir = await Directory.systemTemp.createTemp('meloplay_m4a_');
+        addTearDown(() => tempDir.delete(recursive: true));
+        final file = File('${tempDir.path}/tail_moov.m4a');
+        await file.writeAsBytes(mp4);
+        final fileMeta = await AudioMetadataReader.readFromFile(file.path);
+        expect(fileMeta.lyrics?.plainText, 'Tail moov lyrics');
+        expect(fileMeta.replayGain?.trackGainDb, closeTo(-5.0, 0.001));
+      },
+    );
+
+    test('handles 64-bit extended M4A atoms and malformed/nested-overflow inputs safely', () async {
+      final ftyp = _mp4Box('ftyp', ascii.encode('M4A \x00\x00\x00\x00'));
+      // 64-bit extended-size 'free' atom (size32 = 1, size64 = 32).
+      final extFree = Uint8List(32);
+      extFree[0] = 0;
+      extFree[1] = 0;
+      extFree[2] = 0;
+      extFree[3] = 1;
+      extFree.setRange(4, 8, ascii.encode('free'));
+      extFree[15] = 32; // 64-bit size = 32
+
+      final lyrData = _mp4Box('data', [
+        ...List<int>.filled(8, 0),
+        ...utf8.encode('After 64-bit atom'),
+      ]);
+      final ilst = _mp4Box('ilst', _mp4Box('\u00A9lyr', lyrData));
+      final moov = _mp4Box(
+        'moov',
+        _mp4Box('udta', _mp4Box('meta', [...List<int>.filled(4, 0), ...ilst])),
+      );
+      final validExt = Uint8List.fromList([...ftyp, ...extFree, ...moov]);
+
+      final meta = await AudioMetadataReader.readFromSource(
+        InMemoryByteSource(validExt),
+      );
+      expect(meta.lyrics?.plainText, 'After 64-bit atom');
+
+      // Zero-size / invalid atom length terminates cleanly without looping.
+      final invalidAtom = Uint8List.fromList([
+        ...ftyp,
+        0, 0, 0, 4, // size32 = 4 (< 8)
+        ...ascii.encode('moov'),
+      ]);
+      final invalidMeta = await AudioMetadataReader.readFromSource(
+        InMemoryByteSource(invalidAtom),
+      );
+      expect(invalidMeta.lyrics, isNull);
+    });
+
+    test('reads MP3 USLT and TXXX after >1 MiB APIC frame within bounded read budget', () async {
+      // Build a 1.5 MiB APIC frame followed by USLT.
+      final bigApicPayload = Uint8List(1536 * 1024);
+      final usltPayload = Uint8List.fromList([
+        3, // UTF-8
+        ...ascii.encode('eng'),
+        0,
+        ...utf8.encode('Lyrics after big cover'),
+      ]);
+      final tag = _buildId3v24([
+        ('APIC', bigApicPayload),
+        ('USLT', usltPayload),
+      ]);
+
+      final source = InMemoryByteSource(tag);
+      final meta = await AudioMetadataReader.readFromSource(source);
+      expect(meta.lyrics?.plainText, 'Lyrics after big cover');
+      expect(source.bytesRead, lessThan(4096));
+    });
   });
 }

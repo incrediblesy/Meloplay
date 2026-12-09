@@ -6,6 +6,7 @@ import 'package:meloplay/src/core/services/audio/listening_stats.dart';
 import 'package:meloplay/src/core/services/storage/app_storage.dart';
 import 'package:meloplay/src/core/services/storage/hive_box.dart';
 import 'package:meloplay/src/core/services/storage/playlist_db.dart';
+import 'package:meloplay/src/core/services/storage/storage_mutation_coordinator.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
 class SongRepository {
@@ -13,30 +14,36 @@ class SongRepository {
     required this._storage,
     required this._audioQuery,
     required this._playlistDb,
-  });
+    StorageMutationCoordinator? coordinator,
+  }) : _coordinator = coordinator ?? StorageMutationCoordinator();
 
   static const int maxRecentlyPlayed = 50;
 
   final AppStorage _storage;
   final MediaLibrary _audioQuery;
   final PlaylistDB _playlistDb;
+  final StorageMutationCoordinator _coordinator;
   final StreamController<Set<String>> _favoritesController =
       StreamController<Set<String>>.broadcast();
-  Future<void> _mutationChain = Future<void>.value();
+  final StreamController<void> _statsController =
+      StreamController<void>.broadcast();
 
-  Future<T> _runSerializedMutation<T>(Future<T> Function() op) {
-    final completer = Completer<T>();
-    _mutationChain = _mutationChain.then((_) async {
-      try {
-        completer.complete(await op());
-      } catch (e, st) {
-        completer.completeError(e, st);
-      }
-    });
-    return completer.future;
-  }
+  Future<T> _runSerializedMutation<T>(Future<T> Function() op) =>
+      _coordinator.runExclusive(op);
 
   Stream<Set<String>> get favoritesStream => _favoritesController.stream;
+  Stream<void> get statsStream => _statsController.stream;
+
+  /// Broadcasts a coherent refresh after an external transaction (e.g. backup
+  /// restore or startup recovery) commits or rolls back.
+  void notifyExternalDataChanged() {
+    if (!_favoritesController.isClosed) {
+      _favoritesController.add(_getFavoriteIds().toSet());
+    }
+    if (!_statsController.isClosed) {
+      _statsController.add(null);
+    }
+  }
 
   // ==================== FAVORITES ====================
 
@@ -145,6 +152,44 @@ class SongRepository {
     DateTime? now,
   }) => _runSerializedMutation(() async {
     if (addedSeconds <= 0 && addedPlays <= 0) return;
+    await _recordListeningActivityUnlocked(
+      addedSeconds: addedSeconds,
+      addedPlays: addedPlays,
+      now: now,
+    );
+    _statsController.add(null);
+  });
+
+  /// Atomically (under the shared mutation coordinator) updates both the
+  /// daily listening stats bucket and, when [addedPlays] > 0, the per-song
+  /// play count so counted plays and period totals stay consistent.
+  Future<void> recordQualifiedPlayAndActivity({
+    required String songId,
+    int addedSeconds = 0,
+    int addedPlays = 0,
+    DateTime? now,
+  }) => _runSerializedMutation(() async {
+    if (addedSeconds <= 0 && addedPlays <= 0) return;
+    if (addedSeconds > 0 || addedPlays > 0) {
+      await _recordListeningActivityUnlocked(
+        addedSeconds: addedSeconds,
+        addedPlays: addedPlays,
+        now: now,
+      );
+    }
+    if (addedPlays > 0) {
+      final counts = _getPlayCountsMap();
+      counts[songId] = (counts[songId] ?? 0) + addedPlays;
+      await _storage.setValue(HiveBox.playCountsKey, counts);
+    }
+    _statsController.add(null);
+  });
+
+  Future<void> _recordListeningActivityUnlocked({
+    required int addedSeconds,
+    required int addedPlays,
+    DateTime? now,
+  }) async {
     final raw = _storage.getNullable<Map<dynamic, dynamic>>(
       HiveBox.listeningStatsKey,
     );
@@ -155,7 +200,7 @@ class SongRepository {
       now: now,
     );
     await _storage.setValue(HiveBox.listeningStatsKey, updated);
-  });
+  }
 
   ListeningStatsSummary getListeningStats(
     ListeningStatsPeriod period, {
@@ -167,8 +212,28 @@ class SongRepository {
     return ListeningStatsTracker.summarize(raw, period, now: now);
   }
 
-  Future<void> clearListeningStats() => _runSerializedMutation(() async {
+  List<DailyListeningEntry> getListeningDailySeries(
+    ListeningStatsPeriod period, {
+    DateTime? now,
+  }) {
+    final raw = _storage.getNullable<Map<dynamic, dynamic>>(
+      HiveBox.listeningStatsKey,
+    );
+    return ListeningStatsTracker.dailySeries(raw, period, now: now);
+  }
+
+  Future<void> clearListeningStats({
+    bool clearLifetimePlayCounts = false,
+    bool clearRecentlyPlayed = false,
+  }) => _runSerializedMutation(() async {
     await _storage.deleteValue(HiveBox.listeningStatsKey);
+    if (clearLifetimePlayCounts) {
+      await _storage.setValue(HiveBox.playCountsKey, <String, int>{});
+    }
+    if (clearRecentlyPlayed) {
+      await _storage.setValue(HiveBox.recentlyPlayedSongsKey, <String>[]);
+    }
+    _statsController.add(null);
   });
 
   // ==================== PLAY COUNTS / MOST PLAYED ====================
@@ -189,6 +254,7 @@ class SongRepository {
         final counts = _getPlayCountsMap();
         counts[songId] = (counts[songId] ?? 0) + 1;
         await _storage.setValue(HiveBox.playCountsKey, counts);
+        _statsController.add(null);
       });
 
   int getPlayCount(String songId) => _getPlayCountsMap()[songId] ?? 0;
@@ -249,19 +315,26 @@ class SongRepository {
       }
     }
 
-    await removeFromFavorites(songIdStr);
+    await _runSerializedMutation(() async {
+      final favorites = _getFavoriteIds();
+      if (favorites.remove(songIdStr)) {
+        await _storage.setValue(HiveBox.favoriteSongsKey, favorites);
+        _favoritesController.add(favorites.toSet());
+      }
 
-    final recents = _getRecentIds();
-    if (recents.remove(songIdStr)) {
-      await _storage.setValue(HiveBox.recentlyPlayedSongsKey, recents);
-    }
+      final recents = _getRecentIds();
+      if (recents.remove(songIdStr)) {
+        await _storage.setValue(HiveBox.recentlyPlayedSongsKey, recents);
+      }
 
-    final counts = _getPlayCountsMap();
-    if (counts.remove(songIdStr) != null) {
-      await _storage.setValue(HiveBox.playCountsKey, counts);
-    }
+      final counts = _getPlayCountsMap();
+      if (counts.remove(songIdStr) != null) {
+        await _storage.setValue(HiveBox.playCountsKey, counts);
+      }
 
-    await _playlistDb.removeSongFromAllPlaylists(song.id);
+      await _playlistDb.removeSongFromAllPlaylists(song.id);
+      _statsController.add(null);
+    });
     return true;
   }
 
@@ -297,9 +370,11 @@ class SongRepository {
     return _getRecentIds().length;
   }
 
-  Future<void> clearAll() async {
+  Future<void> clearAll() => _runSerializedMutation(() async {
     await _storage.setValue(HiveBox.favoriteSongsKey, <String>[]);
     await _storage.setValue(HiveBox.recentlyPlayedSongsKey, <String>[]);
     await _storage.setValue(HiveBox.playCountsKey, <String, int>{});
-  }
+    _favoritesController.add(<String>{});
+    _statsController.add(null);
+  });
 }

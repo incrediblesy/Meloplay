@@ -10,6 +10,7 @@ This repository is **Meloplay**, an offline-first Android music player built wit
    - [`meloplay-audio-and-storage`](.agents/skills/meloplay-audio-and-storage/SKILL.md)
    - [`meloplay-ui-consistency`](.agents/skills/meloplay-ui-consistency/SKILL.md)
    - [`meloplay-quality-and-testing`](.agents/skills/meloplay-quality-and-testing/SKILL.md)
+   - [`meloplay-performance`](.agents/skills/meloplay-performance/SKILL.md)
    - [`meloplay-release`](.agents/skills/meloplay-release/SKILL.md)
 
 ## Workflow & Definition of Done

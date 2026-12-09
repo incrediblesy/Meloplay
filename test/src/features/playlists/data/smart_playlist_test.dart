@@ -114,5 +114,141 @@ void main() {
         expect(result, isEmpty);
       },
     );
+
+    test('rejects incompatible field/operator combinations, out-of-range numbers, and unsupported schemas', () {
+      // Incompatible field/operator pairs.
+      expect(
+        const SmartPlaylistRule(
+          field: SmartRuleField.title,
+          operator: SmartRuleOperator.greaterThan,
+          value: 'abc',
+        ).isValidRule,
+        isFalse,
+      );
+      expect(
+        const SmartPlaylistRule(
+          field: SmartRuleField.isFavorite,
+          operator: SmartRuleOperator.contains,
+          value: 'true',
+        ).isValidRule,
+        isFalse,
+      );
+      expect(
+        const SmartPlaylistRule(
+          field: SmartRuleField.playCount,
+          operator: SmartRuleOperator.withinDays,
+          value: '5',
+        ).isValidRule,
+        isFalse,
+      );
+      expect(
+        const SmartPlaylistRule(
+          field: SmartRuleField.dateAddedDays,
+          operator: SmartRuleOperator.equals,
+          value: '7',
+        ).isValidRule,
+        isFalse,
+      );
+
+      // Numeric range & empty value checks.
+      expect(
+        const SmartPlaylistRule(
+          field: SmartRuleField.artist,
+          operator: SmartRuleOperator.contains,
+          value: '   ',
+        ).isValidRule,
+        isFalse,
+      );
+      expect(
+        const SmartPlaylistRule(
+          field: SmartRuleField.playCount,
+          operator: SmartRuleOperator.greaterThan,
+          value: '-1',
+        ).isValidRule,
+        isFalse,
+      );
+      expect(
+        const SmartPlaylistRule(
+          field: SmartRuleField.durationMs,
+          operator: SmartRuleOperator.lessThan,
+          value: '999999999',
+        ).isValidRule,
+        isFalse,
+      );
+      expect(
+        const SmartPlaylistRule(
+          field: SmartRuleField.dateAddedDays,
+          operator: SmartRuleOperator.withinDays,
+          value: '50000',
+        ).isValidRule,
+        isFalse,
+      );
+
+      // Schema checks: unsupported version, unknown matchMode/sortBy, bad limit.
+      expect(
+        SmartPlaylistDefinition.fromJson({
+          'version': 2,
+          'matchMode': 'all',
+          'rules': [
+            {'field': 'isFavorite', 'operator': 'isTrue', 'value': ''},
+          ],
+        }).isValidDefinition,
+        isFalse,
+      );
+      expect(
+        SmartPlaylistDefinition.fromJson({
+          'version': 1,
+          'matchMode': 'xor',
+          'rules': [
+            {'field': 'isFavorite', 'operator': 'isTrue', 'value': ''},
+          ],
+        }).isValidDefinition,
+        isFalse,
+      );
+      expect(
+        SmartPlaylistDefinition.fromJson({
+          'version': 1,
+          'matchMode': 'all',
+          'sortBy': 'randomFutureSort',
+          'rules': [
+            {'field': 'isFavorite', 'operator': 'isTrue', 'value': ''},
+          ],
+        }).isValidDefinition,
+        isFalse,
+      );
+      expect(
+        SmartPlaylistDefinition.fromJson({
+          'version': 1,
+          'matchMode': 'all',
+          'limit': 5000,
+          'rules': [
+            {'field': 'isFavorite', 'operator': 'isTrue', 'value': ''},
+          ],
+        }).isValidDefinition,
+        isFalse,
+      );
+
+      // Evaluator fails closed even on directly constructed invalid definitions.
+      const badDef = SmartPlaylistDefinition(
+        matchMode: SmartRuleMatchMode.all,
+        rules: [
+          SmartPlaylistRule(
+            field: SmartRuleField.title,
+            operator: SmartRuleOperator.greaterThan,
+            value: 'a',
+          ),
+        ],
+      );
+      expect(badDef.isValidDefinition, isFalse);
+      expect(
+        SmartPlaylistEvaluator.evaluate(
+          badDef,
+          songs,
+          favoriteIds: {'1'},
+          playCounts: {'1': 10},
+        ),
+        isEmpty,
+      );
+    });
   });
 }

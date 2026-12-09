@@ -38,6 +38,7 @@ class PlaylistCoverWidget extends StatelessWidget {
             height: size,
             fit: BoxFit.cover,
             cacheWidth: (size * 2).round(),
+            cacheHeight: (size * 2).round(),
             errorBuilder: (_, _, _) => _fallback(colorScheme),
           ),
         );

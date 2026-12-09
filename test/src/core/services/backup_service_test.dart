@@ -1,9 +1,13 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
 import 'package:meloplay/src/core/services/storage/backup_service.dart';
 import 'package:meloplay/src/core/services/storage/hive_box.dart';
 import 'package:meloplay/src/core/services/storage/playlist_db.dart';
 import 'package:meloplay/src/core/services/storage/storage_mutation_coordinator.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
+import 'package:meloplay/src/features/playlists/data/models/smart_playlist.dart';
 import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
@@ -70,15 +74,86 @@ class _InMemoryPlaylistDB implements PlaylistDB {
   }) => createPlaylist(name);
 
   @override
+  Future<int> createPlaylistWithMetadataUnlocked(
+    String name, {
+    String description = '',
+    String? coverPath,
+    bool isPinned = false,
+    int pinOrder = 0,
+  }) => createPlaylist(name);
+
+  @override
+  Future<int> createSmartPlaylistUnlocked(
+    String name,
+    SmartPlaylistDefinition definition, {
+    String description = '',
+    bool isPinned = false,
+    int pinOrder = 0,
+  }) => createPlaylist(name);
+
+  @override
   Future<bool> addToPlaylist(int playlistId, SongModel song) async {
     _songs.putIfAbsent(playlistId, () => []).add(song);
     return true;
   }
 
   @override
+  Future<void> addToPlaylistUnlocked(int playlistId, SongModel song) async {
+    await addToPlaylist(playlistId, song);
+  }
+
+  @override
   Future<void> deletePlaylist(int id) async {
     _names.remove(id);
     _songs.remove(id);
+  }
+
+  @override
+  Future<void> deletePlaylistUnlocked(int id, {bool deleteCover = true}) =>
+      deletePlaylist(id);
+
+  @override
+  Future<Map<String, dynamic>> exportRawSnapshotUnlocked() async {
+    return {
+      'counter': _nextId - 1,
+      'records': _names.entries
+          .map(
+            (e) => {
+              'id': e.key,
+              'data': {
+                'name': e.value,
+                'songCount': _songs[e.key]?.length ?? 0,
+              },
+              'songs': (_songs[e.key] ?? const [])
+                  .map((s) => s.getMap)
+                  .toList(),
+            },
+          )
+          .toList(),
+    };
+  }
+
+  @override
+  Future<void> restoreRawSnapshotUnlocked(Map<String, dynamic> snapshot) async {
+    _names.clear();
+    _songs.clear();
+    final records = snapshot['records'];
+    if (records is List) {
+      for (final rec in records.whereType<Map<dynamic, dynamic>>()) {
+        final id = (rec['id'] as num?)?.toInt() ?? _nextId++;
+        final data = rec['data'] as Map<dynamic, dynamic>?;
+        _names[id] = (data?['name'] as String?) ?? '';
+        final rawSongs = rec['songs'];
+        _songs[id] = rawSongs is List
+            ? rawSongs
+                  .whereType<Map<dynamic, dynamic>>()
+                  .map((m) => SongModel(Map<String, dynamic>.from(m)))
+                  .toList()
+            : [];
+      }
+    }
+    final counter = (snapshot['counter'] as num?)?.toInt();
+    if (counter != null) _nextId = counter + 1;
   }
 
   @override
@@ -701,5 +776,176 @@ void main() {
       expect(counts['1'], anyOf(5, 6));
       expect(counts['2'], 3);
     });
+
+    test('replace rollback restores exact playlist IDs, counter, smart rules, descriptions, pinOrder, coverPath, offline tracks, and preserves cover file on disk', () async {
+      final tempDir = await Directory.systemTemp.createTemp(
+        'meloplay_backup_rollback_',
+      );
+      final coversDir = Directory('${tempDir.path}/playlist_covers');
+      await coversDir.create(recursive: true);
+      final coverFile = File('${coversDir.path}/cover_1.jpg');
+      await coverFile.writeAsBytes([0xFF, 0xD8, 0xFF, 0xD9]);
+
+      Hive.init(tempDir.path);
+      final playlistsBox = await Hive.openBox<dynamic>(
+        'test_rollback_playlists_${DateTime.now().microsecondsSinceEpoch}',
+      );
+      final songsBox = await Hive.openBox<dynamic>(
+        'test_rollback_songs_${DateTime.now().microsecondsSinceEpoch}',
+      );
+      await playlistsBox.put(HiveBox.counterKey, 10);
+
+      final coordinator = StorageMutationCoordinator();
+      final db = _FaultInjectingPlaylistDB(
+        playlistsBox: playlistsBox,
+        playlistSongsBox: songsBox,
+        coordinator: coordinator,
+        // Only song 101 is online; song 999 is offline/unavailable.
+        querySongs: () async => [
+          SongModel({'_id': 101, 'title': 'Online Track', 'artist': 'A'}),
+        ],
+      );
+
+      try {
+        final manualId = await db.createPlaylistWithMetadata(
+          'Road Trip',
+          description: 'Late night drive',
+          coverPath: coverFile.path,
+          isPinned: true,
+          pinOrder: 2,
+        );
+        await db.addToPlaylist(
+          manualId,
+          SongModel({'_id': 101, 'title': 'Online Track', 'artist': 'A'}),
+        );
+        await db.addToPlaylist(
+          manualId,
+          SongModel({'_id': 999, 'title': 'Offline Track', 'artist': 'B'}),
+        );
+
+        const smartDef = SmartPlaylistDefinition(
+          matchMode: SmartRuleMatchMode.all,
+          rules: [
+            SmartPlaylistRule(
+              field: SmartRuleField.isFavorite,
+              operator: SmartRuleOperator.isTrue,
+            ),
+          ],
+          sortBy: SmartSortBy.playCountDesc,
+          limit: 25,
+        );
+        final smartId = await db.createSmartPlaylist(
+          'Top Favorites',
+          smartDef,
+          description: 'Auto favorites',
+          isPinned: true,
+          pinOrder: 1,
+        );
+
+        // Fail when creating the second imported playlist during replace.
+        db.failOnCreateName = 'Boom Playlist';
+
+        final storage = FakeAppStorage();
+        final service = BackupService(
+          storage: storage,
+          playlistDb: db,
+          coordinator: coordinator,
+          loadLibrarySongs: () async => [
+            SongModel({'_id': 101, 'title': 'Online Track', 'artist': 'A'}),
+          ],
+        );
+
+        final incomingJson = BackupService.encodeBackup(
+          const BackupPayload(
+            version: 1,
+            exportedAt: '2026-12-10T00:00:00Z',
+            favoriteIds: ['101'],
+            playCounts: {'101': 12},
+            settings: {HiveBox.amoledBlackKey: true},
+            playlists: [
+              BackupPlaylist(name: 'First Good', songs: []),
+              BackupPlaylist(name: 'Boom Playlist', songs: []),
+            ],
+          ),
+        );
+
+        await expectLater(
+          service.restoreFromJson(
+            incomingJson,
+            mode: BackupRestoreMode.replace,
+          ),
+          throwsStateError,
+        );
+
+        // Journal cleared after rollback.
+        expect(
+          storage.getNullable<dynamic>(HiveBox.pendingRestoreJournalKey),
+          isNull,
+        );
+
+        // Exact counter and stable IDs preserved.
+        expect(playlistsBox.get(HiveBox.counterKey), 12);
+        final restored = await db.getPlaylists();
+        expect(restored.length, 2);
+
+        final restoredManual = restored.firstWhere((p) => p.id == manualId);
+        expect(restoredManual.playlist, 'Road Trip');
+        expect(restoredManual.description, 'Late night drive');
+        expect(restoredManual.coverPath, coverFile.path);
+        expect(restoredManual.isPinned, isTrue);
+        expect(restoredManual.pinOrder, 2);
+        expect(restoredManual.isSmart, isFalse);
+        expect(db.getStoredSongIds(manualId), [101, 999]);
+
+        final restoredSmart = restored.firstWhere((p) => p.id == smartId);
+        expect(restoredSmart.playlist, 'Top Favorites');
+        expect(restoredSmart.description, 'Auto favorites');
+        expect(restoredSmart.isPinned, isTrue);
+        expect(restoredSmart.pinOrder, 1);
+        expect(restoredSmart.isSmart, isTrue);
+        expect(restoredSmart.smartDefinition?.rules.length, 1);
+        expect(restoredSmart.smartDefinition?.limit, 25);
+
+        // Cover artwork file on disk was NOT deleted because transaction rolled back!
+        expect(await coverFile.exists(), isTrue);
+      } finally {
+        await playlistsBox.close();
+        await songsBox.close();
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      }
+    });
   });
+}
+
+class _FaultInjectingPlaylistDB extends PlaylistDB {
+  _FaultInjectingPlaylistDB({
+    required super.playlistsBox,
+    required super.playlistSongsBox,
+    super.querySongs,
+    super.coordinator,
+  }) : super.forTesting();
+
+  String? failOnCreateName;
+
+  @override
+  Future<int> createPlaylistWithMetadataUnlocked(
+    String name, {
+    String description = '',
+    String? coverPath,
+    bool isPinned = false,
+    int pinOrder = 0,
+  }) async {
+    if (failOnCreateName != null && name == failOnCreateName) {
+      throw StateError('Injected fault on $name');
+    }
+    return super.createPlaylistWithMetadataUnlocked(
+      name,
+      description: description,
+      coverPath: coverPath,
+      isPinned: isPinned,
+      pinOrder: pinOrder,
+    );
+  }
 }

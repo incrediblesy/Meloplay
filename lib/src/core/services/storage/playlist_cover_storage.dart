@@ -1,87 +1,269 @@
 import 'dart:io';
+import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:meloplay/src/core/services/storage/hive_box.dart';
 
 /// Manages app-owned persistent playlist cover images so user-selected covers
-/// remain readable across restarts without relying on temporary URI grants
-/// and without modifying original user files.
+/// remain readable across restarts without relying on temporary URI grants,
+/// without modifying or deleting original user files, and with strict
+/// canonical path containment and bounded image dimension validation.
 class PlaylistCoverStorage {
   const PlaylistCoverStorage._();
 
   static const int maxCoverBytes = 5 * 1024 * 1024; // 5 MiB
+  static const int maxDimension = 4096;
+  static const int maxPixels = 4096 * 4096; // 16 MP
 
-  /// Validates and copies [sourcePath] into app-owned support storage,
-  /// returning the persistent destination path or `null` if invalid.
+  static int _nonceCounter = 0;
+  static final Random _random = Random.secure();
+
+  @visibleForTesting
+  static Directory? testBaseDirectoryOverride;
+
+  /// Validates [sourcePath] (magic bytes, byte size, and bounded pixel
+  /// dimensions) and copies it atomically into app-owned persistent storage,
+  /// returning the persistent destination path or `null` if invalid or
+  /// persistent storage is unavailable. Never modifies or deletes [sourcePath].
   static Future<String?> importCoverFile(String sourcePath) async {
     if (sourcePath.isEmpty) return null;
     final src = File(sourcePath);
     if (!await src.exists()) return null;
-    final len = await src.length();
-    if (len <= 12 || len > maxCoverBytes) return null;
+
+    final stat = await src.stat();
+    if (stat.type != FileSystemEntityType.file) return null;
+    if (stat.size <= 12 || stat.size > maxCoverBytes) return null;
 
     final bytes = await src.readAsBytes();
-    final ext = _detectImageExtension(bytes);
-    if (ext == null) return null;
+    if (bytes.length > maxCoverBytes) return null;
+
+    final inspected = inspectImageBytes(bytes);
+    if (inspected == null) return null;
+    if (inspected.width <= 0 ||
+        inspected.height <= 0 ||
+        inspected.width > maxDimension ||
+        inspected.height > maxDimension ||
+        inspected.width * inspected.height > maxPixels) {
+      return null;
+    }
 
     final dir = await _coversDirectory();
-    final dest = File(
-      '${dir.path}/cover_${DateTime.now().microsecondsSinceEpoch}.$ext',
-    );
-    await dest.writeAsBytes(bytes, flush: true);
-    return dest.path;
+    if (dir == null) return null;
+
+    final fileName = _uniqueFileName(inspected.ext);
+    final dest = File('${dir.path}${Platform.pathSeparator}$fileName');
+    final tmp = File('${dest.path}.tmp');
+    try {
+      await tmp.writeAsBytes(bytes, flush: true);
+      await tmp.rename(dest.path);
+      return dest.path;
+    } catch (_) {
+      try {
+        if (await tmp.exists()) await tmp.delete();
+      } catch (_) {}
+      return null;
+    }
   }
 
-  /// Deletes [coverPath] only if it resides in the app-owned covers directory
-  /// and is not referenced by any remaining playlist.
-  static Future<void> deleteIfUnreferenced(
+  /// Deletes [coverPath] ONLY if:
+  /// 1. It is not a symbolic link.
+  /// 2. Its canonicalized path is strictly a direct child inside the
+  ///    canonicalized app-owned `playlist_covers` directory.
+  /// 3. Its canonicalized path is not referenced by any entry in
+  ///    [activeCoverPaths].
+  ///
+  /// Never deletes original user files outside app-owned cover storage.
+  static Future<bool> deleteIfUnreferenced(
     String? coverPath, {
     required Iterable<String?> activeCoverPaths,
   }) async {
-    if (coverPath == null || coverPath.isEmpty) return;
-    if (activeCoverPaths.contains(coverPath)) return;
+    if (coverPath == null || coverPath.isEmpty) return false;
     try {
       final dir = await _coversDirectory();
-      final normalizedDir = dir.path.replaceAll('\\', '/');
-      final normalizedPath = coverPath.replaceAll('\\', '/');
-      if (!normalizedPath.startsWith(normalizedDir)) return;
+      if (dir == null) return false;
+
+      // Reject symlinks explicitly before resolving.
+      if (await FileSystemEntity.isLink(coverPath)) return false;
+
       final file = File(coverPath);
-      if (await file.exists()) {
-        await file.delete();
+      if (!await file.exists()) return false;
+
+      final canonicalDir = _normalizePath(await dir.resolveSymbolicLinks());
+      final canonicalFile = _normalizePath(await file.resolveSymbolicLinks());
+      final canonicalParent = _normalizePath(
+        await file.parent.resolveSymbolicLinks(),
+      );
+
+      final dirPrefix = canonicalDir.endsWith('/')
+          ? canonicalDir
+          : '$canonicalDir/';
+      if (!canonicalFile.startsWith(dirPrefix) ||
+          canonicalParent != canonicalDir) {
+        return false;
       }
-    } catch (_) {}
+
+      // Check active references using canonicalized paths so aliases/slashes
+      // can never cause premature deletion of an in-use cover.
+      for (final active in activeCoverPaths) {
+        if (active == null || active.isEmpty) continue;
+        if (_normalizePath(active) == canonicalFile) return false;
+        try {
+          final activeFile = File(active);
+          if (await activeFile.exists()) {
+            final canonicalActive = _normalizePath(
+              await activeFile.resolveSymbolicLinks(),
+            );
+            if (canonicalActive == canonicalFile) return false;
+          }
+        } catch (_) {}
+      }
+
+      await file.delete();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
-  static Future<Directory> _coversDirectory() async {
-    String basePath = Directory.systemTemp.path;
-    if (Hive.isBoxOpen(HiveBox.playlistsBox)) {
-      final boxPath = Hive.box<dynamic>(HiveBox.playlistsBox).path;
-      if (boxPath != null && boxPath.isNotEmpty) {
-        basePath = File(boxPath).parent.path;
+  /// Returns `true` if [path] is strictly contained inside the canonical
+  /// app-owned covers directory.
+  static Future<bool> isManagedCoverPath(String? path) async {
+    if (path == null || path.isEmpty) return false;
+    try {
+      final dir = await _coversDirectory();
+      if (dir == null) return false;
+      if (await FileSystemEntity.isLink(path)) return false;
+      final file = File(path);
+      if (!await file.exists()) return false;
+      final canonicalDir = _normalizePath(await dir.resolveSymbolicLinks());
+      final canonicalFile = _normalizePath(await file.resolveSymbolicLinks());
+      final canonicalParent = _normalizePath(
+        await file.parent.resolveSymbolicLinks(),
+      );
+      final dirPrefix = canonicalDir.endsWith('/')
+          ? canonicalDir
+          : '$canonicalDir/';
+      return canonicalFile.startsWith(dirPrefix) &&
+          canonicalParent == canonicalDir;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<Directory?> _coversDirectory() async {
+    String? basePath = testBaseDirectoryOverride?.path;
+    if (basePath == null || basePath.isEmpty) {
+      if (Hive.isBoxOpen(HiveBox.playlistsBox)) {
+        final boxPath = Hive.box<dynamic>(HiveBox.playlistsBox).path;
+        if (boxPath != null && boxPath.isNotEmpty) {
+          basePath = File(boxPath).parent.path;
+        }
       }
     }
-    final dir = Directory('$basePath/playlist_covers');
+    if (basePath == null || basePath.isEmpty) {
+      if (Hive.isBoxOpen(HiveBox.boxName)) {
+        final boxPath = Hive.box<dynamic>(HiveBox.boxName).path;
+        if (boxPath != null && boxPath.isNotEmpty) {
+          basePath = File(boxPath).parent.path;
+        }
+      }
+    }
+    if (basePath == null || basePath.isEmpty) {
+      return null;
+    }
+
+    final dir = Directory('$basePath${Platform.pathSeparator}playlist_covers');
     if (!await dir.exists()) {
       await dir.create(recursive: true);
     }
     return dir;
   }
 
-  static String? _detectImageExtension(List<int> bytes) {
-    if (bytes.length < 12) return null;
-    // JPEG
-    if (bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF) {
-      return 'jpg';
+  static String _uniqueFileName(String ext) {
+    final ts = DateTime.now().microsecondsSinceEpoch;
+    final seq = ++_nonceCounter;
+    final randHex = _random
+        .nextInt(0x7FFFFFFF)
+        .toRadixString(16)
+        .padLeft(8, '0');
+    return 'cover_${ts}_${seq}_$randHex.$ext';
+  }
+
+  static String _normalizePath(String raw) {
+    var normalized = raw.replaceAll('\\', '/');
+    while (normalized.length > 1 && normalized.endsWith('/')) {
+      normalized = normalized.substring(0, normalized.length - 1);
     }
-    // PNG
-    if (bytes[0] == 0x89 &&
+    if (Platform.isWindows) {
+      normalized = normalized.toLowerCase();
+    }
+    return normalized;
+  }
+
+  /// Pure-Dart header inspection for PNG, JPEG, and WebP that returns extension
+  /// and pixel dimensions without decoding the full bitmap into RAM.
+  @visibleForTesting
+  static ({String ext, int width, int height})? inspectImageBytes(
+    Uint8List bytes,
+  ) {
+    if (bytes.length < 12) return null;
+
+    // PNG: 8-byte signature + IHDR chunk (width at 16..19, height at 20..23).
+    if (bytes.length >= 24 &&
+        bytes[0] == 0x89 &&
         bytes[1] == 0x50 &&
         bytes[2] == 0x4E &&
-        bytes[3] == 0x47) {
-      return 'png';
+        bytes[3] == 0x47 &&
+        bytes[4] == 0x0D &&
+        bytes[5] == 0x0A &&
+        bytes[6] == 0x1A &&
+        bytes[7] == 0x0A &&
+        bytes[12] == 0x49 &&
+        bytes[13] == 0x48 &&
+        bytes[14] == 0x44 &&
+        bytes[15] == 0x52) {
+      final bd = ByteData.sublistView(bytes, 16, 24);
+      final w = bd.getUint32(0, Endian.big);
+      final h = bd.getUint32(4, Endian.big);
+      return (ext: 'png', width: w, height: h);
     }
-    // WebP (RIFF....WEBP)
-    if (bytes[0] == 0x52 &&
+
+    // JPEG: SOI (FF D8) followed by SOF0/SOF1/SOF2 marker.
+    if (bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF) {
+      var offset = 2;
+      while (offset + 4 <= bytes.length) {
+        if (bytes[offset] != 0xFF) break;
+        while (offset < bytes.length && bytes[offset] == 0xFF) {
+          offset++;
+        }
+        if (offset >= bytes.length) break;
+        final marker = bytes[offset++];
+        if (marker == 0xD9 || marker == 0xDA) break; // EOI or SOS
+        if (marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7)) {
+          continue; // Standalone markers
+        }
+        if (offset + 2 > bytes.length) break;
+        final segLen = (bytes[offset] << 8) | bytes[offset + 1];
+        if (segLen < 2 || offset + segLen > bytes.length) break;
+        final isSof =
+            (marker >= 0xC0 && marker <= 0xC3) ||
+            (marker >= 0xC5 && marker <= 0xC7) ||
+            (marker >= 0xC9 && marker <= 0xCB) ||
+            (marker >= 0xCD && marker <= 0xCF);
+        if (isSof && segLen >= 7 && offset + 7 <= bytes.length) {
+          final h = (bytes[offset + 3] << 8) | bytes[offset + 4];
+          final w = (bytes[offset + 5] << 8) | bytes[offset + 6];
+          return (ext: 'jpg', width: w, height: h);
+        }
+        offset += segLen;
+      }
+      return null;
+    }
+
+    // WebP: RIFF....WEBP followed by VP8 , VP8L, or VP8X chunk.
+    if (bytes.length >= 30 &&
+        bytes[0] == 0x52 &&
         bytes[1] == 0x49 &&
         bytes[2] == 0x46 &&
         bytes[3] == 0x46 &&
@@ -89,8 +271,32 @@ class PlaylistCoverStorage {
         bytes[9] == 0x45 &&
         bytes[10] == 0x42 &&
         bytes[11] == 0x50) {
-      return 'webp';
+      final chunk = String.fromCharCodes(bytes.sublist(12, 16));
+      if (chunk == 'VP8 ' &&
+          bytes[23] == 0x9D &&
+          bytes[24] == 0x01 &&
+          bytes[25] == 0x2A) {
+        final w = ((bytes[26] | (bytes[27] << 8)) & 0x3FFF);
+        final h = ((bytes[28] | (bytes[29] << 8)) & 0x3FFF);
+        return (ext: 'webp', width: w, height: h);
+      }
+      if (chunk == 'VP8L' && bytes[20] == 0x2F) {
+        final bits =
+            bytes[21] |
+            (bytes[22] << 8) |
+            (bytes[23] << 16) |
+            (bytes[24] << 24);
+        final w = (bits & 0x3FFF) + 1;
+        final h = ((bits >> 14) & 0x3FFF) + 1;
+        return (ext: 'webp', width: w, height: h);
+      }
+      if (chunk == 'VP8X') {
+        final w = 1 + (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16));
+        final h = 1 + (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16));
+        return (ext: 'webp', width: w, height: h);
+      }
     }
+
     return null;
   }
 }

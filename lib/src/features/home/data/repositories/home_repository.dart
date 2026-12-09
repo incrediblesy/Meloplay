@@ -1,3 +1,5 @@
+import 'package:meloplay/src/core/extensions/song_model_extensions.dart';
+import 'package:meloplay/src/core/media/album_grouper.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 import 'package:meloplay/src/core/media/media_library_index.dart';
 import 'package:meloplay/src/core/services/storage/app_storage.dart';
@@ -73,12 +75,25 @@ class HomeRepository {
   List<SongModel> _applyFilters(List<SongModel> songs) =>
       applyFilters(songs, _storage);
 
-  Future<List<SongModel>> getSongsByAlbum(int albumId) async {
+  Future<List<SongModel>> getSongsByAlbum(
+    int albumId, {
+    String? groupKey,
+  }) async {
+    final index = _libraryIndex;
+    if (index != null) {
+      final snapshot = await index.getSnapshot();
+      if (groupKey != null && groupKey.isNotEmpty) {
+        final byKey = snapshot.groupedAlbumsByKey[groupKey];
+        if (byKey != null) return List<SongModel>.from(byKey.songs);
+      }
+      final byId = snapshot.groupedAlbumsByAlbumId[albumId];
+      if (byId != null) return List<SongModel>.from(byId.songs);
+    }
     final songs = await _mediaLibrary.querySongsFrom(
       AudioCollectionFilter.albumId,
       albumId,
     );
-    return _applyFilters(songs);
+    return sortAlbumTracks(_applyFilters(songs));
   }
 
   Future<List<SongModel>> getSongsByArtist(int artistId) async {
@@ -106,18 +121,21 @@ class HomeRepository {
   }
 
   Future<List<AlbumModel>> getAlbums() async {
-    final albums = await _mediaLibrary.queryAlbums();
-    if (!_hasActiveFilters) return albums;
-    final filteredSongs = await _filteredSongsForCollections();
-    final counts = <int, int>{};
-    for (final s in filteredSongs) {
-      final id = s.albumId;
-      if (id != null) counts[id] = (counts[id] ?? 0) + 1;
+    final index = _libraryIndex;
+    if (index != null) {
+      final snapshot = await index.getSnapshot();
+      if (snapshot.groupedAlbums.isNotEmpty) {
+        return snapshot.groupedAlbums.map((g) => g.album).toList();
+      }
+      if (snapshot.rawSongs.isNotEmpty) {
+        return const [];
+      }
     }
-    return albums
-        .where((a) => (counts[a.id] ?? 0) > 0)
-        .map((a) => AlbumModel({...a.getMap, 'numsongs': counts[a.id]!}))
-        .toList();
+    final filteredSongs = await _filteredSongsForCollections();
+    if (filteredSongs.isNotEmpty) {
+      return AlbumGrouper.group(filteredSongs).map((g) => g.album).toList();
+    }
+    return _mediaLibrary.queryAlbums();
   }
 
   Future<List<ArtistModel>> getArtists() async {

@@ -33,10 +33,10 @@ void init({required AppStorage storage, required PlaylistDB playlistDb}) {
   /// -----------------------
 
   sl.registerSingleton<AppStorage>(storage);
+  final coordinator = StorageMutationCoordinator();
+  sl.registerSingleton<StorageMutationCoordinator>(coordinator);
+  playlistDb.attachCoordinator(coordinator);
   sl.registerSingleton<PlaylistDB>(playlistDb);
-  sl.registerLazySingleton<StorageMutationCoordinator>(
-    () => StorageMutationCoordinator(),
-  );
   sl.registerLazySingleton<BackupService>(
     () => BackupService(
       storage: sl(),

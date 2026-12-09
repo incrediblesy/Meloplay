@@ -75,21 +75,31 @@ class _SongListTileState extends State<SongListTile> {
     );
   }
 
-  bool _isCompact(BuildContext context) {
+  DensityLevel _density(BuildContext context) {
     try {
-      return context.select<ThemeBloc, bool>(
-        (bloc) => bloc.state.compactDensity,
+      return context.select<ThemeBloc, DensityLevel>(
+        (bloc) => bloc.state.densityLevel,
       );
     } catch (_) {
-      return false;
+      return DensityLevel.comfortable;
     }
   }
 
   Widget _buildNormalTile(bool isCurrent) {
-    final compact = _isCompact(context);
+    final density = _density(context);
+    final outerV = switch (density) {
+      DensityLevel.compact => 1.0,
+      DensityLevel.comfortable => 2.0,
+      DensityLevel.spacious => 3.5,
+    };
+    final innerV = switch (density) {
+      DensityLevel.compact => 4.5,
+      DensityLevel.comfortable => 7.0,
+      DensityLevel.spacious => 10.5,
+    };
 
     final tile = Padding(
-      padding: EdgeInsets.fromLTRB(8, compact ? 1 : 2, 4, compact ? 1 : 2),
+      padding: EdgeInsets.fromLTRB(8, outerV, 4, outerV),
       child: Material(
         color: isCurrent
             ? ThemeColors.activeTrackSurface(context)
@@ -114,16 +124,11 @@ class _SongListTileState extends State<SongListTile> {
             }
           },
           child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              8,
-              compact ? 4.5 : 7,
-              0,
-              compact ? 4.5 : 7,
-            ),
+            padding: EdgeInsets.fromLTRB(8, innerV, 0, innerV),
             child: Row(
               children: [
                 if (widget.showAlbumArt) ...[
-                  _buildLeading(isCurrent, compact: compact),
+                  _buildLeading(isCurrent, density: density),
                   const SizedBox(width: 12),
                 ] else if (widget.trackNumber != null) ...[
                   _buildTrackNumberLeading(isCurrent),
@@ -264,9 +269,16 @@ class _SongListTileState extends State<SongListTile> {
     );
   }
 
-  Widget _buildLeading(bool isCurrent, {bool compact = false}) {
+  Widget _buildLeading(
+    bool isCurrent, {
+    DensityLevel density = DensityLevel.comfortable,
+  }) {
     final colorScheme = Theme.of(context).colorScheme;
-    final artSize = compact ? 44.0 : 48.0;
+    final artSize = switch (density) {
+      DensityLevel.compact => 44.0,
+      DensityLevel.comfortable => 48.0,
+      DensityLevel.spacious => 52.0,
+    };
 
     return SizedBox(
       width: artSize,

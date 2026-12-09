@@ -1,37 +1,62 @@
 import 'dart:async';
 
-/// Application-scoped serializer for storage and playlist mutations so
-/// background playback accounting, repository writes, and backup restore /
-/// startup recovery never interleave or overwrite each other's snapshots.
+/// Application-scoped FIFO serializer for storage and playlist mutations so
+/// background playback accounting, repository writes, playlist mutations, and
+/// backup restore / startup recovery never interleave or overwrite each other's
+/// snapshots.
+///
+/// Independent concurrent callers queue in strict FIFO order. True re-entrant
+/// calls (invoked synchronously or asynchronously from inside an active
+/// transaction on this coordinator) throw [StateError] to prevent self-deadlock.
 class StorageMutationCoordinator {
-  Future<void> _chain = Future<void>.value();
-  bool _inTransaction = false;
+  final Object _zoneToken = Object();
+  Future<void> _tail = Future<void>.value();
+  int _activeCount = 0;
 
-  /// Whether an exclusive transaction is currently executing.
-  bool get isLocked => _inTransaction;
+  /// Whether an exclusive transaction is currently executing on this
+  /// coordinator.
+  bool get isLocked => _activeCount > 0;
+
+  /// Whether the current execution [Zone] is already inside an exclusive
+  /// transaction on this coordinator.
+  bool get isInCurrentZone => Zone.current[_zoneToken] == true;
 
   /// Runs [action] exclusively in FIFO order.
   ///
-  /// Throws [StateError] if called re-entrantly from inside an active
-  /// transaction on this coordinator to prevent nested-lock deadlocks.
+  /// Independent concurrent callers wait for earlier transactions to finish.
+  /// Re-entrant calls from inside an active transaction on this coordinator
+  /// throw [StateError] to prevent deadlocks.
   Future<T> runExclusive<T>(Future<T> Function() action) {
-    if (_inTransaction) {
+    if (Zone.current[_zoneToken] == true) {
       throw StateError(
         'Re-entrant StorageMutationCoordinator.runExclusive call detected; '
         'use unlocked internal helpers inside a transaction.',
       );
     }
-    final completer = Completer<T>();
-    _chain = _chain.then((_) async {
-      _inTransaction = true;
+
+    final previous = _tail;
+    final done = Completer<void>();
+    _tail = done.future;
+
+    final result = Completer<T>();
+    previous.whenComplete(() async {
+      _activeCount++;
       try {
-        completer.complete(await action());
+        final value = await runZoned<Future<T>>(
+          action,
+          zoneValues: <Object, Object?>{_zoneToken: true},
+        );
+        result.complete(value);
       } catch (e, st) {
-        completer.completeError(e, st);
+        result.completeError(e, st);
       } finally {
-        _inTransaction = false;
+        _activeCount--;
+        if (!done.isCompleted) {
+          done.complete();
+        }
       }
     });
-    return completer.future;
+
+    return result.future;
   }
 }

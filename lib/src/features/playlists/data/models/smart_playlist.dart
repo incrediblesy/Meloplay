@@ -43,6 +43,61 @@ class SmartPlaylistRule {
     'value': value,
   };
 
+  static const int maxValueLength = 256;
+  static const int maxPlayCountValue = 1000000;
+  static const int maxDurationMsValue = 86400000; // 24 hours
+  static const int maxDateAddedDaysValue = 36500; // ~100 years
+
+  /// Returns the exact set of valid operators for [field].
+  static Set<SmartRuleOperator> allowedOperatorsFor(SmartRuleField field) {
+    return switch (field) {
+      SmartRuleField.title ||
+      SmartRuleField.artist ||
+      SmartRuleField.album ||
+      SmartRuleField.genre ||
+      SmartRuleField.folder => const {
+        SmartRuleOperator.contains,
+        SmartRuleOperator.equals,
+      },
+      SmartRuleField.isFavorite => const {
+        SmartRuleOperator.isTrue,
+        SmartRuleOperator.isFalse,
+      },
+      SmartRuleField.playCount || SmartRuleField.durationMs => const {
+        SmartRuleOperator.equals,
+        SmartRuleOperator.greaterThan,
+        SmartRuleOperator.lessThan,
+      },
+      SmartRuleField.dateAddedDays => const {SmartRuleOperator.withinDays},
+    };
+  }
+
+  /// Validates field/operator compatibility and value format/range.
+  bool get isValidRule {
+    if (!allowedOperatorsFor(field).contains(operator)) return false;
+    final trimmed = value.trim();
+    if (trimmed.length > maxValueLength) return false;
+    switch (field) {
+      case SmartRuleField.title:
+      case SmartRuleField.artist:
+      case SmartRuleField.album:
+      case SmartRuleField.genre:
+      case SmartRuleField.folder:
+        return trimmed.isNotEmpty;
+      case SmartRuleField.isFavorite:
+        return true;
+      case SmartRuleField.playCount:
+        final n = int.tryParse(trimmed);
+        return n != null && n >= 0 && n <= maxPlayCountValue;
+      case SmartRuleField.durationMs:
+        final n = int.tryParse(trimmed);
+        return n != null && n >= 0 && n <= maxDurationMsValue;
+      case SmartRuleField.dateAddedDays:
+        final n = int.tryParse(trimmed);
+        return n != null && n >= 0 && n <= maxDateAddedDaysValue;
+    }
+  }
+
   static SmartPlaylistRule? tryFromJson(Map<dynamic, dynamic> raw) {
     final rawField = raw['field']?.toString();
     final rawOp = raw['operator']?.toString();
@@ -64,8 +119,9 @@ class SmartPlaylistRule {
     }
     if (field == null || op == null) return null;
     final val = (raw['value']?.toString() ?? '').trim();
-    if (val.length > 256) return null;
-    return SmartPlaylistRule(field: field, operator: op, value: val);
+    if (val.length > maxValueLength) return null;
+    final rule = SmartPlaylistRule(field: field, operator: op, value: val);
+    return rule.isValidRule ? rule : null;
   }
 }
 
@@ -79,12 +135,22 @@ class SmartPlaylistDefinition {
   });
 
   static const int maxRules = 12;
+  static const int maxLimit = 1000;
 
   final SmartRuleMatchMode matchMode;
   final List<SmartPlaylistRule> rules;
   final SmartSortBy sortBy;
   final int? limit;
   final bool isValid;
+
+  /// Full structural & semantic validation (usable before save, evaluation,
+  /// and backup import).
+  bool get isValidDefinition {
+    if (!isValid) return false;
+    if (rules.isEmpty || rules.length > maxRules) return false;
+    if (limit != null && (limit! < 1 || limit! > maxLimit)) return false;
+    return rules.every((r) => r.isValidRule);
+  }
 
   Map<String, dynamic> toJson() => {
     'version': 1,
@@ -95,23 +161,40 @@ class SmartPlaylistDefinition {
   };
 
   factory SmartPlaylistDefinition.fromJson(Map<dynamic, dynamic> raw) {
-    final version = (raw['version'] as num?)?.toInt() ?? 1;
+    final rawVersion = raw['version'];
+    if (rawVersion != null && rawVersion is! num) {
+      return const SmartPlaylistDefinition(isValid: false);
+    }
+    final version = (rawVersion as num?)?.toInt() ?? 1;
     if (version != 1) {
       return const SmartPlaylistDefinition(isValid: false);
     }
 
-    final rawMode = raw['matchMode']?.toString() ?? 'all';
-    final matchMode = rawMode == 'any'
-        ? SmartRuleMatchMode.any
-        : SmartRuleMatchMode.all;
+    final rawMode = raw['matchMode'];
+    final SmartRuleMatchMode matchMode;
+    if (rawMode == null || rawMode == 'all') {
+      matchMode = SmartRuleMatchMode.all;
+    } else if (rawMode == 'any') {
+      matchMode = SmartRuleMatchMode.any;
+    } else {
+      return const SmartPlaylistDefinition(isValid: false);
+    }
 
-    final rawSort = raw['sortBy']?.toString() ?? 'title';
-    var sortBy = SmartSortBy.title;
-    for (final s in SmartSortBy.values) {
-      if (s.name == rawSort) {
-        sortBy = s;
-        break;
+    final rawSort = raw['sortBy'];
+    SmartSortBy? sortBy;
+    if (rawSort == null) {
+      sortBy = SmartSortBy.title;
+    } else {
+      final sortStr = rawSort.toString();
+      for (final s in SmartSortBy.values) {
+        if (s.name == sortStr) {
+          sortBy = s;
+          break;
+        }
       }
+    }
+    if (sortBy == null) {
+      return const SmartPlaylistDefinition(isValid: false);
     }
 
     final rawRules = raw['rules'];
@@ -126,16 +209,23 @@ class SmartPlaylistDefinition {
       }
       final parsed = SmartPlaylistRule.tryFromJson(item);
       if (parsed == null) {
-        // Unknown future rule type fails closed so it never matches all tracks.
         return const SmartPlaylistDefinition(isValid: false);
       }
       rules.add(parsed);
     }
 
-    final rawLimit = (raw['limit'] as num?)?.toInt();
-    final limit = (rawLimit != null && rawLimit > 0)
-        ? rawLimit.clamp(1, 1000)
-        : null;
+    final rawLimit = raw['limit'];
+    int? limit;
+    if (rawLimit != null) {
+      if (rawLimit is! num || rawLimit != rawLimit.truncate()) {
+        return const SmartPlaylistDefinition(isValid: false);
+      }
+      final intLimit = rawLimit.toInt();
+      if (intLimit < 1 || intLimit > maxLimit) {
+        return const SmartPlaylistDefinition(isValid: false);
+      }
+      limit = intLimit;
+    }
 
     return SmartPlaylistDefinition(
       matchMode: matchMode,
@@ -158,7 +248,7 @@ class SmartPlaylistEvaluator {
     required Map<String, int> playCounts,
     DateTime? now,
   }) {
-    if (!definition.isValid || definition.rules.isEmpty) {
+    if (!definition.isValidDefinition) {
       return const [];
     }
 

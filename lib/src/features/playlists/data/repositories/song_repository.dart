@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/services/audio/listening_stats.dart';
 import 'package:meloplay/src/core/services/storage/app_storage.dart';
 import 'package:meloplay/src/core/services/storage/hive_box.dart';
@@ -15,7 +16,11 @@ class SongRepository {
     required this._audioQuery,
     required this._playlistDb,
     StorageMutationCoordinator? coordinator,
-  }) : _coordinator = coordinator ?? StorageMutationCoordinator();
+  }) : _coordinator =
+           coordinator ??
+           (sl.isRegistered<StorageMutationCoordinator>()
+               ? sl<StorageMutationCoordinator>()
+               : StorageMutationCoordinator());
 
   static const int maxRecentlyPlayed = 50;
 

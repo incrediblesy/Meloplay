@@ -1,3 +1,4 @@
+import 'package:meloplay/src/core/media/album_grouper.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
 final Stopwatch _defaultStatsStopwatch = Stopwatch()..start();
@@ -341,27 +342,36 @@ class ListeningStatsTracker {
     return series;
   }
 
-  /// Derives deduplicated recently played albums in playback recency order.
+  /// Derives deduplicated recently played albums in playback recency order,
+  /// using [AlbumGrouper] so album artist, compilations, and same-title
+  /// collisions match Library and Search consistently.
   static List<RecentAlbumEntry> deriveRecentAlbums(
     List<SongModel> recentlyPlayedSongs, {
     int limit = 20,
   }) {
+    if (recentlyPlayedSongs.isEmpty) return const [];
+    final grouped = AlbumGrouper.group(recentlyPlayedSongs);
+    final groupBySongId = <int, GroupedAlbum>{};
+    for (final g in grouped) {
+      for (final s in g.songs) {
+        groupBySongId[s.id] = g;
+      }
+    }
+
     final seenKeys = <String>{};
     final albums = <RecentAlbumEntry>[];
     for (final song in recentlyPlayedSongs) {
       final albumName = (song.album ?? '').trim();
       if (albumName.isEmpty || albumName.toLowerCase() == '<unknown>') continue;
-      final albumId = song.albumId ?? 0;
-      final artistNorm = (song.artist ?? '').trim().toLowerCase();
-      final identity = albumId > 0
-          ? 'id:$albumId'
-          : 'name:${albumName.toLowerCase()}|$artistNorm';
-      if (!seenKeys.add(identity)) continue;
+      final group = groupBySongId[song.id];
+      final key =
+          group?.groupKey ?? '${albumName.toLowerCase()}|${song.albumId ?? 0}';
+      if (!seenKeys.add(key)) continue;
       albums.add(
         RecentAlbumEntry(
-          albumId: albumId,
-          albumName: albumName,
-          artistName: song.artist ?? '',
+          albumId: group?.album.id ?? (song.albumId ?? 0),
+          albumName: group?.album.album ?? albumName,
+          artistName: group?.album.artist ?? (song.artist ?? ''),
           representativeSong: song,
         ),
       );

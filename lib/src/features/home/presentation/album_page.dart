@@ -53,7 +53,11 @@ class _AlbumPageState extends State<AlbumPage> {
   Future<void> _loadSongs() async {
     try {
       final repo = widget.repository ?? sl<HomeRepository>();
-      final songs = await repo.getSongsByAlbum(widget.album.id);
+      final groupKey = widget.album.getMap['group_key'] as String?;
+      final songs = await repo.getSongsByAlbum(
+        widget.album.id,
+        groupKey: groupKey,
+      );
       final sorted = sortAlbumTracks(songs);
       if (!mounted) return;
       setState(() {

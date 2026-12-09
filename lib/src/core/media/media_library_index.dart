@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:meloplay/src/core/media/album_grouper.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 import 'package:meloplay/src/core/services/storage/app_storage.dart';
 import 'package:meloplay/src/core/services/storage/hive_box.dart';
@@ -26,7 +27,20 @@ class MediaLibrarySnapshot {
          for (final s in filteredSongs)
            if (s.genre != null && s.genre!.trim().isNotEmpty)
              s.genre!.trim().toLowerCase(),
-       });
+       }),
+       groupedAlbums = AlbumGrouper.group(filteredSongs) {
+    groupedAlbumsByKey = Map<String, GroupedAlbum>.unmodifiable({
+      for (final g in groupedAlbums) g.groupKey: g,
+    });
+    final byId = <int, GroupedAlbum>{};
+    for (final g in groupedAlbums) {
+      for (final aid in g.albumIds) {
+        byId.putIfAbsent(aid, () => g);
+      }
+      byId.putIfAbsent(g.album.id, () => g);
+    }
+    groupedAlbumsByAlbumId = Map<int, GroupedAlbum>.unmodifiable(byId);
+  }
 
   final int version;
   final String filterSignature;
@@ -38,6 +52,9 @@ class MediaLibrarySnapshot {
   final Map<int, List<SongModel>> filteredByArtistId;
   final Map<int, List<SongModel>> filteredByGenreId;
   final Set<String> filteredGenreNamesLower;
+  final List<GroupedAlbum> groupedAlbums;
+  late final Map<String, GroupedAlbum> groupedAlbumsByKey;
+  late final Map<int, GroupedAlbum> groupedAlbumsByAlbumId;
 
   static Map<int, List<SongModel>> _groupByInt(
     List<SongModel> songs,

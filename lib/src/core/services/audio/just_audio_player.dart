@@ -728,9 +728,14 @@ class JustAudioPlayer implements MusicPlayer {
         (song != null && song.duration != null && song.duration! > 0
             ? Duration(milliseconds: song.duration!)
             : null);
+    final sequence = _player.sequence;
+    final instanceToken = hasValidIndex && index < sequence.length
+        ? sequence[index]
+        : null;
     _accounting.onPlaybackState(
       songId: songId,
       queueIndex: hasValidIndex ? index : null,
+      playbackInstanceToken: instanceToken,
       isPlaying: _player.playing,
       processingState: _player.processingState,
       isLoadingSequence: _isLoadingSequence,

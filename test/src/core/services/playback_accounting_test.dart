@@ -203,10 +203,14 @@ void main() {
             },
       );
 
+      final token0 = Object();
+      final token1 = Object();
+
       // Occurrence 0 of song '7' plays for 4s.
       coordinator.onPlaybackState(
         songId: '7',
         queueIndex: 0,
+        playbackInstanceToken: token0,
         isPlaying: true,
         processingState: ProcessingState.ready,
         isLoadingSequence: false,
@@ -217,6 +221,7 @@ void main() {
       coordinator.onPlaybackState(
         songId: '7',
         queueIndex: 0,
+        playbackInstanceToken: token0,
         isPlaying: true,
         processingState: ProcessingState.ready,
         isLoadingSequence: false,
@@ -224,10 +229,11 @@ void main() {
         trackDuration: const Duration(minutes: 3),
       );
 
-      // Handoff to occurrence 1 of the SAME song '7' at index 1.
+      // Handoff to occurrence 1 of the SAME song '7' at index 1 (distinct token).
       coordinator.onPlaybackState(
         songId: '7',
         queueIndex: 1,
+        playbackInstanceToken: token1,
         isPlaying: true,
         processingState: ProcessingState.ready,
         isLoadingSequence: false,
@@ -239,6 +245,7 @@ void main() {
         coordinator.onPlaybackState(
           songId: '7',
           queueIndex: 1,
+          playbackInstanceToken: token1,
           isPlaying: true,
           processingState: ProcessingState.ready,
           isLoadingSequence: false,
@@ -302,6 +309,229 @@ void main() {
       final totalPlays = persisted.fold<int>(0, (s, e) => s + e.plays);
       expect(totalSeconds, 2);
       expect(totalPlays, 0);
+    });
+
+    test('pause flush pauses play-count accumulation so paused duration is never counted on resume', () {
+      var monotonic = Duration.zero;
+      final calendar = DateTime(2026, 12, 9, 12, 0, 0);
+      final persisted = <({String songId, int seconds, int plays})>[];
+
+      final coordinator = PlaybackAccountingCoordinator(
+        monotonicNow: () => monotonic,
+        calendarNow: () => calendar,
+        onPersist:
+            ({
+              required songId,
+              required addedSeconds,
+              required addedPlays,
+              required now,
+            }) async {
+              persisted.add((
+                songId: songId,
+                seconds: addedSeconds,
+                plays: addedPlays,
+              ));
+            },
+      );
+
+      coordinator.onPlaybackState(
+        songId: '10',
+        isPlaying: true,
+        processingState: ProcessingState.ready,
+        isLoadingSequence: false,
+        position: Duration.zero,
+        trackDuration: const Duration(minutes: 3),
+      );
+      monotonic += const Duration(seconds: 4);
+      coordinator.flush(); // Pause!
+
+      // Wait 5 minutes while paused.
+      monotonic += const Duration(minutes: 5);
+
+      // Resume for 2s (total active listening = 6s < 10s -> 0 plays).
+      coordinator.onPlaybackState(
+        songId: '10',
+        isPlaying: true,
+        processingState: ProcessingState.ready,
+        isLoadingSequence: false,
+        position: const Duration(seconds: 4),
+        trackDuration: const Duration(minutes: 3),
+      );
+      monotonic += const Duration(seconds: 2);
+      coordinator.onPlaybackState(
+        songId: '10',
+        isPlaying: true,
+        processingState: ProcessingState.ready,
+        isLoadingSequence: false,
+        position: const Duration(seconds: 6),
+        trackDuration: const Duration(minutes: 3),
+      );
+      coordinator.flush();
+
+      expect(persisted.fold<int>(0, (s, e) => s + e.seconds), 6);
+      expect(persisted.fold<int>(0, (s, e) => s + e.plays), 0);
+    });
+
+    test('queue reorder keeps same playback instance identity without double-counting', () {
+      var monotonic = Duration.zero;
+      final calendar = DateTime(2026, 12, 9, 12, 0, 0);
+      final persisted = <({String songId, int seconds, int plays})>[];
+      final itemToken = Object();
+
+      final coordinator = PlaybackAccountingCoordinator(
+        monotonicNow: () => monotonic,
+        calendarNow: () => calendar,
+        onPersist:
+            ({
+              required songId,
+              required addedSeconds,
+              required addedPlays,
+              required now,
+            }) async {
+              persisted.add((
+                songId: songId,
+                seconds: addedSeconds,
+                plays: addedPlays,
+              ));
+            },
+      );
+
+      coordinator.onPlaybackState(
+        songId: '5',
+        queueIndex: 0,
+        playbackInstanceToken: itemToken,
+        isPlaying: true,
+        processingState: ProcessingState.ready,
+        isLoadingSequence: false,
+        position: Duration.zero,
+        trackDuration: const Duration(minutes: 3),
+      );
+      for (var s = 2; s <= 10; s += 2) {
+        monotonic += const Duration(seconds: 2);
+        coordinator.onPlaybackState(
+          songId: '5',
+          queueIndex: 0,
+          playbackInstanceToken: itemToken,
+          isPlaying: true,
+          processingState: ProcessingState.ready,
+          isLoadingSequence: false,
+          position: Duration(seconds: s),
+          trackDuration: const Duration(minutes: 3),
+        );
+      }
+
+      // Reorder moves the playing item from index 0 -> index 3; same token!
+      for (var s = 12; s <= 22; s += 2) {
+        monotonic += const Duration(seconds: 2);
+        coordinator.onPlaybackState(
+          songId: '5',
+          queueIndex: 3,
+          playbackInstanceToken: itemToken,
+          isPlaying: true,
+          processingState: ProcessingState.ready,
+          isLoadingSequence: false,
+          position: Duration(seconds: s),
+          trackDuration: const Duration(minutes: 3),
+        );
+      }
+      coordinator.flush();
+
+      expect(persisted.fold<int>(0, (s, e) => s + e.plays), 1);
+      expect(persisted.fold<int>(0, (s, e) => s + e.seconds), 22);
+    });
+
+    test('completion resets play cycle so replay counts again, and failed persist retries on next flush', () async {
+      var monotonic = Duration.zero;
+      final calendar = DateTime(2026, 12, 9, 12, 0, 0);
+      var failNext = true;
+      final persisted = <({String songId, int seconds, int plays})>[];
+
+      final coordinator = PlaybackAccountingCoordinator(
+        monotonicNow: () => monotonic,
+        calendarNow: () => calendar,
+        onPersist:
+            ({
+              required songId,
+              required addedSeconds,
+              required addedPlays,
+              required now,
+            }) async {
+              if (failNext) {
+                failNext = false;
+                throw StateError('Simulated Hive write error');
+              }
+              persisted.add((
+                songId: songId,
+                seconds: addedSeconds,
+                plays: addedPlays,
+              ));
+            },
+      );
+
+      // Play 10s in 2s ticks and complete (first persist fails and gets buffered).
+      coordinator.onPlaybackState(
+        songId: '20',
+        isPlaying: true,
+        processingState: ProcessingState.ready,
+        isLoadingSequence: false,
+        position: Duration.zero,
+        trackDuration: const Duration(seconds: 10),
+      );
+      for (var s = 2; s <= 8; s += 2) {
+        monotonic += const Duration(seconds: 2);
+        coordinator.onPlaybackState(
+          songId: '20',
+          isPlaying: true,
+          processingState: ProcessingState.ready,
+          isLoadingSequence: false,
+          position: Duration(seconds: s),
+          trackDuration: const Duration(seconds: 10),
+        );
+      }
+      monotonic += const Duration(seconds: 2);
+      coordinator.onPlaybackState(
+        songId: '20',
+        isPlaying: true,
+        processingState: ProcessingState.completed,
+        isLoadingSequence: false,
+        position: const Duration(seconds: 10),
+        trackDuration: const Duration(seconds: 10),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      // Replay the same track for 10s -> delivers BOTH plays + all 20s!
+      coordinator.onPlaybackState(
+        songId: '20',
+        isPlaying: true,
+        processingState: ProcessingState.ready,
+        isLoadingSequence: false,
+        position: Duration.zero,
+        trackDuration: const Duration(seconds: 10),
+      );
+      for (var s = 2; s <= 8; s += 2) {
+        monotonic += const Duration(seconds: 2);
+        coordinator.onPlaybackState(
+          songId: '20',
+          isPlaying: true,
+          processingState: ProcessingState.ready,
+          isLoadingSequence: false,
+          position: Duration(seconds: s),
+          trackDuration: const Duration(seconds: 10),
+        );
+      }
+      monotonic += const Duration(seconds: 2);
+      coordinator.onPlaybackState(
+        songId: '20',
+        isPlaying: true,
+        processingState: ProcessingState.completed,
+        isLoadingSequence: false,
+        position: const Duration(seconds: 10),
+        trackDuration: const Duration(seconds: 10),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(persisted.fold<int>(0, (s, e) => s + e.seconds), 20);
+      expect(persisted.fold<int>(0, (s, e) => s + e.plays), 2);
     });
   });
 }

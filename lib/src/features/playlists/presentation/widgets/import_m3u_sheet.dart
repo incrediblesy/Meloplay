@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/helpers/m3u_helper.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
@@ -126,7 +127,9 @@ class _ImportM3uSheetContentState extends State<ImportM3uSheetContent> {
         return;
       }
 
-      final db = PlaylistDB();
+      final db = sl.isRegistered<PlaylistDB>()
+          ? sl<PlaylistDB>()
+          : PlaylistDB();
       await db.init();
       final id = await db.createPlaylist(playlistName);
       for (final song in matched) {

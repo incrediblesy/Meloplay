@@ -30,14 +30,29 @@ class SearchRepository {
     var artists = results[2] as List<ArtistModel>;
     var genres = results[3] as List<GenreModel>;
 
+    final lowerQuery = query.trim().toLowerCase();
+    if (_libraryIndex != null && lowerQuery.isNotEmpty) {
+      final snapshot = await _libraryIndex.getSnapshot();
+      if (snapshot.groupedAlbums.isNotEmpty) {
+        albums = snapshot.groupedAlbums
+            .where(
+              (g) =>
+                  g.album.album.toLowerCase().contains(lowerQuery) ||
+                  (g.album.artist ?? '').toLowerCase().contains(lowerQuery),
+            )
+            .map((g) => g.album)
+            .toList();
+      }
+    }
+
     final storage = _storage;
     if (storage != null && HomeRepository.hasActiveFilters(storage)) {
       songs = HomeRepository.applyFilters(songs, storage);
       if (_libraryIndex != null) {
         final snapshot = await _libraryIndex.getSnapshot();
-        albums = albums
-            .where((a) => snapshot.filteredByAlbumId.containsKey(a.id))
-            .toList();
+        if (snapshot.groupedAlbums.isEmpty) {
+          albums = const [];
+        }
         artists = artists
             .where((a) => snapshot.filteredByArtistId.containsKey(a.id))
             .toList();

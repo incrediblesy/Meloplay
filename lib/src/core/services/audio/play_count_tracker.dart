@@ -31,6 +31,15 @@ class PlayCountTracker {
     _lastPosition = null;
   }
 
+  /// Pauses active play-time accumulation without resetting the current track's
+  /// accumulated progress (e.g. on pause or transient buffering).
+  void pause({DateTime? now}) {
+    final elapsedNow = now != null
+        ? Duration(milliseconds: now.millisecondsSinceEpoch)
+        : _monotonicNow();
+    _pauseAccumulation(elapsedNow);
+  }
+
   /// Updates the tracker with the latest playback state and returns `true`
   /// when the current play instance crosses the listening threshold for the
   /// first time.

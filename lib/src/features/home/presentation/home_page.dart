@@ -7,6 +7,7 @@ import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 import 'package:meloplay/src/core/router/app_router.dart';
+import 'package:meloplay/src/core/services/storage/app_storage.dart';
 import 'package:meloplay/src/core/services/update_check_service.dart';
 import 'package:meloplay/src/core/shared/layout/primary_tab_header.dart';
 import 'package:meloplay/src/core/shared/sheets/app_update_sheet.dart';
@@ -23,6 +24,7 @@ import 'package:meloplay/src/features/home/presentation/views/genres_view.dart';
 import 'package:meloplay/src/features/home/presentation/views/home_tab_view.dart';
 import 'package:meloplay/src/features/home/presentation/views/playlists_view.dart';
 import 'package:meloplay/src/features/home/presentation/views/songs_view.dart';
+import 'package:meloplay/src/features/home/presentation/widgets/library_tabs_sheet.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -33,13 +35,12 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage>
-    with SingleTickerProviderStateMixin {
-  late final TabController _libraryTabController;
-  final List<ScrollController> _libraryScrollControllers = List.generate(
-    5,
-    (_) => ScrollController(),
-  );
+class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
+  late TabController _libraryTabController;
+  late List<String> _visibleLibraryTabs;
+  final Map<String, ScrollController> _libraryScrollControllers = {
+    for (final id in defaultLibraryTabOrder) id: ScrollController(),
+  };
   final ScrollController _homeScrollController = ScrollController();
   final ScrollController _playlistsScrollController = ScrollController();
   final ScrollController _searchScrollController = ScrollController();
@@ -67,12 +68,12 @@ class _HomePageState extends State<HomePage>
     } catch (_) {
       _selectedNavIndex = 1;
     }
-    _libraryTabController = TabController(length: 5, vsync: this)
-      ..addListener(() {
-        if (_libraryTabController.index != _libraryTabIndex) {
-          setState(() => _libraryTabIndex = _libraryTabController.index);
-        }
-      });
+    _visibleLibraryTabs = resolveVisibleLibraryTabs(
+      sl.isRegistered<AppStorage>() ? sl<AppStorage>() : null,
+    );
+    _libraryTabController = _createLibraryTabController(
+      _visibleLibraryTabs.length,
+    );
     if (sl.isRegistered<MediaLibrary>()) {
       _mediaChangesSub = sl<MediaLibrary>().onLibraryChanged.listen((_) {
         if (!mounted) return;
@@ -93,11 +94,54 @@ class _HomePageState extends State<HomePage>
     await showAppUpdateSheet(context, info);
   }
 
+  TabController _createLibraryTabController(
+    int length, {
+    int initialIndex = 0,
+  }) {
+    final safeIndex = initialIndex.clamp(0, length - 1);
+    return TabController(length: length, initialIndex: safeIndex, vsync: this)
+      ..addListener(() {
+        if (_libraryTabController.index != _libraryTabIndex) {
+          setState(() => _libraryTabIndex = _libraryTabController.index);
+        }
+      });
+  }
+
+  void _reloadLibraryTabs() {
+    final nextTabs = resolveVisibleLibraryTabs(
+      sl.isRegistered<AppStorage>() ? sl<AppStorage>() : null,
+    );
+    final changed =
+        nextTabs.length != _visibleLibraryTabs.length ||
+        [
+          for (var i = 0; i < nextTabs.length; i++)
+            nextTabs[i] != _visibleLibraryTabs[i],
+        ].any((diff) => diff);
+    if (!changed) return;
+
+    final currentTabId = _libraryTabIndex < _visibleLibraryTabs.length
+        ? _visibleLibraryTabs[_libraryTabIndex]
+        : null;
+    final nextIndex = currentTabId != null
+        ? nextTabs.indexOf(currentTabId).clamp(0, nextTabs.length - 1)
+        : 0;
+    final oldController = _libraryTabController;
+    setState(() {
+      _visibleLibraryTabs = nextTabs;
+      _libraryTabIndex = nextIndex;
+      _libraryTabController = _createLibraryTabController(
+        nextTabs.length,
+        initialIndex: nextIndex,
+      );
+    });
+    oldController.dispose();
+  }
+
   @override
   void dispose() {
     unawaited(_mediaChangesSub?.cancel());
     _libraryTabController.dispose();
-    for (final controller in _libraryScrollControllers) {
+    for (final controller in _libraryScrollControllers.values) {
       controller.dispose();
     }
     _homeScrollController.dispose();
@@ -111,7 +155,9 @@ class _HomePageState extends State<HomePage>
       if (index == 0) {
         _scrollToTop(_homeScrollController);
       } else if (index == 1) {
-        _scrollToTop(_libraryScrollControllers[_libraryTabController.index]);
+        final tabId = _visibleLibraryTabs[_libraryTabController.index];
+        final ctrl = _libraryScrollControllers[tabId];
+        if (ctrl != null) _scrollToTop(ctrl);
       } else if (index == 2) {
         _scrollToTop(_playlistsScrollController);
       } else if (index == 3) {
@@ -124,7 +170,14 @@ class _HomePageState extends State<HomePage>
   }
 
   void _openSettings() {
-    Navigator.of(context).pushNamed(AppRouter.settingsRoute);
+    unawaited(
+      Navigator.of(context).pushNamed(AppRouter.settingsRoute).then((_) {
+        if (mounted) {
+          _reloadLibraryTabs();
+          setState(() {});
+        }
+      }),
+    );
   }
 
   @override
@@ -273,13 +326,23 @@ class _HomePageState extends State<HomePage>
           PrimaryTabHeader(
             title: l10n.tr('library'),
             onOpenSettings: _openSettings,
+            trailingAction: IconButton(
+              icon: const Icon(Icons.tune_rounded, size: 21),
+              tooltip: l10n.tr('libraryTabsCustomize'),
+              onPressed: () => showCustomizeLibraryTabsSheet(
+                context,
+                onChanged: _reloadLibraryTabs,
+              ),
+            ),
           ),
           TabBar(
             controller: _libraryTabController,
             onTap: (index) {
               if (!_libraryTabController.indexIsChanging &&
                   index == _libraryTabController.index) {
-                _scrollToTop(_libraryScrollControllers[index]);
+                final tabId = _visibleLibraryTabs[index];
+                final ctrl = _libraryScrollControllers[tabId];
+                if (ctrl != null) _scrollToTop(ctrl);
               }
             },
             isScrollable: true,
@@ -302,13 +365,9 @@ class _HomePageState extends State<HomePage>
               fontSize: 14,
               fontWeight: FontWeight.w500,
             ),
-            tabs: [
-              l10n.tr('songs'),
-              l10n.tr('albums'),
-              l10n.tr('artists'),
-              l10n.tr('genres'),
-              l10n.tr('folders'),
-            ].map((label) => Tab(height: 40, text: label)).toList(),
+            tabs: _visibleLibraryTabs
+                .map((id) => Tab(height: 40, text: libraryTabLabel(l10n, id)))
+                .toList(),
           ),
           Expanded(
             child: BlocBuilder<PermissionCubit, PermissionState>(
@@ -320,17 +379,38 @@ class _HomePageState extends State<HomePage>
                   return _buildPermissionPrompt(context);
                 }
                 return TabBarView(
+                  key: ValueKey(_visibleLibraryTabs.join(',')),
                   controller: _libraryTabController,
                   children: [
-                    SongsView(
-                      scrollController: _libraryScrollControllers[0],
-                      isActiveTab:
-                          _selectedNavIndex == 1 && _libraryTabIndex == 0,
-                    ),
-                    AlbumsView(scrollController: _libraryScrollControllers[1]),
-                    ArtistsView(scrollController: _libraryScrollControllers[2]),
-                    GenresView(scrollController: _libraryScrollControllers[3]),
-                    FoldersView(scrollController: _libraryScrollControllers[4]),
+                    for (var i = 0; i < _visibleLibraryTabs.length; i++)
+                      switch (_visibleLibraryTabs[i]) {
+                        'songs' => SongsView(
+                          scrollController: _libraryScrollControllers['songs']!,
+                          isActiveTab:
+                              _selectedNavIndex == 1 && _libraryTabIndex == i,
+                        ),
+                        'albums' => AlbumsView(
+                          scrollController:
+                              _libraryScrollControllers['albums']!,
+                        ),
+                        'artists' => ArtistsView(
+                          scrollController:
+                              _libraryScrollControllers['artists']!,
+                        ),
+                        'genres' => GenresView(
+                          scrollController:
+                              _libraryScrollControllers['genres']!,
+                        ),
+                        'folders' => FoldersView(
+                          scrollController:
+                              _libraryScrollControllers['folders']!,
+                        ),
+                        _ => SongsView(
+                          scrollController: _libraryScrollControllers['songs']!,
+                          isActiveTab:
+                              _selectedNavIndex == 1 && _libraryTabIndex == i,
+                        ),
+                      },
                   ],
                 );
               },

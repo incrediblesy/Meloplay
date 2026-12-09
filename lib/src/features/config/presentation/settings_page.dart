@@ -28,6 +28,7 @@ import 'package:meloplay/src/features/config/presentation/widgets/restore_backup
 import 'package:meloplay/src/features/config/presentation/widgets/settings_group.dart';
 import 'package:meloplay/src/features/config/presentation/widgets/settings_sheets.dart';
 import 'package:meloplay/src/features/home/presentation/views/home_tab_view.dart';
+import 'package:meloplay/src/features/home/presentation/widgets/library_tabs_sheet.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:share_plus/share_plus.dart';
@@ -196,7 +197,10 @@ class _SettingsPageState extends State<SettingsPage>
     if (_isExportingBackup) return;
     setState(() => _isExportingBackup = true);
     try {
-      final file = await BackupService().writeBackupTempFile();
+      final backupService = sl.isRegistered<BackupService>()
+          ? sl<BackupService>()
+          : BackupService();
+      final file = await backupService.writeBackupTempFile();
       await SharePlus.instance.share(
         ShareParams(files: [XFile(file.path)], subject: 'meloplay_backup.json'),
       );
@@ -273,6 +277,9 @@ class _SettingsPageState extends State<SettingsPage>
     String currentLangLabel,
   ) {
     final visibleHomeSections = _visibleHomeSectionsCount();
+    final visibleLibraryTabs = resolveVisibleLibraryTabs(
+      sl.isRegistered<AppStorage>() ? sl<AppStorage>() : null,
+    ).length;
 
     return [
       (
@@ -309,6 +316,17 @@ class _SettingsPageState extends State<SettingsPage>
             title: l10n.tr('homeCustomize'),
             value: '$visibleHomeSections/${defaultHomeSectionOrder.length}',
             onTap: () => showCustomizeHomeSheet(
+              context,
+              onChanged: () {
+                if (mounted) setState(() {});
+              },
+            ),
+          ),
+          SettingsRow(
+            icon: Icons.view_column_outlined,
+            title: l10n.tr('libraryTabsCustomize'),
+            value: '$visibleLibraryTabs/${defaultLibraryTabOrder.length}',
+            onTap: () => showCustomizeLibraryTabsSheet(
               context,
               onChanged: () {
                 if (mounted) setState(() {});

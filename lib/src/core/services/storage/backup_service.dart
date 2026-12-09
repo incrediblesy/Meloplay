@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/services/storage/app_storage.dart';
 import 'package:meloplay/src/core/services/storage/hive_box.dart';
+import 'package:meloplay/src/core/services/storage/playlist_cover_storage.dart';
 import 'package:meloplay/src/core/services/storage/playlist_db.dart';
 import 'package:meloplay/src/core/services/storage/storage_mutation_coordinator.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
@@ -561,7 +562,13 @@ class BackupService {
     final seenNewNames = <String>{};
     for (final playlist in payload.playlists) {
       final lower = playlist.name.toLowerCase();
+      final invalidSmart =
+          playlist.isSmart &&
+          (playlist.smartDefinition == null ||
+              !SmartPlaylistDefinition.fromJson(playlist.smartDefinition!)
+                  .isValidDefinition);
       if (playlist.name.isEmpty ||
+          invalidSmart ||
           existingNames.contains(lower) ||
           !seenNewNames.add(lower)) {
         skippedPlaylists++;
@@ -615,21 +622,33 @@ class BackupService {
       }
     }
 
-    final playlistsSnapshot = raw['playlists'];
-    if (playlistsSnapshot is List<dynamic>) {
-      final currentPlaylists = await _playlistDb.getPlaylists();
-      for (final p in currentPlaylists) {
-        await _playlistDb.deletePlaylist(p.id);
-      }
-      for (final item in playlistsSnapshot.whereType<Map<dynamic, dynamic>>()) {
-        final name = item['name']?.toString() ?? '';
-        if (name.isEmpty) continue;
-        final restoredId = await _playlistDb.createPlaylist(name);
-        if (restoredId <= 0) continue;
-        final songsRaw = item['songs'];
-        if (songsRaw is List<dynamic>) {
-          for (final songMap in songsRaw.whereType<Map<dynamic, dynamic>>()) {
-            await _playlistDb.addToPlaylist(restoredId, SongModel(songMap));
+    final playlistSnapshot = raw['playlistSnapshot'];
+    if (playlistSnapshot is Map<dynamic, dynamic>) {
+      await _playlistDb.restoreRawSnapshotUnlocked(
+        Map<String, dynamic>.from(playlistSnapshot),
+      );
+    } else {
+      final playlistsSnapshot = raw['playlists'];
+      if (playlistsSnapshot is List<dynamic>) {
+        final currentPlaylists = await _playlistDb.getPlaylists();
+        for (final p in currentPlaylists) {
+          await _playlistDb.deletePlaylistUnlocked(p.id, deleteCover: false);
+        }
+        for (final item
+            in playlistsSnapshot.whereType<Map<dynamic, dynamic>>()) {
+          final name = item['name']?.toString() ?? '';
+          if (name.isEmpty) continue;
+          final restoredId = await _playlistDb
+              .createPlaylistWithMetadataUnlocked(name);
+          if (restoredId <= 0) continue;
+          final songsRaw = item['songs'];
+          if (songsRaw is List<dynamic>) {
+            for (final songMap in songsRaw.whereType<Map<dynamic, dynamic>>()) {
+              await _playlistDb.addToPlaylistUnlocked(
+                restoredId,
+                SongModel(songMap),
+              );
+            }
           }
         }
       }
@@ -683,24 +702,19 @@ class BackupService {
       };
 
       final existing = await _playlistDb.getPlaylists();
-      final preRestorePlaylists = <Map<String, dynamic>>[];
-      for (final oldPlaylist in existing) {
-        final oldSongs = await _playlistDb.getPlaylistSongs(oldPlaylist.id);
-        preRestorePlaylists.add({
-          'name': oldPlaylist.playlist,
-          'songs': oldSongs.map((s) => s.getMap).toList(),
-        });
-      }
+      final preRestorePlaylistSnapshot = await _playlistDb
+          .exportRawSnapshotUnlocked();
 
       await _storage.setValue(HiveBox.pendingRestoreJournalKey, {
-        'version': 1,
+        'version': 2,
         'storage': previousStorage,
-        'playlists': preRestorePlaylists,
+        'playlistSnapshot': preRestorePlaylistSnapshot,
       });
 
       int restoredPlaylists = 0;
       int skippedPlaylists = 0;
       int unmatchedPlaylistTracks = 0;
+      final deferredCoverCleanup = <String>[];
 
       try {
         if (mode == BackupRestoreMode.replace) {
@@ -737,7 +751,14 @@ class BackupService {
         final existingNames = <String>{};
         if (mode == BackupRestoreMode.replace) {
           for (final oldPlaylist in existing) {
-            await _playlistDb.deletePlaylist(oldPlaylist.id);
+            if (oldPlaylist.coverPath != null &&
+                oldPlaylist.coverPath!.isNotEmpty) {
+              deferredCoverCleanup.add(oldPlaylist.coverPath!);
+            }
+            await _playlistDb.deletePlaylistUnlocked(
+              oldPlaylist.id,
+              deleteCover: false,
+            );
           }
         } else {
           existingNames.addAll(existing.map((p) => p.playlist.toLowerCase()));
@@ -749,29 +770,41 @@ class BackupService {
             skippedPlaylists++;
             continue;
           }
-          final id = playlist.isSmart && playlist.smartDefinition != null
-              ? await _playlistDb.createSmartPlaylist(
+          SmartPlaylistDefinition? parsedSmart;
+          if (playlist.isSmart) {
+            if (playlist.smartDefinition == null) {
+              skippedPlaylists++;
+              continue;
+            }
+            parsedSmart = SmartPlaylistDefinition.fromJson(
+              playlist.smartDefinition!,
+            );
+            if (!parsedSmart.isValidDefinition) {
+              skippedPlaylists++;
+              continue;
+            }
+          }
+          final id = parsedSmart != null
+              ? await _playlistDb.createSmartPlaylistUnlocked(
                   playlist.name,
-                  SmartPlaylistDefinition.fromJson(playlist.smartDefinition!),
+                  parsedSmart,
                   description: playlist.description,
                   isPinned: playlist.isPinned,
                   pinOrder: playlist.pinOrder,
                 )
-              : (playlist.description.isEmpty && !playlist.isPinned
-                    ? await _playlistDb.createPlaylist(playlist.name)
-                    : await _playlistDb.createPlaylistWithMetadata(
-                        playlist.name,
-                        description: playlist.description,
-                        isPinned: playlist.isPinned,
-                        pinOrder: playlist.pinOrder,
-                      ));
+              : await _playlistDb.createPlaylistWithMetadataUnlocked(
+                  playlist.name,
+                  description: playlist.description,
+                  isPinned: playlist.isPinned,
+                  pinOrder: playlist.pinOrder,
+                );
           if (id > 0) {
             existingNames.add(playlist.name.toLowerCase());
             if (!playlist.isSmart) {
               for (final songMap in playlist.songs) {
                 final resolvedSong = remapper.resolvePlaylistSong(songMap);
                 if (resolvedSong != null) {
-                  await _playlistDb.addToPlaylist(id, resolvedSong);
+                  await _playlistDb.addToPlaylistUnlocked(id, resolvedSong);
                 } else {
                   unmatchedPlaylistTracks++;
                 }
@@ -783,6 +816,19 @@ class BackupService {
 
         // All mutations succeeded: commit by clearing the recovery journal.
         await _storage.deleteValue(HiveBox.pendingRestoreJournalKey);
+
+        // Defer irreversible cover file deletion until after transaction commit.
+        if (deferredCoverCleanup.isNotEmpty) {
+          final active = await _playlistDb.getPlaylists();
+          final activeCovers = active.map((p) => p.coverPath);
+          for (final oldCover in deferredCoverCleanup) {
+            await PlaylistCoverStorage.deleteIfUnreferenced(
+              oldCover,
+              activeCoverPaths: activeCovers,
+            );
+          }
+        }
+
         _emitDataChanged();
       } catch (_) {
         await _recoverPendingRestoreUnlocked();

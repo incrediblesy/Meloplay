@@ -179,7 +179,9 @@ class _SmartPlaylistBuilderSheetState extends State<SmartPlaylistBuilderSheet> {
     final l10n = AppLocalizations.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     final previewMatches = _previewCount(context);
-    final canSave = _nameController.text.trim().isNotEmpty && _rules.isNotEmpty;
+    final canSave =
+        _nameController.text.trim().isNotEmpty &&
+        _buildDefinition().isValidDefinition;
 
     return SingleChildScrollView(
       child: Column(

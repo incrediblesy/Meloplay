@@ -5,6 +5,13 @@ Unreleased changes on `main` are listed under **Unreleased** and are not shipped
 
 ## [Unreleased]
 
+## [2.4.2] - 2026-12-10
+
+- Playback activity retries use durable IDs and recover interrupted writes without double-counting.
+- All-time listening duration survives daily history pruning. Artist and album rankings now aggregate the full listening dataset before applying limits.
+- JSON backup format v3 covers playlists and artwork, listening statistics, lyrics overrides and timing, and user preferences. Restore validates the payload before writing and keeps crash-safe Merge and Replace modes.
+- Legacy exported backups are unsupported. Normal app upgrades keep existing on-device data.
+
 ## [2.4.1] - 2026-12-10
 
 ### Reliability, Concurrency & Security

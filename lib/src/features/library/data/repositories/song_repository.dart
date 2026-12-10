@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:meloplay/src/features/listening_history/data/listening_stats.dart';
+import 'package:meloplay/src/features/listening_history/data/listening_history_queries.dart';
 import 'package:meloplay/src/features/playback/engine/playback_accounting.dart';
 import 'package:meloplay/src/core/storage/app_storage.dart';
 import 'package:meloplay/src/core/storage/hive_box.dart';
@@ -24,6 +25,11 @@ class SongRepository {
          protectedActivityIds: protectedActivityIds,
        ),
        _history = ListeningHistoryStorage(_storage),
+       _listeningQueries = ListeningHistoryQueries(
+         storage: _storage,
+         mediaLibrary: _audioQuery,
+         historyStorage: ListeningHistoryStorage(_storage),
+       ),
        _coordinator = coordinator ?? StorageMutationCoordinator();
 
   static const int maxRecentlyPlayed = 50;
@@ -34,6 +40,7 @@ class SongRepository {
   final StorageMutationCoordinator _coordinator;
   final PlaybackActivityTransaction _activity;
   final ListeningHistoryStorage _history;
+  final ListeningHistoryQueries _listeningQueries;
   final StreamController<Set<String>> _favoritesController =
       StreamController<Set<String>>.broadcast();
   final StreamController<void> _statsController =
@@ -232,37 +239,17 @@ class SongRepository {
   ListeningStatsSummary getListeningStats(
     ListeningStatsPeriod period, {
     DateTime? now,
-  }) {
-    if (period == ListeningStatsPeriod.allTime) {
-      final lifetime = _history.lifetime(now: now);
-      return ListeningStatsSummary(
-        period: period,
-        listeningDuration: Duration(seconds: lifetime.seconds),
-        plays: lifetime.plays,
-      );
-    }
-    return ListeningStatsTracker.summarize(_history.daily, period, now: now);
-  }
+  }) => _listeningQueries.getListeningStats(period, now: now);
 
   ListeningStatsSummary getPreviousPeriodListeningStats(
     ListeningStatsPeriod period, {
     DateTime? now,
-  }) {
-    final raw = _storage.getNullable<Map<dynamic, dynamic>>(
-      HiveBox.listeningStatsKey,
-    );
-    return ListeningStatsTracker.summarizePreviousPeriod(raw, period, now: now);
-  }
+  }) => _listeningQueries.getPreviousPeriodListeningStats(period, now: now);
 
   List<DailyListeningEntry> getListeningDailySeries(
     ListeningStatsPeriod period, {
     DateTime? now,
-  }) {
-    final raw = _storage.getNullable<Map<dynamic, dynamic>>(
-      HiveBox.listeningStatsKey,
-    );
-    return ListeningStatsTracker.dailySeries(raw, period, now: now);
-  }
+  }) => _listeningQueries.getListeningDailySeries(period, now: now);
 
   Future<void> clearListeningStats({
     bool clearLifetimePlayCounts = false,
@@ -287,14 +274,7 @@ class SongRepository {
   // ==================== PLAY COUNTS / MOST PLAYED ====================
 
   Map<String, int> _getPlayCountsMap() {
-    final raw = _storage.getNullable<Map<dynamic, dynamic>>(
-      HiveBox.playCountsKey,
-    );
-    if (raw == null) return {};
-    return {
-      for (final entry in raw.entries)
-        entry.key.toString(): (entry.value as num?)?.toInt() ?? 0,
-    };
+    return _listeningQueries.getPlayCounts();
   }
 
   Future<void> incrementPlayCount(String songId) =>
@@ -308,77 +288,30 @@ class SongRepository {
         _statsController.add(null);
       });
 
-  int getPlayCount(String songId) => _getPlayCountsMap()[songId] ?? 0;
+  int getPlayCount(String songId) => _listeningQueries.getPlayCount(songId);
 
-  int getTotalPlays() {
-    final counts = _getPlayCountsMap();
-    return counts.values.fold<int>(0, (sum, c) => sum + c);
-  }
+  int getTotalPlays() => _listeningQueries.getTotalPlays();
 
-  int getTotalPlaysForSongs(List<SongModel> songs) {
-    final counts = _getPlayCountsMap();
-    return songs.fold<int>(
-      0,
-      (sum, song) => sum + (counts[song.id.toString()] ?? 0),
-    );
-  }
+  int getTotalPlaysForSongs(List<SongModel> songs) =>
+      _listeningQueries.getTotalPlaysForSongs(songs);
 
   Map<String, int> getSongPlayCountsForPeriod(
     ListeningStatsPeriod period, {
     DateTime? now,
-  }) {
-    final rawDaily = _storage.getNullable<Map<dynamic, dynamic>>(
-      HiveBox.dailySongPlaysKey,
-    );
-    return ListeningStatsTracker.summarizeSongPlaysForPeriod(
-      rawDaily,
-      period,
-      lifetimePlayCounts: period == ListeningStatsPeriod.allTime
-          ? _getPlayCountsMap()
-          : null,
-      now: now,
-    );
-  }
+  }) => _listeningQueries.getSongPlayCountsForPeriod(period, now: now);
 
   Future<List<SongModel>> getMostPlayedSongsForPeriod(
     ListeningStatsPeriod period, {
     int limit = 50,
     DateTime? now,
-  }) async {
-    final counts = getSongPlayCountsForPeriod(period, now: now);
-    if (counts.isEmpty) return [];
+  }) => _listeningQueries.getMostPlayedSongsForPeriod(
+    period,
+    limit: limit,
+    now: now,
+  );
 
-    final allSongs = await getLibrarySongs();
-    final songsWithCount = <MapEntry<SongModel, int>>[];
-
-    for (final song in allSongs) {
-      final count = counts[song.id.toString()] ?? 0;
-      if (count > 0) {
-        songsWithCount.add(MapEntry(song, count));
-      }
-    }
-
-    songsWithCount.sort((a, b) => b.value.compareTo(a.value));
-    return songsWithCount.take(limit).map((e) => e.key).toList();
-  }
-
-  Future<List<SongModel>> getMostPlayedSongs({int limit = 50}) async {
-    final counts = _getPlayCountsMap();
-    if (counts.isEmpty) return [];
-
-    final allSongs = await getLibrarySongs();
-    final played = allSongs
-        .where((song) => (counts[song.id.toString()] ?? 0) > 0)
-        .toList();
-
-    played.sort((a, b) {
-      final countA = counts[a.id.toString()] ?? 0;
-      final countB = counts[b.id.toString()] ?? 0;
-      return countB.compareTo(countA);
-    });
-
-    return played.length > limit ? played.sublist(0, limit) : played;
-  }
+  Future<List<SongModel>> getMostPlayedSongs({int limit = 50}) =>
+      _listeningQueries.getMostPlayedSongs(limit: limit);
 
   // ==================== DELETE SONG ====================
 

@@ -16,14 +16,14 @@ refactor specification.
 | A07 Playback BLoC and presentation | IN PROGRESS | Player BLoC, pages and widgets moved to `features/playback/`; reusable playback controls/sheets now live under `shared/presentation/`, and deeper page/queue/artwork decomposition remains. |
 | A08 Metadata parser modules | IN PROGRESS | Reader moved to `features/metadata/data/`; bounded seekable byte sources/read budget and public lyrics/ReplayGain models now have dedicated modules. Format-specific parser implementations still need splitting. |
 | A09 Native Kotlin organization | VERIFIED | Kotlin sources grouped into `media`, `metadata`, and `widget` packages; manifest, test package, `MainActivity`, and resource imports updated without changing application ID or channel names. `:app:testDebugUnitTest` and debug APK build pass. |
-| A10 History, favorites and deletion | IN PROGRESS | Favorites moved to Library; recents/insights and stats moved to Listening History; SongRepository is now under Library as a façade. Its responsibilities have not yet been delegated into narrow collaborators. |
+| A10 History, favorites and deletion | IN PROGRESS | Favorites moved to Library; recents/insights and stats moved to Listening History; SongRepository remains the mutation façade. Read-side listening-stat summaries, play-count queries and most-played ranking now delegate to `ListeningHistoryQueries` in Listening History. Deletion and favorites/recents mutations remain in the façade. |
 | A11 Playlist and backup boundaries | IN PROGRESS | Playlist persistence/M3U and backup implementation moved to their feature data owners. Deep PlaylistDB/smart-builder/backup decomposition remains. Backup v3 and rollback tests pass. |
 | A12 Lyrics boundary and rendering | IN PROGRESS | Parser/resolver/online service and player lyrics presentation moved under Lyrics. Rendering/state responsibilities have not yet been decomposed. |
 | A13 Settings and configuration ownership | IN PROGRESS | Appearance, equalizer, locale/settings, scan, backup restore and tag editor moved to owners. Oversized pages and settings action/section decomposition remain. |
 | A14 Search and remaining large files | IN PROGRESS | Search uses LibraryFilterPolicy; shared media and playback moves reduce cross-ownership. Search-page and other large-file review/decomposition is incomplete. |
-| A15 Tests and boundaries | IN PROGRESS | Architecture guardrails extended; 37 tests covering metadata, lyrics, playback, playlists, backup, appearance/settings, app routing, shared presentation, storage, and updates moved under paths matching current owners. Remaining legacy test locations and seam coverage still need review. |
+| A15 Tests and boundaries | IN PROGRESS | Architecture guardrails extended; 38 tests covering metadata, lyrics, playback, playlists, backup, appearance/settings, app routing, shared presentation, storage, updates, and library ownership moved under paths matching current owners. Remaining legacy test locations and seam coverage still need review. |
 | A16 Documentation and governance | IN PROGRESS | README architecture tree, architecture document, AGENTS, core rule and relevant skill paths updated. Further stale-path/link review should follow completion of remaining moves. |
-| A17 Final verification | VERIFIED (device checks pending) | After Kotlin package organization, metadata/cache extraction, and test relocations, `flutter test --coverage` passed (246 tests), `flutter analyze --fatal-infos`, format check, `git diff --check`, and `:app:testDebugUnitTest` passed. A debug APK build passed after Kotlin reorganization. No physical device/emulator upgrade or visual verification was performed. |
+| A17 Final verification | VERIFIED (device checks pending) | After the Listening History query extraction and test relocation, `flutter test --coverage` passed (246 tests), `flutter analyze --fatal-infos`, format check, and `git diff --check` passed. `:app:testDebugUnitTest` and a debug APK build passed after Kotlin reorganization. No physical device/emulator upgrade or visual verification was performed. |
 | A18 Closeout | IN PROGRESS | This ledger records known incomplete tasks and current large-file disposition. Refactor is not complete; no commit, release, version bump or push was made. |
 
 ## Large-file disposition (current checkout)
@@ -44,6 +44,7 @@ dictionaries. These are review signals, not hard limits.
 | `features/search/presentation/search_page.dart` | 623 | Filter policy dependency corrected; query/history/filter/results decomposition remains. |
 | `features/backup/data/backup_service.dart` | 606 | Existing codec/transaction split retained; no further extraction made. |
 | `features/playlists/data/storage/playlist_db.dart` | 578 | Playlist ownership moved; record/snapshot/query responsibilities remain together. |
+| `features/listening_history/data/listening_history_queries.dart` | 142 | Read/query responsibilities extracted from the library SongRepository; writes remain transactionally coordinated in the repository. |
 
 ## Device and data-upgrade verification
 

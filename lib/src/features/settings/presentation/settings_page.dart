@@ -16,16 +16,14 @@ import 'package:meloplay/src/core/storage/app_storage.dart';
 import 'package:meloplay/src/features/backup/data/backup_service.dart';
 import 'package:meloplay/src/core/storage/hive_box.dart';
 import 'package:meloplay/src/core/updates/update_check_service.dart';
-import 'package:meloplay/src/core/design_system/widgets/themed_scaffold.dart';
 import 'package:meloplay/src/core/design_system/widgets/sheets/app_bottom_sheet.dart';
 import 'package:meloplay/src/shared/presentation/sheets/app_update_sheet.dart';
-import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 import 'package:meloplay/src/features/settings/bloc/locale/locale_cubit.dart';
 import 'package:meloplay/src/features/appearance/bloc/theme/theme_bloc.dart';
-import 'package:meloplay/src/features/settings/presentation/widgets/developer_card.dart';
 import 'package:meloplay/src/features/settings/presentation/widgets/error_logs_sheet.dart';
 import 'package:meloplay/src/features/backup/presentation/restore_backup_sheet.dart';
 import 'package:meloplay/src/features/settings/presentation/widgets/settings_group.dart';
+import 'package:meloplay/src/features/settings/presentation/widgets/settings_content.dart';
 import 'package:meloplay/src/features/settings/presentation/widgets/settings_sheets.dart';
 import 'package:meloplay/src/features/home/presentation/widgets/customize_home_sheet.dart';
 import 'package:meloplay/src/features/home/bloc/home_dashboard/home_dashboard_state.dart';
@@ -55,8 +53,6 @@ class _SettingsPageState extends State<SettingsPage>
   bool _ignoringBatteryOptimizations = false;
   bool _isCheckingUpdates = false;
   bool _isExportingBackup = false;
-  final TextEditingController _searchController = TextEditingController();
-  String _searchQuery = '';
 
   @override
   void initState() {
@@ -68,7 +64,6 @@ class _SettingsPageState extends State<SettingsPage>
 
   @override
   void dispose() {
-    _searchController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -269,7 +264,7 @@ class _SettingsPageState extends State<SettingsPage>
     return visible > 0 ? visible : defaultHomeSectionOrder.length;
   }
 
-  List<({String title, List<SettingsRow> rows})> _buildGroups(
+  List<SettingsGroupData> _buildGroups(
     BuildContext context,
     AppLocalizations l10n,
     ThemeState themeState,
@@ -533,7 +528,6 @@ class _SettingsPageState extends State<SettingsPage>
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
     final currentLangCode = context.watch<LocaleCubit>().state?.languageCode;
     final currentLangLabel = currentLangCode == null
@@ -541,113 +535,13 @@ class _SettingsPageState extends State<SettingsPage>
         : (AppLocalizations.languageNames[currentLangCode] ?? currentLangCode);
     final themeState = context.watch<ThemeBloc>().state;
 
-    final query = _searchQuery.trim().toLowerCase();
-    bool matches(String groupTitle, SettingsRow row) {
-      if (query.isEmpty) return true;
-      return groupTitle.toLowerCase().contains(query) ||
-          row.title.toLowerCase().contains(query) ||
-          (row.subtitle?.toLowerCase().contains(query) ?? false) ||
-          (row.value?.toLowerCase().contains(query) ?? false) ||
-          row.searchKeywords.any((kw) => kw.toLowerCase().contains(query));
-    }
-
     final groups = _buildGroups(context, l10n, themeState, currentLangLabel);
-    final filteredGroups = [
-      for (final group in groups)
-        (
-          title: group.title,
-          rows: group.rows.where((r) => matches(group.title, r)).toList(),
-        ),
-    ].where((g) => g.rows.isNotEmpty).toList();
-
-    final list = ListView(
-      physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-      children: [
-        if (widget.embedded) ...[
-          Text(
-            l10n.tr('settings'),
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.5,
-              color: colorScheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: 10),
-        ],
-        TextField(
-          controller: _searchController,
-          onChanged: (value) => setState(() => _searchQuery = value),
-          decoration: InputDecoration(
-            hintText: l10n.tr('searchSettingsHint'),
-            prefixIcon: const Icon(Icons.search_rounded, size: 20),
-            suffixIcon: _searchQuery.isNotEmpty
-                ? IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 18),
-                    tooltip: l10n.tr('clear'),
-                    onPressed: () {
-                      _searchController.clear();
-                      setState(() => _searchQuery = '');
-                    },
-                  )
-                : null,
-            isDense: true,
-            filled: true,
-            fillColor: ThemeColors.surfaceSubtle(context),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide.none,
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        for (var i = 0; i < filteredGroups.length; i++) ...[
-          if (i > 0) const SizedBox(height: 18),
-          SettingsGroup(
-            title: filteredGroups[i].title,
-            children: filteredGroups[i].rows,
-          ),
-        ],
-        if (filteredGroups.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 32),
-            child: Column(
-              children: [
-                Text(
-                  l10n.tr('noMatchingSettings'),
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    color: ThemeColors.onSurfaceMuted(context),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextButton(
-                  onPressed: () {
-                    _searchController.clear();
-                    setState(() => _searchQuery = '');
-                  },
-                  child: Text(l10n.tr('clearSearch')),
-                ),
-              ],
-            ),
-          ),
-        if (query.isEmpty) ...[
-          const SizedBox(height: 18),
-          DeveloperCard(
-            name: 'Shokh',
-            subtitle: 'Software Engineer',
-            followLabel: l10n.tr('follow'),
-            starLabel: l10n.tr('starRepo'),
-            onFollow: () => _launchUrl('https://github.com/incrediblesy'),
-            onStarRepo: () =>
-                _launchUrl('https://github.com/incrediblesy/Meloplay'),
-          ),
-        ],
-      ],
+    return SettingsContent(
+      groups: groups,
+      embedded: widget.embedded,
+      onFollowDeveloper: () => _launchUrl('https://github.com/incrediblesy'),
+      onStarRepository: () =>
+          _launchUrl('https://github.com/incrediblesy/Meloplay'),
     );
-
-    if (widget.embedded) return list;
-    return ThemedScaffold(title: l10n.tr('settings'), body: list);
   }
 }

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/app/di/service_locator.dart';
@@ -17,6 +16,7 @@ import 'package:meloplay/src/features/listening_history/data/listening_insights.
 import 'package:meloplay/src/features/library/data/repositories/song_repository.dart';
 import 'package:meloplay/src/features/listening_history/presentation/widgets/listening_insights_card.dart';
 import 'package:meloplay/src/features/listening_history/presentation/widgets/daily_listening_bar_chart.dart';
+import 'package:meloplay/src/features/listening_history/presentation/widgets/ranked_breakdown_card.dart';
 
 /// Dedicated local-first listening insights page backed by calendar-correct
 /// daily buckets and lifetime play counts (P03).
@@ -390,7 +390,7 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
                         ),
                         if (_topArtists.isNotEmpty) ...[
                           const SizedBox(height: AppSpacing.md),
-                          _RankedBreakdownCard(
+                          RankedBreakdownCard(
                             title: l10n.tr('topArtists'),
                             badge: rankingPeriod,
                             items: _topArtists
@@ -412,7 +412,7 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
                         ],
                         if (_topAlbums.isNotEmpty) ...[
                           const SizedBox(height: AppSpacing.md),
-                          _RankedBreakdownCard(
+                          RankedBreakdownCard(
                             title: l10n.tr('topAlbums'),
                             badge: rankingPeriod,
                             items: _topAlbums
@@ -512,165 +512,6 @@ class _SummaryTile extends StatelessWidget {
                 color: isPositiveDelta
                     ? colorScheme.primary
                     : colorScheme.error,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _RankedBreakdownCard extends StatelessWidget {
-  const _RankedBreakdownCard({
-    required this.title,
-    required this.badge,
-    required this.items,
-  });
-
-  final String title;
-  final String badge;
-  final List<({String label, String subtitle, int plays, VoidCallback? onTap})>
-  items;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final maxPlays = items.fold<int>(1, (m, e) => math.max(m, e.plays));
-
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: ThemeColors.surfaceSubtle(context),
-        borderRadius: BorderRadius.circular(AppRadius.card),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: AppSizing.sectionTitle,
-                    fontWeight: FontWeight.w600,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: ThemeColors.surfaceRaised(context),
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                ),
-                child: Text(
-                  badge,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: ThemeColors.onSurfaceMuted(context),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          for (var i = 0; i < items.length; i++) ...[
-            if (i > 0) const SizedBox(height: 4),
-            Material(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: items[i].onTap,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 6,
-                  ),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 22,
-                        child: Text(
-                          '${i + 1}.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                            color: ThemeColors.onSurfaceMuted(context),
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              items[i].label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                                color: colorScheme.onSurface,
-                              ),
-                            ),
-                            if (items[i].subtitle.isNotEmpty)
-                              Text(
-                                items[i].subtitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: ThemeColors.onSurfaceMuted(context),
-                                ),
-                              ),
-                            const SizedBox(height: 4),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(3),
-                              child: LinearProgressIndicator(
-                                value: (items[i].plays / maxPlays).clamp(
-                                  0.0,
-                                  1.0,
-                                ),
-                                minHeight: 4,
-                                backgroundColor: ThemeColors.dividerSubtle(
-                                  context,
-                                ),
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  colorScheme.primary.withValues(alpha: 0.8),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        '${items[i].plays}×',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                          color: colorScheme.primary,
-                        ),
-                      ),
-                      if (items[i].onTap != null) ...[
-                        const SizedBox(width: 2),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          size: 18,
-                          color: ThemeColors.onSurfaceMuted(context),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
               ),
             ),
           ],

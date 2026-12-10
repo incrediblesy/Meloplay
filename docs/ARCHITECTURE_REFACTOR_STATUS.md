@@ -34,7 +34,7 @@ dictionaries. These are review signals, not hard limits.
 | Current path | Lines | Disposition |
 |---|---:|---|
 | `features/home/presentation/views/home_tab_view.dart` | 231 | Dashboard state/loading and section widgets extracted; page composes the header, library state, and ordered sections. |
-| `features/playback/engine/just_audio_player.dart` | 1,191 | Remains the sole authoritative orchestration façade; only source mapping is extracted. Queue/gain/checkpoint/focus extraction is not complete. |
+| `features/playback/engine/just_audio_player.dart` | 1,116 | Remains the sole authoritative orchestration façade; source mapping and ReplayGain lookup/cache/scale coordination are extracted. Queue serialization, checkpoint and focus responsibilities remain. |
 | `features/metadata/data/audio_metadata_reader.dart` | 1,053 | Ownership moved; format-specific parser modules remain to be extracted. |
 | `features/lyrics/presentation/player_lyrics_view.dart` | 891 | Ownership moved; action controls extracted to `widgets/player_lyrics_action_bar.dart`; renderer/loading/active-line responsibilities remain together. |
 | `features/listening_history/presentation/listening_insights_page.dart` | 453 | Daily chart, ranked breakdowns, and summary metric tiles extracted; page orchestration remains. |
@@ -42,7 +42,6 @@ dictionaries. These are review signals, not hard limits.
 | `features/library/presentation/songs/songs_view.dart` | 619 | Library ownership and independent bulk-action coordinator are in place; page decomposition remains. |
 | `features/settings/presentation/settings_page.dart` | 652 | Settings ownership moved; section/action decomposition remains. |
 | `features/library/presentation/scan/scan_page.dart` | 626 | Library ownership moved; filter/exclusion section decomposition remains. |
-| `features/search/presentation/search_page.dart` | 623 | Filter policy dependency corrected; query/history/filter/results decomposition remains. |
 | `features/backup/data/backup_service.dart` | 606 | Existing codec/transaction split retained; no further extraction made. |
 | `features/playlists/data/storage/playlist_db.dart` | 578 | Playlist ownership moved; record/snapshot/query responsibilities remain together. |
 | `features/listening_history/data/listening_history_queries.dart` | 142 | Read/query responsibilities extracted from the library SongRepository; writes remain transactionally coordinated in the repository. |

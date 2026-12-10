@@ -34,6 +34,7 @@ void init({required AppStorage storage, required PlaylistDB playlistDb}) {
 
   sl.registerSingleton<AppStorage>(storage);
   final coordinator = StorageMutationCoordinator();
+  if (storage is HiveAppStorage) storage.attachCoordinator(coordinator);
   sl.registerSingleton<StorageMutationCoordinator>(coordinator);
   playlistDb.attachCoordinator(coordinator);
   sl.registerSingleton<PlaylistDB>(playlistDb);

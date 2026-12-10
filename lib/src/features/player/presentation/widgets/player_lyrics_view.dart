@@ -53,7 +53,8 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
   bool _userScrolling = false;
   Timer? _userScrollCooldownTimer;
 
-  String get _offsetStorageKey => 'lyrics_offset_ms_${widget.song.id}';
+  String get _offsetStorageKey =>
+      '${HiveBox.lyricsOffsetPrefix}${widget.song.id}';
 
   @override
   void initState() {

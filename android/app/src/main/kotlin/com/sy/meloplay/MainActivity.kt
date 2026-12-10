@@ -24,6 +24,7 @@ class MainActivity : AudioServiceActivity() {
         private const val FILE_PICKER_CHANNEL = "com.sy.meloplay/file_picker"
         private const val PICK_TEXT_FILE_REQUEST_CODE = 4210
         private const val MAX_PICKED_TEXT_BYTES = 5 * 1024 * 1024
+        private const val MAX_PICKED_BACKUP_BYTES = 32 * 1024 * 1024
 
         private val ICON_ALIASES = mapOf(
             "default" to "com.sy.meloplay.MainActivityDefault",
@@ -35,6 +36,7 @@ class MainActivity : AudioServiceActivity() {
 
     private var mediaLibraryPlugin: MediaLibraryPlugin? = null
     private var pendingPickFileResult: MethodChannel.Result? = null
+    private var pendingPickFileMaxBytes = MAX_PICKED_TEXT_BYTES
     private val fileIoExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -64,6 +66,9 @@ class MainActivity : AudioServiceActivity() {
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "getIcon" -> result.success(getActiveAppIcon())
+                "getBackupIcon" -> result.success(
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) getActiveAppIcon() else null,
+                )
                 "setIcon" -> {
                     val icon = (call.arguments as? Map<*, *>)?.get("icon") as? String
                     if (icon == null || !ICON_ALIASES.containsKey(icon)) {
@@ -108,6 +113,8 @@ class MainActivity : AudioServiceActivity() {
             if (call.method == "pickTextFile") {
                 pendingPickFileResult?.success(null)
                 pendingPickFileResult = result
+                pendingPickFileMaxBytes = (call.argument<Int>("maxBytes") ?: MAX_PICKED_TEXT_BYTES)
+                    .coerceIn(1, MAX_PICKED_BACKUP_BYTES)
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "*/*"
@@ -125,7 +132,9 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
-    private fun readPickedTextFile(uri: Uri): Map<String, String>? {
+    private class PickedFileTooLarge : Exception()
+
+    private fun readPickedTextFile(uri: Uri, maxBytes: Int): Map<String, String>? {
         return try {
             var displayName = ""
             contentResolver.query(
@@ -147,14 +156,17 @@ class MainActivity : AudioServiceActivity() {
                     val read = stream.read(chunk)
                     if (read <= 0) break
                     total += read
-                    if (total > MAX_PICKED_TEXT_BYTES) {
-                        return null
+                    if (total > maxBytes) {
+                        throw PickedFileTooLarge()
                     }
                     out.write(chunk, 0, read)
                 }
-                String(out.toByteArray(), StandardCharsets.UTF_8)
+                StandardCharsets.UTF_8.newDecoder()
+                    .decode(java.nio.ByteBuffer.wrap(out.toByteArray())).toString()
             } ?: return null
             mapOf("name" to displayName, "content" to content)
+        } catch (e: PickedFileTooLarge) {
+            throw e
         } catch (_: Exception) {
             null
         }
@@ -217,12 +229,20 @@ class MainActivity : AudioServiceActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode == PICK_TEXT_FILE_REQUEST_CODE) {
             val res = pendingPickFileResult
+            val maxBytes = pendingPickFileMaxBytes
             pendingPickFileResult = null
             val uri = if (resultCode == Activity.RESULT_OK) data?.data else null
             if (uri != null && res != null) {
                 fileIoExecutor.execute {
-                    val payload = readPickedTextFile(uri)
-                    mainHandler.post { res.success(payload) }
+                    try {
+                        val payload = readPickedTextFile(uri, maxBytes)
+                        mainHandler.post {
+                            if (payload == null) res.error("FILE_READ_ERROR", null, null)
+                            else res.success(payload)
+                        }
+                    } catch (_: PickedFileTooLarge) {
+                        mainHandler.post { res.error("FILE_TOO_LARGE", null, null) }
+                    }
                 }
             } else {
                 res?.success(null)

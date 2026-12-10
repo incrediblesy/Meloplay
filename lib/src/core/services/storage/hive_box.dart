@@ -14,6 +14,8 @@ class HiveBox {
   static const String startupDestinationKey = 'startupDestination';
   static const String lyricsFontScaleKey = 'lyricsFontScale';
   static const String lyricsCenteredKey = 'lyricsCentered';
+  static const String lyricsOverridePrefix = 'user_lyrics_override_';
+  static const String lyricsOffsetPrefix = 'lyrics_offset_ms_';
   static const String onlineLyricsPolicyKey = 'onlineLyricsPolicy';
   static const String compactDensityKey = 'compactDensity';
   static const String densityLevelKey = 'densityLevel';
@@ -36,6 +38,10 @@ class HiveBox {
   static const String playCountsKey = 'playCounts';
   static const String listeningStatsKey = 'listeningStats';
   static const String dailySongPlaysKey = 'dailySongPlays';
+  static const String lifetimeListeningSecondsKey = 'lifetimeListeningSeconds';
+  static const String lifetimeListeningPlaysKey = 'lifetimeListeningPlays';
+  static const String pendingPlaybackJournalKey = 'pendingPlaybackJournal';
+  static const String playbackReceiptPrefix = 'playbackReceipt:';
   // static const int maxRecentlyPlayed = 50;
 
   static const String searchHistoryKey = 'searchHistory';
@@ -99,6 +105,8 @@ class HiveBox {
     minSongDurationKey,
     minSongSizeKey,
     excludedFoldersKey,
+    shuffleModeKey,
+    loopModeKey,
     skipSilenceKey,
     replayGainModeKey,
     equalizerEnabledKey,
@@ -106,6 +114,8 @@ class HiveBox {
     equalizerPresetKey,
     equalizerCustomPresetsKey,
     albumsSortKey,
+    songSortTypeKey,
+    songOrderTypeKey,
     albumsGridViewKey,
     artistsSortKey,
     artistsGridViewKey,

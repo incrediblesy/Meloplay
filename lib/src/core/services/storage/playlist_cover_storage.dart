@@ -36,16 +36,17 @@ class PlaylistCoverStorage {
     if (stat.type != FileSystemEntityType.file) return null;
     if (stat.size <= 12 || stat.size > maxCoverBytes) return null;
 
-    final bytes = await src.readAsBytes();
-    if (bytes.length > maxCoverBytes) return null;
+    return importCoverBytes(await src.readAsBytes());
+  }
 
+  static Future<String?> importCoverBytes(
+    Uint8List bytes, {
+    Future<void> Function(String path)? beforeWrite,
+  }) async {
+    if (bytes.length > maxCoverBytes) return null;
     final inspected = inspectImageBytes(bytes);
-    if (inspected == null) return null;
-    if (inspected.width <= 0 ||
-        inspected.height <= 0 ||
-        inspected.width > maxDimension ||
-        inspected.height > maxDimension ||
-        inspected.width * inspected.height > maxPixels) {
+    if (inspected == null ||
+        !_validDimensions(inspected.width, inspected.height)) {
       return null;
     }
 
@@ -54,13 +55,27 @@ class PlaylistCoverStorage {
     if (!await _verifyBoundedDecode(bytes)) {
       return null;
     }
+    return writeValidatedCover(bytes, beforeWrite: beforeWrite);
+  }
 
+  static Future<bool> validateCoverBytes(Uint8List bytes) async =>
+      hasValidImageBounds(bytes) && await _verifyBoundedDecode(bytes);
+
+  /// Writes bytes already validated by [validateCoverBytes].
+  static Future<String?> writeValidatedCover(
+    Uint8List bytes, {
+    Future<void> Function(String path)? beforeWrite,
+  }) async {
+    if (bytes.length > maxCoverBytes) return null;
+    final image = inspectImageBytes(bytes);
+    if (image == null) return null;
     final dir = await _coversDirectory();
     if (dir == null) return null;
 
-    final fileName = _uniqueFileName(inspected.ext);
+    final fileName = _uniqueFileName(image.ext);
     final dest = File('${dir.path}${Platform.pathSeparator}$fileName');
     final tmp = File('${dest.path}.tmp');
+    await beforeWrite?.call(dest.path);
     try {
       await tmp.writeAsBytes(bytes, flush: true);
       await tmp.rename(dest.path);
@@ -71,6 +86,27 @@ class PlaylistCoverStorage {
       } catch (_) {}
       return null;
     }
+  }
+
+  static bool hasValidImageBounds(Uint8List bytes) {
+    if (bytes.length > maxCoverBytes) return false;
+    final image = inspectImageBytes(bytes);
+    return image != null && _validDimensions(image.width, image.height);
+  }
+
+  static bool _validDimensions(int width, int height) =>
+      width > 0 &&
+      height > 0 &&
+      width <= maxDimension &&
+      height <= maxDimension &&
+      width * height <= maxPixels;
+
+  static Future<Uint8List?> readManagedCover(String? path) async {
+    if (path == null || !await isManagedCoverPath(path)) return null;
+    final file = File(path);
+    if (await file.length() > maxCoverBytes) return null;
+    final bytes = await file.readAsBytes();
+    return bytes.length <= maxCoverBytes ? bytes : null;
   }
 
   /// Deletes [coverPath] ONLY if:

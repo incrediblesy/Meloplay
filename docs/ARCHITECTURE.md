@@ -37,11 +37,12 @@ flowchart TD
 - On every app launch, `MainActivity.onCreate` runs `Id3TagEditor.recoverPendingWrites(applicationContext)` on a background executor to reconcile any incomplete transactions left by a crash.
 
 ## 3. Shared Mutation Coordination & Durable Backup Restore
-`StorageMutationCoordinator` uses a FIFO queue with per-coordinator `Zone` re-entrancy guards so independent concurrent callers queue cleanly while true re-entrant calls fail fast with `StateError`. It is shared across `SongRepository`, `PlaylistDB`, and `BackupService` via `service_locator.dart`:
-1. `BackupService.restoreFromJson` parses, validates (including strict `SmartPlaylistDefinition` schema validation), and resolves cross-device track identities before acquiring the exclusive coordinator boundary.
-2. Complete raw playlist records (`PlaylistDB.exportRawSnapshotUnlocked`: stable IDs, counter, smart rules, descriptions, pin order, artwork paths, and raw track IDs including unavailable/offline tracks) and affected storage keys are snapshotted into `HiveBox.pendingRestoreJournalKey` (v2 journal).
-3. Inside a transaction, callers use explicit `*Unlocked` `PlaylistDB` helpers (`removeSongFromAllPlaylistsUnlocked`, `deletePlaylistUnlocked(..., deleteCover: false)`, etc.) to prevent nested coordinator re-entrancy.
-4. On commit, the journal is cleared first and deferred unreferenced cover cleanup runs afterward via `PlaylistCoverStorage.deleteIfUnreferenced` (enforcing canonical path containment and rejecting symlinks/traversal). On error or process restart, `BackupService.recoverPendingRestore()` restores the pre-restore snapshot losslessly without deleting pre-existing artwork files.
+`StorageMutationCoordinator` serializes repository, playlist, Hive preference, and backup writes. A callback can bypass the Hive write queue only while its own transaction is active.
+
+1. `BackupService` accepts only version 3 exported JSON. Legacy exported backups are unsupported. It validates every imported section, decodes artwork, and resolves file-local track references before starting restore mutations.
+2. The local journal snapshots the affected Hive keys, the full playlist records and counter (including offline track IDs), and the previous launcher icon when it will change. It records new managed artwork paths before creating the files.
+3. Writes and rollback run under the shared coordinator. The affected Hive boxes are flushed before the journal is cleared. Old unreferenced cover files are deleted after commit.
+4. On failure or process restart, recovery restores the snapshot and removes uncommitted artwork. The portable export schema is separate from Hive and from the local restore journal; changing it does not migrate or clear on-device data.
 
 ## 4. Playback Accounting, Lyrics Resolution & ReplayGain
 - **Playback accounting**: `PlaybackAccountingCoordinator` routes `currentIndexStream`, `playingStream`, `processingStateStream`, and `positionStream` through one effective-playback predicate (`valid track && playing && ProcessingState.ready && !isLoadingSequence`) using monotonic `Stopwatch` elapsed time, stable per-queue-item `playbackInstanceToken` identity (immune to queue reorders), and DST-safe calendar-day attribution (`ListeningStatsTracker` with midnight splitting and 90-day retention). `SongRepository.recordQualifiedPlayAndActivity` rolls back partial `listeningStatsKey` writes if `playCountsKey` fails and deduplicates by `activityId`; failed deltas are retried independently of the active track and drained during shutdown (`flushAndDrain`).

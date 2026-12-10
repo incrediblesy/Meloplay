@@ -36,6 +36,12 @@ class AppIconService {
     }
   }
 
+  /// Null when changing launcher aliases is unavailable on this device.
+  static Future<AppIconVariant?> readBackupIcon() async {
+    final id = await _channel.invokeMethod<String>('getBackupIcon');
+    return id == null ? null : AppIconVariant.fromId(id);
+  }
+
   static Future<bool> setIcon(AppIconVariant variant) async {
     try {
       final result = await _channel.invokeMethod<bool>('setIcon', {

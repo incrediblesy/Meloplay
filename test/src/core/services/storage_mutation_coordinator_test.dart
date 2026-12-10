@@ -79,6 +79,30 @@ void main() {
       },
     );
 
+    test('a callback from a completed transaction still queues behind a new transaction', () async {
+      final coordinator = StorageMutationCoordinator();
+      final callback = Completer<void>();
+      final finish = Completer<void>();
+      final events = <String>[];
+      late Future<void> deferred;
+      await coordinator.runExclusive(() async {
+        deferred = callback.future.then((_) {
+          expect(coordinator.isInCurrentZone, isFalse);
+          return coordinator.runExclusive(() async => events.add('deferred'));
+        });
+      });
+      final active = coordinator.runExclusive(() async {
+        callback.complete();
+        await finish.future;
+        events.add('active');
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(events, isEmpty);
+      finish.complete();
+      await Future.wait([active, deferred]);
+      expect(events, ['active', 'deferred']);
+    });
+
     test('error in one transaction never poisons queued callers', () async {
       final coordinator = StorageMutationCoordinator();
       final gate = Completer<void>();

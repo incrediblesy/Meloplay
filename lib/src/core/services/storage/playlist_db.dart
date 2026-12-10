@@ -87,32 +87,6 @@ class PlaylistDB {
   ///
   /// Must be called inside a [StorageMutationCoordinator] exclusive transaction.
   Future<Map<String, dynamic>> exportRawSnapshotUnlocked() async {
-    if (!isInitialized) {
-      // Fallback for in-memory test subclasses that override CRUD without Hive.
-      final playlists = await getPlaylists();
-      var maxId = 0;
-      final records = <Map<String, dynamic>>[];
-      for (final p in playlists) {
-        if (p.id > maxId) maxId = p.id;
-        records.add({
-          'id': p.id,
-          'data': <String, dynamic>{
-            'name': p.playlist,
-            'songCount': p.numOfSongs,
-            'description': p.description,
-            'coverPath': ?p.coverPath,
-            'isPinned': p.isPinned,
-            'pinOrder': p.pinOrder,
-            'isSmart': p.isSmart,
-            if (p.smartDefinition != null)
-              'smartDefinition': p.smartDefinition!.toJson(),
-          },
-          'songIds': getStoredSongIds(p.id),
-        });
-      }
-      return <String, dynamic>{'counter': maxId, 'records': records};
-    }
-
     final counter =
         (_playlistsBoxInstance.get(HiveBox.counterKey) as num?)?.toInt() ?? 0;
     final records = <Map<String, dynamic>>[];
@@ -130,56 +104,16 @@ class PlaylistDB {
     return <String, dynamic>{'counter': counter, 'records': records};
   }
 
-  /// Atomically restores a raw snapshot produced by [exportRawSnapshotUnlocked]
+  Future<void> flushRestoreWrites() async {
+    await _playlistsBoxInstance.flush();
+    await _playlistSongsBoxInstance.flush();
+  }
+
+  /// Restores a local snapshot produced by [exportRawSnapshotUnlocked]
   /// without deleting any cover artwork files on disk.
   ///
   /// Must be called inside a [StorageMutationCoordinator] exclusive transaction.
   Future<void> restoreRawSnapshotUnlocked(Map<String, dynamic> snapshot) async {
-    if (!isInitialized) {
-      final current = await getPlaylists();
-      for (final p in current) {
-        await deletePlaylistUnlocked(p.id, deleteCover: false);
-      }
-      final records = snapshot['records'];
-      if (records is List) {
-        for (final rec in records.whereType<Map<dynamic, dynamic>>()) {
-          final data = rec['data'];
-          if (data is! Map) continue;
-          final name = (data['name'] as String?) ?? '';
-          if (name.isEmpty) continue;
-          final isSmart = data['isSmart'] == true;
-          final rawSmart = data['smartDefinition'];
-          final id = isSmart && rawSmart is Map
-              ? await createSmartPlaylistUnlocked(
-                  name,
-                  SmartPlaylistDefinition.fromJson(rawSmart),
-                  description: (data['description'] as String?) ?? '',
-                  isPinned: data['isPinned'] == true,
-                  pinOrder: (data['pinOrder'] as num?)?.toInt() ?? 0,
-                )
-              : await createPlaylistWithMetadataUnlocked(
-                  name,
-                  description: (data['description'] as String?) ?? '',
-                  coverPath: data['coverPath'] as String?,
-                  isPinned: data['isPinned'] == true,
-                  pinOrder: (data['pinOrder'] as num?)?.toInt() ?? 0,
-                );
-          final songIds = rec['songIds'];
-          if (!isSmart && songIds is List) {
-            for (final sid in songIds) {
-              if (sid is num) {
-                await addToPlaylistUnlocked(
-                  id,
-                  SongModel({'_id': sid.toInt(), 'title': ''}),
-                );
-              }
-            }
-          }
-        }
-      }
-      return;
-    }
-
     // Clear all existing playlist records and song lists without touching files.
     final intKeys = _playlistsBoxInstance.keys.whereType<int>().toList();
     for (final key in intKeys) {
@@ -334,6 +268,7 @@ class PlaylistDB {
     String description = '',
     bool isPinned = false,
     int pinOrder = 0,
+    String? coverPath,
   }) async {
     if (!definition.isValidDefinition) {
       throw ArgumentError('Invalid smart playlist definition');
@@ -343,6 +278,7 @@ class PlaylistDB {
       'name': name,
       'songCount': 0,
       'description': description,
+      'coverPath': ?coverPath,
       'isPinned': isPinned,
       'pinOrder': pinOrder,
       'isSmart': true,
@@ -517,35 +453,28 @@ class PlaylistDB {
         () => addToPlaylistUnlocked(playlistId, song),
       );
 
-  Future<void> addToPlaylistUnlocked(int playlistId, SongModel song) async {
-    final key = playlistId.toString();
-    final songIds = _readSongIds(playlistId);
-
-    if (!songIds.contains(song.id)) {
-      songIds.add(song.id);
-      await _playlistSongsBoxInstance.put(key, songIds);
-      await _updatePlaylistSongCountUnlocked(playlistId);
-    }
-  }
+  Future<void> addToPlaylistUnlocked(int playlistId, SongModel song) =>
+      addSongIdsUnlocked(playlistId, [song.id]);
 
   Future<void> addMultipleToPlaylist(int playlistId, List<SongModel> songs) =>
-      _resolvedCoordinator.runExclusive(() async {
-        final key = playlistId.toString();
-        final songIds = _readSongIds(playlistId);
-        bool hasChanges = false;
+      _resolvedCoordinator.runExclusive(
+        () => addSongIdsUnlocked(playlistId, songs.map((song) => song.id)),
+      );
 
-        for (final song in songs) {
-          if (!songIds.contains(song.id)) {
-            songIds.add(song.id);
-            hasChanges = true;
-          }
-        }
-
-        if (hasChanges) {
-          await _playlistSongsBoxInstance.put(key, songIds);
-          await _updatePlaylistSongCountUnlocked(playlistId);
-        }
-      });
+  Future<void> addSongIdsUnlocked(
+    int playlistId,
+    Iterable<int> incoming,
+  ) async {
+    final songIds = _readSongIds(playlistId);
+    final seen = songIds.toSet();
+    final additions = incoming.where(seen.add).toList();
+    if (additions.isEmpty) return;
+    await _playlistSongsBoxInstance.put(playlistId.toString(), [
+      ...songIds,
+      ...additions,
+    ]);
+    await _updatePlaylistSongCountUnlocked(playlistId);
+  }
 
   Future<void> removeFromPlaylist(int playlistId, int songId) =>
       _resolvedCoordinator.runExclusive(

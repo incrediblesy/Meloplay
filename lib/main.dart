@@ -39,12 +39,16 @@ Future<void> main() async {
   // Initialize dependency injection
   init(storage: storage, playlistDb: playlistDb);
 
-  // Reconcile any interrupted backup restore journal before UI reads state.
+  // Recover interrupted restore and playback writes before the UI reads state.
   try {
     await sl<BackupService>().recoverPendingRestore();
   } catch (e, st) {
     unawaited(
-      ErrorLogger.instance.recordError(e, st, context: 'StartupBackupRecovery'),
+      ErrorLogger.instance.recordError(
+        e,
+        st,
+        context: 'StartupStorageRecovery',
+      ),
     );
   }
 

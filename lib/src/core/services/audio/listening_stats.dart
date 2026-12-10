@@ -151,10 +151,12 @@ class ListeningStatsTracker {
     int addedSeconds = 0,
     int addedPlays = 0,
     DateTime? now,
+    DateTime? retentionDay,
   }) {
     final ts = (now ?? DateTime.now()).toLocal();
     final today = DateTime(ts.year, ts.month, ts.day);
-    final cutoff = subtractCalendarDays(today, maxRetainedDays - 1);
+    final newestDay = retentionDay == null ? today : calendarDay(retentionDay);
+    final cutoff = subtractCalendarDays(newestDay, maxRetainedDays - 1);
 
     final result = <String, Map<String, int>>{};
     if (rawBuckets != null) {
@@ -163,7 +165,7 @@ class ListeningStatsTracker {
         final parsedDate = parseDayKey(key);
         if (parsedDate == null ||
             parsedDate.isBefore(cutoff) ||
-            parsedDate.isAfter(today)) {
+            parsedDate.isAfter(newestDay)) {
           continue;
         }
         final val = entry.value;
@@ -185,7 +187,7 @@ class ListeningStatsTracker {
     }
 
     final clampedSeconds = addedSeconds.clamp(0, maxSecondsPerDay);
-    if (clampedSeconds > 0) {
+    if (clampedSeconds > 0 && !today.isBefore(cutoff)) {
       final startTs = ts.subtract(Duration(seconds: clampedSeconds));
       final startDay = DateTime(startTs.year, startTs.month, startTs.day);
       if (startDay == today) {
@@ -198,9 +200,11 @@ class ListeningStatsTracker {
           final segStart = startTs.isAfter(cursor) ? startTs : cursor;
           final segEnd = ts.isBefore(nextDay) ? ts : nextDay;
           final segSeconds = segEnd.difference(segStart).inSeconds;
-          if (segSeconds > 0 && !cursor.isBefore(cutoff)) {
+          if (segSeconds > 0) {
             final applied = segSeconds.clamp(0, remaining);
-            _addToBucket(result, dayKey(cursor), seconds: applied);
+            if (!cursor.isBefore(cutoff)) {
+              _addToBucket(result, dayKey(cursor), seconds: applied);
+            }
             remaining -= applied;
           }
           cursor = nextDay;
@@ -212,7 +216,7 @@ class ListeningStatsTracker {
     }
 
     final clampedPlays = addedPlays.clamp(0, maxPlaysPerDay);
-    if (clampedPlays > 0) {
+    if (clampedPlays > 0 && !today.isBefore(cutoff)) {
       _addToBucket(result, dayKey(today), plays: clampedPlays);
     }
 
@@ -448,10 +452,12 @@ class ListeningStatsTracker {
     required String songId,
     int addedPlays = 1,
     DateTime? now,
+    DateTime? retentionDay,
   }) {
     final ts = (now ?? DateTime.now()).toLocal();
     final today = DateTime(ts.year, ts.month, ts.day);
-    final cutoff = subtractCalendarDays(today, maxRetainedDays - 1);
+    final newestDay = retentionDay == null ? today : calendarDay(retentionDay);
+    final cutoff = subtractCalendarDays(newestDay, maxRetainedDays - 1);
 
     final result = <String, Map<String, int>>{};
     if (rawBuckets != null) {
@@ -460,7 +466,7 @@ class ListeningStatsTracker {
         final parsedDate = parseDayKey(key);
         if (parsedDate == null ||
             parsedDate.isBefore(cutoff) ||
-            parsedDate.isAfter(today)) {
+            parsedDate.isAfter(newestDay)) {
           continue;
         }
         final val = entry.value;
@@ -482,7 +488,7 @@ class ListeningStatsTracker {
     }
 
     final clampedPlays = addedPlays.clamp(0, maxPlaysPerDay);
-    if (songId.isNotEmpty && clampedPlays > 0) {
+    if (songId.isNotEmpty && clampedPlays > 0 && !today.isBefore(cutoff)) {
       final todayKey = dayKey(today);
       final dayMap = result.putIfAbsent(todayKey, () => <String, int>{});
       dayMap[songId] = ((dayMap[songId] ?? 0) + clampedPlays).clamp(

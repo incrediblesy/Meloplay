@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/media/album_grouper.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 import 'package:meloplay/src/core/router/app_router.dart';
 import 'package:meloplay/src/core/services/audio/listening_stats.dart';
@@ -14,6 +13,7 @@ import 'package:meloplay/src/core/shared/layout/themed_scaffold.dart';
 import 'package:meloplay/src/core/shared/songs/song_list_tile.dart';
 import 'package:meloplay/src/core/theme/design_tokens.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';
+import 'package:meloplay/src/features/playlists/data/listening_insights.dart';
 import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
 import 'package:meloplay/src/features/playlists/presentation/widgets/listening_insights_card.dart';
 
@@ -42,14 +42,14 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
   );
   List<DailyListeningEntry> _series = const [];
   List<SongModel> _mostPlayed = const [];
-  List<({String label, int plays, ArtistModel artist})> _topArtists = const [];
-  List<({String label, String subtitle, int plays, AlbumModel album})>
-  _topAlbums = const [];
+  List<RankedArtist> _topArtists = const [];
+  List<RankedAlbum> _topAlbums = const [];
   Map<String, int> _playCounts = const {};
-  int _totalPlays = 0;
   int? _selectedBarIndex;
   StreamSubscription<void>? _statsSub;
   bool _loading = true;
+  int _loadGeneration = 0;
+  bool _clearing = false;
 
   SongRepository? get _repo {
     if (widget.repository != null) return widget.repository;
@@ -72,98 +72,36 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
   }
 
   Future<void> _loadData() async {
+    final generation = ++_loadGeneration;
     final repo = _repo;
     if (repo == null) {
       if (mounted) setState(() => _loading = false);
       return;
     }
     try {
-      final summary = repo.getListeningStats(_period);
-      final previousSummary = repo.getPreviousPeriodListeningStats(_period);
-      final series = repo.getListeningDailySeries(_period);
-      final periodCounts = repo.getSongPlayCountsForPeriod(_period);
-      final allPlayed = await repo.getMostPlayedSongsForPeriod(
-        _period,
-        limit: 50,
-      );
-      final mostPlayed = allPlayed.take(10).toList();
-      final totalPlays = mostPlayed.fold<int>(
-        0,
-        (sum, s) => sum + (periodCounts[s.id.toString()] ?? 0),
-      );
-      final counts = <String, int>{
-        for (final s in allPlayed)
-          s.id.toString(): periodCounts[s.id.toString()] ?? 0,
-      };
-
-      final artistPlays = <String, int>{};
-      final artistSongs = <String, List<SongModel>>{};
-      for (final s in allPlayed) {
-        final artist = (s.artist ?? '').trim();
-        if (artist.isEmpty || artist.toLowerCase() == '<unknown>') continue;
-        final c = counts[s.id.toString()] ?? 0;
-        if (c > 0) {
-          artistPlays[artist] = (artistPlays[artist] ?? 0) + c;
-          artistSongs.putIfAbsent(artist, () => []).add(s);
-        }
-      }
-      final topArtists = artistPlays.entries.map((e) {
-        final songsForArtist = artistSongs[e.key] ?? const <SongModel>[];
-        final rep = songsForArtist.first;
-        final albumIds = songsForArtist
-            .map((s) => s.albumId)
-            .whereType<int>()
-            .toSet();
-        final model = ArtistModel({
-          '_id': rep.artistId ?? 0,
-          'artist': e.key,
-          'number_of_tracks': songsForArtist.length,
-          'number_of_albums': albumIds.length,
-        });
-        return (label: e.key, plays: e.value, artist: model);
-      }).toList()..sort((a, b) => b.plays.compareTo(a.plays));
-
-      final groupedAlbums = AlbumGrouper.group(allPlayed);
-      final topAlbums =
-          <({String label, String subtitle, int plays, AlbumModel album})>[];
-      for (final g in groupedAlbums) {
-        if (g.album.album == AlbumGrouper.unknownAlbumLabel) continue;
-        final albumPlays = g.songs.fold<int>(
-          0,
-          (sum, s) => sum + (counts[s.id.toString()] ?? 0),
-        );
-        if (albumPlays > 0) {
-          topAlbums.add((
-            label: g.album.album,
-            subtitle: g.album.artist ?? '',
-            plays: albumPlays,
-            album: g.album,
-          ));
-        }
-      }
-      topAlbums.sort((a, b) => b.plays.compareTo(a.plays));
-
-      if (!mounted) return;
+      final insights = await ListeningInsights.load(repo, _period);
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
-        _summary = summary;
-        _previousSummary = previousSummary;
-        _series = series;
-        _mostPlayed = mostPlayed;
-        _topArtists = topArtists.take(5).toList();
-        _topAlbums = topAlbums.take(5).toList();
-        _playCounts = counts;
-        _totalPlays = totalPlays;
+        _summary = insights.summary;
+        _previousSummary = insights.previousSummary;
+        _series = insights.series;
+        _mostPlayed = insights.tracks;
+        _topArtists = insights.artists;
+        _topAlbums = insights.albums;
+        _playCounts = insights.counts;
         _selectedBarIndex = null;
         _loading = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && generation == _loadGeneration) {
+        setState(() => _loading = false);
+      }
     }
   }
 
   Future<void> _confirmAndClear() async {
     final repo = _repo;
-    if (repo == null) return;
+    if (repo == null || _clearing) return;
     final l10n = AppLocalizations.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
@@ -183,10 +121,17 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    await repo.clearListeningStats();
-    if (!mounted) return;
-    AppSnackBar.show(context, l10n.tr('statsCleared'));
-    await _loadData();
+    _clearing = true;
+    try {
+      await repo.clearListeningStats();
+      if (!mounted) return;
+      AppSnackBar.show(context, l10n.tr('statsCleared'));
+      await _loadData();
+    } catch (_) {
+      if (mounted) AppSnackBar.show(context, l10n.tr('statsClearFailed'));
+    } finally {
+      _clearing = false;
+    }
   }
 
   String _formatDuration(AppLocalizations l10n, Duration d) {
@@ -214,6 +159,12 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colorScheme = Theme.of(context).colorScheme;
+    final rankingPeriod = l10n.tr(switch (_period) {
+      ListeningStatsPeriod.day => 'periodToday',
+      ListeningStatsPeriod.week => 'period7Days',
+      ListeningStatsPeriod.month => 'period30Days',
+      ListeningStatsPeriod.allTime => 'periodAllTime',
+    });
 
     return ThemedScaffold(
       title: l10n.tr('listeningInsights'),
@@ -419,7 +370,7 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
                                 ),
                               ),
                               child: Text(
-                                l10n.tr('allTimeLabel'),
+                                rankingPeriod,
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
@@ -431,19 +382,20 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         ListeningInsightsCard(
-                          songs: _mostPlayed,
-                          playCounts: _playCounts,
-                          totalPlays: _totalPlays,
+                          totalPlays: _summary.plays,
+                          duration: _summary.listeningDuration,
+                          topArtist: _topArtists.firstOrNull?.artist.artist,
+                          topAlbum: _topAlbums.firstOrNull?.album.album,
                         ),
                         if (_topArtists.isNotEmpty) ...[
                           const SizedBox(height: AppSpacing.md),
                           _RankedBreakdownCard(
                             title: l10n.tr('topArtists'),
-                            badge: l10n.tr('allTimeLabel'),
+                            badge: rankingPeriod,
                             items: _topArtists
                                 .map(
                                   (e) => (
-                                    label: e.label,
+                                    label: e.artist.artist,
                                     subtitle: '',
                                     plays: e.plays,
                                     onTap: e.artist.id > 0
@@ -461,12 +413,12 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
                           const SizedBox(height: AppSpacing.md),
                           _RankedBreakdownCard(
                             title: l10n.tr('topAlbums'),
-                            badge: l10n.tr('allTimeLabel'),
+                            badge: rankingPeriod,
                             items: _topAlbums
                                 .map(
                                   (e) => (
-                                    label: e.label,
-                                    subtitle: e.subtitle,
+                                    label: e.album.album,
+                                    subtitle: e.album.artist ?? '',
                                     plays: e.plays,
                                     onTap: () => Navigator.of(context)
                                         .pushNamed(

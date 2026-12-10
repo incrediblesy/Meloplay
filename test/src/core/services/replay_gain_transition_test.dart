@@ -4,16 +4,24 @@ import 'dart:io';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:meloplay/src/core/helpers/audio_metadata_reader.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 import 'package:meloplay/src/core/services/audio/just_audio_player.dart';
+import 'package:meloplay/src/core/services/audio/listening_stats.dart';
+import 'package:meloplay/src/core/services/storage/app_storage.dart';
+import 'package:meloplay/src/core/services/storage/backup_service.dart';
+import 'package:meloplay/src/core/services/storage/hive_box.dart';
 import 'package:meloplay/src/core/services/storage/playlist_db.dart';
+import 'package:meloplay/src/core/services/storage/storage_mutation_coordinator.dart';
 import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
 
 import '../../../helpers/fake_storage.dart';
 
 class _StubAudioPlayer implements AudioPlayer {
+  _StubAudioPlayer({this.duration = const Duration(minutes: 3)});
+
   final _indexController = StreamController<int?>.broadcast();
   final _playingController = StreamController<bool>.broadcast();
   final _processingController = StreamController<ProcessingState>.broadcast();
@@ -28,15 +36,26 @@ class _StubAudioPlayer implements AudioPlayer {
   final List<double> recordedVolumes = [];
   int? _currentIndex;
   bool _playing = false;
-  final ProcessingState _processingState = ProcessingState.ready;
+  ProcessingState _processingState = ProcessingState.ready;
   LoopMode _loopMode = LoopMode.off;
   bool _shuffle = false;
-  final Duration _position = Duration.zero;
+  Duration _position = Duration.zero;
   List<IndexedAudioSource> _sources = const [];
 
   void emitIndex(int? index) {
     _currentIndex = index;
     _indexController.add(index);
+  }
+
+  void emitPosition(Duration position) {
+    _position = position;
+    _positionController.add(position);
+  }
+
+  void emitPlayback({required bool playing, required ProcessingState state}) {
+    _playing = playing;
+    _processingState = state;
+    _processingController.add(state);
   }
 
   @override
@@ -81,7 +100,7 @@ class _StubAudioPlayer implements AudioPlayer {
   @override
   double get speed => 1.0;
   @override
-  Duration? get duration => const Duration(minutes: 3);
+  final Duration duration;
   @override
   List<IndexedAudioSource> get sequence => _sources;
   @override
@@ -121,7 +140,7 @@ class _StubAudioPlayer implements AudioPlayer {
   }) async {
     _sources = children.whereType<IndexedAudioSource>().toList();
     _currentIndex = initialIndex;
-    return const Duration(minutes: 3);
+    return duration;
   }
 
   @override
@@ -157,6 +176,45 @@ class _StubAudioPlayer implements AudioPlayer {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _PlaybackFaultStorage extends HiveAppStorage {
+  _PlaybackFaultStorage(super.box, {required this.interruptWrites});
+
+  final bool interruptWrites;
+  final activityIds = <String>[];
+  bool _writesInterrupted = false;
+  bool _lostAcknowledgement = false;
+
+  @override
+  Future<void> setValue(String key, dynamic value) async {
+    if (_writesInterrupted ||
+        (interruptWrites && key == HiveBox.dailySongPlaysKey)) {
+      _writesInterrupted = true;
+      throw StateError('Storage interrupted');
+    }
+    if (key == HiveBox.pendingPlaybackJournalKey && value is Map) {
+      activityIds.add(
+        value.keys
+            .whereType<String>()
+            .singleWhere((key) => key.startsWith(HiveBox.playbackReceiptPrefix))
+            .substring(HiveBox.playbackReceiptPrefix.length),
+      );
+    }
+    await super.setValue(key, value);
+  }
+
+  @override
+  Future<void> deleteValue(String key) async {
+    if (_writesInterrupted) throw StateError('Storage interrupted');
+    await super.deleteValue(key);
+    if (!interruptWrites &&
+        !_lostAcknowledgement &&
+        key == HiveBox.pendingPlaybackJournalKey) {
+      _lostAcknowledgement = true;
+      throw StateError('Commit acknowledgement lost');
+    }
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -166,6 +224,146 @@ void main() {
           const MethodChannel('plugins.flutter.io/path_provider'),
           (call) async => Directory.systemTemp.path,
         );
+  });
+
+  group('Player playback accounting with Hive', () {
+    for (final interrupted in [false, true]) {
+      test(
+        interrupted
+            ? 'startup replays a partially persisted player activity after Hive reopens'
+            : 'acknowledgement loss retries the same activity without merging the next play',
+        () async {
+          final dir = await Directory.systemTemp.createTemp(
+            'meloplay_accounting',
+          );
+          Hive.init(dir.path);
+          const boxName = 'playback_activity';
+          final coordinator = StorageMutationCoordinator();
+          final playlistBox = await Hive.openBox<dynamic>(
+            'accounting_playlists',
+          );
+          final songsBox = await Hive.openBox<dynamic>(
+            'accounting_playlist_songs',
+          );
+          final db = PlaylistDB.forTesting(
+            playlistsBox: playlistBox,
+            playlistSongsBox: songsBox,
+            coordinator: coordinator,
+          );
+          var box = await Hive.openBox<dynamic>(boxName);
+          final storage = _PlaybackFaultStorage(
+            box,
+            interruptWrites: interrupted,
+          );
+          final repo = SongRepository(
+            storage: storage,
+            audioQuery: MediaLibrary(),
+            playlistDb: db,
+            coordinator: coordinator,
+          );
+          final calendar = DateTime(2026, 12, 10, 12);
+          var elapsed = Duration.zero;
+          final stub = _StubAudioPlayer(duration: const Duration(seconds: 8));
+          final player = JustAudioPlayer(
+            storage: storage,
+            songRepository: repo,
+            player: stub,
+            accountingMonotonicNow: () => elapsed,
+            accountingCalendarNow: () => calendar.add(elapsed),
+          );
+          addTearDown(() async {
+            if (box.isOpen) await box.close();
+            await playlistBox.close();
+            await songsBox.close();
+            await dir.delete(recursive: true);
+          });
+          await player.init();
+          await player.load(const MediaItem(id: '1', title: 'A'), [
+            SongModel({'_id': 1, 'title': 'A', '_uri': 'file:///a.mp3'}),
+          ], play: false);
+
+          Future<void> playSegment() async {
+            stub.emitPosition(Duration.zero);
+            stub.emitPlayback(playing: true, state: ProcessingState.ready);
+            await Future<void>.delayed(Duration.zero);
+            elapsed += const Duration(seconds: 2);
+            stub.emitPosition(const Duration(seconds: 2));
+            await Future<void>.delayed(Duration.zero);
+            elapsed += const Duration(seconds: 2);
+            stub.emitPlayback(playing: true, state: ProcessingState.completed);
+            await Future<void>.delayed(Duration.zero);
+            await coordinator.runExclusive(() async {});
+            await Future<void>.delayed(Duration.zero);
+          }
+
+          await playSegment();
+          final submitted = storage.activityIds.single;
+          if (interrupted) {
+            expect(box.get(HiveBox.pendingPlaybackJournalKey), isNotNull);
+            expect(box.get(HiveBox.playCountsKey), {'1': 1});
+            expect(box.get(HiveBox.dailySongPlaysKey), isNull);
+            await player.dispose();
+            await box.close();
+            box = await Hive.openBox<dynamic>(boxName);
+            final reopened = HiveAppStorage(box);
+            final startup = BackupService(storage: reopened, playlistDb: db);
+            expect(await startup.recoverPendingRestore(), isTrue);
+            expect(await startup.recoverPendingRestore(), isFalse);
+            final restarted = SongRepository(
+              storage: reopened,
+              audioQuery: MediaLibrary(),
+              playlistDb: db,
+            );
+            await restarted.recordQualifiedPlayAndActivity(
+              songId: '1',
+              activityId: submitted,
+              addedSeconds: 4,
+              addedPlays: 1,
+              now: calendar.add(elapsed),
+            );
+            expect(restarted.getPlayCount('1'), 1);
+            expect(
+              restarted.getSongPlayCountsForPeriod(
+                ListeningStatsPeriod.day,
+                now: calendar,
+              ),
+              {'1': 1},
+            );
+            expect(
+              restarted
+                  .getListeningStats(
+                    ListeningStatsPeriod.allTime,
+                    now: calendar,
+                  )
+                  .listeningDuration,
+              const Duration(seconds: 4),
+            );
+          } else {
+            await playSegment();
+            await player.dispose();
+            expect(storage.activityIds, hasLength(2));
+            expect(storage.activityIds.last, isNot(submitted));
+            expect(repo.getPlayCount('1'), 2);
+            expect(
+              repo.getSongPlayCountsForPeriod(
+                ListeningStatsPeriod.day,
+                now: calendar,
+              ),
+              {'1': 2},
+            );
+            expect(
+              repo
+                  .getListeningStats(
+                    ListeningStatsPeriod.allTime,
+                    now: calendar,
+                  )
+                  .listeningDuration,
+              const Duration(seconds: 8),
+            );
+          }
+        },
+      );
+    }
   });
 
   group('ReplayGain transitions (E06)', () {

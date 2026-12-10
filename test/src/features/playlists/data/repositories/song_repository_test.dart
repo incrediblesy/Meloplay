@@ -191,6 +191,80 @@ void main() {
       }
     });
 
+    test('lifetime totals migrate before old buckets are pruned and survive daily clear', () async {
+      final now = DateTime.now();
+      final legacyDay = ListeningStatsTracker.dayKey(
+        DateTime(now.year, now.month, now.day - 100),
+      );
+      await storage.setValue(HiveBox.listeningStatsKey, {
+        legacyDay: {'seconds': 1240, 'plays': 7},
+      });
+      await storage.setValue(HiveBox.playCountsKey, {'1': 40});
+      await repo.recordQualifiedPlayAndActivity(
+        songId: '1',
+        addedSeconds: 30,
+        addedPlays: 1,
+        now: now,
+      );
+      expect(
+        repo.getListeningStats(ListeningStatsPeriod.week).listeningDuration,
+        const Duration(seconds: 30),
+      );
+      expect(
+        storage.getNullable<Map<dynamic, dynamic>>(HiveBox.listeningStatsKey),
+        isNot(contains(legacyDay)),
+      );
+      await repo.clearListeningStats();
+      expect(repo.getListeningStats(ListeningStatsPeriod.week).plays, 0);
+      final summary = repo.getListeningStats(ListeningStatsPeriod.allTime);
+      expect(summary.listeningDuration, const Duration(seconds: 1270));
+      expect(summary.plays, 41);
+      await repo.clearListeningStats(clearLifetimePlayCounts: true);
+      final cleared = repo.getListeningStats(ListeningStatsPeriod.allTime);
+      expect(cleared.listeningDuration, Duration.zero);
+      expect(cleared.plays, 0);
+      expect(repo.getPlayCount('1'), 0);
+    });
+
+    test(
+      'an older activity does not evict already persisted newer days',
+      () async {
+        final today = DateTime.now();
+        final yesterday = DateTime(today.year, today.month, today.day - 1, 12);
+        await repo.recordQualifiedPlayAndActivity(
+          songId: '1',
+          activityId: 'newer',
+          addedSeconds: 4,
+          addedPlays: 1,
+          now: today,
+        );
+        await repo.recordQualifiedPlayAndActivity(
+          songId: '2',
+          activityId: 'older',
+          addedSeconds: 3,
+          addedPlays: 1,
+          now: yesterday,
+        );
+        expect(
+          repo.getSongPlayCountsForPeriod(ListeningStatsPeriod.day, now: today),
+          {'1': 1},
+        );
+        expect(
+          repo.getSongPlayCountsForPeriod(
+            ListeningStatsPeriod.day,
+            now: yesterday,
+          ),
+          {'2': 1},
+        );
+        expect(
+          repo
+              .getListeningStats(ListeningStatsPeriod.week, now: today)
+              .listeningDuration,
+          const Duration(seconds: 7),
+        );
+      },
+    );
+
     test('recordQualifiedPlayAndActivity rolls back listeningStats on partial write failure and is idempotent by activityId', () async {
       final flaky = _FlakyStorage(failOnceOnKey: HiveBox.playCountsKey);
       final flakyRepo = SongRepository(

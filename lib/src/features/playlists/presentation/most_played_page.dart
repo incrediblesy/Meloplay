@@ -7,6 +7,7 @@ import 'package:meloplay/src/core/media/media_library.dart';
 import 'package:meloplay/src/core/services/audio/listening_stats.dart';
 import 'package:meloplay/src/core/shared/layout/smart_collection_scaffold.dart';
 import 'package:meloplay/src/core/shared/songs/song_list_tile.dart';
+import 'package:meloplay/src/features/playlists/data/listening_insights.dart';
 import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
 import 'package:meloplay/src/features/playlists/presentation/widgets/listening_insights_card.dart';
 
@@ -20,9 +21,9 @@ class MostPlayedPage extends StatefulWidget {
 }
 
 class _MostPlayedPageState extends State<MostPlayedPage> {
-  List<SongModel> _songs = [];
-  Map<String, int> _playCounts = const {};
-  int _totalPlays = 0;
+  ListeningInsights? _insights;
+  int _listedPlays = 0;
+  Duration _estimatedTrackTime = Duration.zero;
   bool _isLoading = true;
   ListeningStatsPeriod _statsPeriod = ListeningStatsPeriod.week;
   ListeningStatsSummary? _statsSummary;
@@ -38,18 +39,24 @@ class _MostPlayedPageState extends State<MostPlayedPage> {
   Future<void> _loadMostPlayed() async {
     try {
       final repo = _repo;
-      final songs = await repo.getMostPlayedSongs();
-      final counts = <String, int>{
-        for (final song in songs)
-          song.id.toString(): repo.getPlayCount(song.id.toString()),
-      };
-      final total = repo.getTotalPlaysForSongs(songs);
+      final insights = await ListeningInsights.load(
+        repo,
+        ListeningStatsPeriod.allTime,
+        trackLimit: 50,
+      );
       final stats = repo.getListeningStats(_statsPeriod);
+      var listedPlays = 0;
+      var estimatedMs = 0;
+      for (final song in insights.tracks) {
+        final count = insights.counts[song.id.toString()] ?? 0;
+        listedPlays += count;
+        estimatedMs += count * (song.duration ?? 0);
+      }
       if (!mounted) return;
       setState(() {
-        _songs = songs;
-        _playCounts = counts;
-        _totalPlays = total;
+        _insights = insights;
+        _listedPlays = listedPlays;
+        _estimatedTrackTime = Duration(milliseconds: estimatedMs);
         _statsSummary = stats;
         _isLoading = false;
       });
@@ -69,33 +76,39 @@ class _MostPlayedPageState extends State<MostPlayedPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final insights = _insights;
+    final songs = insights?.tracks ?? const <SongModel>[];
 
     return SmartCollectionScaffold(
       title: l10n.tr('mostPlayed'),
       icon: Icons.trending_up_rounded,
       accentColor: const Color(0xFF10B981),
-      songs: _songs,
+      songs: songs,
       isLoading: _isLoading,
       emptyTitle: l10n.tr('noListeningHistory'),
       emptySubtitle: l10n.tr('noListeningHistorySub'),
-      headerExtra: ListeningInsightsCard(
-        songs: _songs,
-        playCounts: _playCounts,
-        totalPlays: _totalPlays,
-        periodSummary:
-            _statsSummary != null &&
-                (_statsSummary!.plays > 0 ||
-                    _statsSummary!.listeningDuration > Duration.zero)
-            ? _statsSummary
-            : null,
-        selectedPeriod: _statsPeriod,
-        onPeriodChanged: _onPeriodChanged,
-      ),
+      headerExtra: insights == null
+          ? null
+          : ListeningInsightsCard(
+              totalPlays: _listedPlays,
+              duration: _estimatedTrackTime,
+              estimatedTrackTime: true,
+              topArtist: insights.artists.firstOrNull?.artist.artist,
+              topAlbum: insights.albums.firstOrNull?.album.album,
+              periodSummary:
+                  _statsSummary != null &&
+                      (_statsSummary!.plays > 0 ||
+                          _statsSummary!.listeningDuration > Duration.zero)
+                  ? _statsSummary
+                  : null,
+              selectedPeriod: _statsPeriod,
+              onPeriodChanged: _onPeriodChanged,
+            ),
       itemBuilder: (context, song, index) {
-        final plays = _playCounts[song.id.toString()] ?? 0;
+        final plays = insights?.counts[song.id.toString()] ?? 0;
         return SongListTile(
           song: song,
-          songs: _songs,
+          songs: songs,
           trailingBadge: plays > 0 ? '$plays×' : null,
         );
       },

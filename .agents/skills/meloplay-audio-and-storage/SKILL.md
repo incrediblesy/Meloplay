@@ -27,7 +27,7 @@ description: >-
 ## 3. Hive Storage, Side-Effect-Free Reads & Backup
 - Centralize all box names and keys in `HiveBox`.
 - **Never prune unavailable tracks on read**: `PlaylistDB.getPlaylistSongs` / `getPlaylistAvailability` are strictly side-effect free and preserve saved order and unavailable IDs across unmounted storage, scan filters, or transient permission issues. `PlaylistDB.getPlaylists` enumerates stored `int` keys directly instead of scanning historical counters.
-- **Safe Backup Restore**: Keep `HiveBox.backupPreferenceKeys` and `BackupService.allowedSettingsKeys` in sync. `BackupService` validates backup size, version, collection bounds, and per-key setting types/ranges (`sanitizeSettings`), supports `previewFromJson` and `BackupRestoreMode.merge` (default) vs `replace`, refuses to fall back to colliding raw IDs on cross-device mismatches, and uses compensating rollback on write failure (not an ACID transaction).
+- **Safe Backup Restore**: Accept only the current exported backup schema. Validate all sections and decode artwork before restore writes. Export only allowlisted preferences and portable user data; match file-local track references by metadata with no MediaStore ID fallback. Both Merge and Replace use the shared coordinator and a durable local rollback journal. Export-format changes must preserve on-device data during upgrades.
 
 ## 4. Verification
 - Run unit tests for `PlayCountTracker`, `PlaylistDB`, `BackupService`, `SongRepository`, `UpdateCheckService`, `ErrorLogger`, and Kotlin JVM tests (`./gradlew :app:testDebugUnitTest`) for `Mp3TagPatcher`.

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:just_audio/just_audio.dart';
 import 'package:meloplay/src/core/services/audio/listening_stats.dart';
@@ -11,11 +12,19 @@ Duration _defaultAccountingMonotonicNow() =>
 
 /// Signature for persisting qualified plays and listening duration atomically.
 typedef PersistPlaybackActivity = Future<void> Function({
+  required String activityId,
   required String songId,
   required int addedSeconds,
   required int addedPlays,
   required DateTime now,
 });
+
+final Random _activityRandom = Random.secure();
+
+String newPlaybackActivityId() => List.generate(
+  16,
+  (_) => _activityRandom.nextInt(256).toRadixString(16).padLeft(2, '0'),
+).join();
 
 /// Coordinates [PlayCountTracker] and [ListeningStatsTracker] using a single
 /// effective-playback predicate, monotonic elapsed time, stable playback
@@ -37,8 +46,6 @@ class PlaybackAccountingCoordinator {
          monotonicNow: monotonicNow ?? _defaultAccountingMonotonicNow,
        );
 
-  static const int _maxPendingSongs = 128;
-
   final PersistPlaybackActivity _onPersist;
   final void Function(Object error, StackTrace stackTrace)? _onError;
   final Duration Function() _monotonicNow;
@@ -50,13 +57,11 @@ class PlaybackAccountingCoordinator {
   String? _currentInstanceKey;
   bool _wasEffectivelyPlaying = false;
 
-  final Map<String, _PendingActivity> _pendingBySong =
-      <String, _PendingActivity>{};
+  final List<_PendingActivity> _pending = [];
   final Set<Future<void>> _inFlightPersists = <Future<void>>{};
-  int _activitySequence = 0;
 
   /// Whether there are failed activity deltas awaiting retry.
-  bool get hasPendingActivity => _pendingBySong.isNotEmpty;
+  bool get hasPendingActivity => _pending.isNotEmpty;
 
   /// Returns `true` only when the engine has a valid active track, is playing,
   /// is in [ProcessingState.ready], and is not mid-sequence-load.
@@ -282,7 +287,7 @@ class PlaybackAccountingCoordinator {
     } else {
       _playCountTracker.pause(now: monotonicTs);
     }
-    if (!dispatchedForCurrent && _pendingBySong.isNotEmpty) {
+    if (!dispatchedForCurrent) {
       _retryAllPending();
     }
   }
@@ -302,50 +307,40 @@ class PlaybackAccountingCoordinator {
     required int addedPlays,
     required DateTime now,
   }) {
-    // Also retry any previously failed entries for other songs so failed
-    // deltas never stall waiting for the same track to play again.
-    _retryAllPending(excludingSongId: songId);
-
-    final pending = _pendingBySong.remove(songId);
-    final totalSeconds = addedSeconds + (pending?.seconds ?? 0);
-    final totalPlays = addedPlays + (pending?.plays ?? 0);
-    if (totalSeconds <= 0 && totalPlays <= 0) return;
-
+    _retryAllPending();
     _submitPersist(
       _PendingActivity(
-        id: pending?.id ?? 'act_${++_activitySequence}',
+        id: newPlaybackActivityId(),
         songId: songId,
-        seconds: totalSeconds,
-        plays: totalPlays,
+        seconds: addedSeconds,
+        plays: addedPlays,
         now: now,
       ),
     );
   }
 
-  void _retryAllPending({String? excludingSongId}) {
-    if (_pendingBySong.isEmpty) return;
-    final keysToRetry = _pendingBySong.keys
-        .where((k) => k != excludingSongId)
-        .toList();
-    for (final key in keysToRetry) {
-      final entry = _pendingBySong.remove(key);
-      if (entry != null) {
-        _submitPersist(entry);
-      }
+  void _retryAllPending() {
+    final retry = List<_PendingActivity>.of(_pending);
+    _pending.clear();
+    for (final entry in retry) {
+      _submitPersist(entry);
     }
   }
 
   void _submitPersist(_PendingActivity entry) {
     late final Future<void> task;
     task =
-        _onPersist(
-              songId: entry.songId,
-              addedSeconds: entry.seconds,
-              addedPlays: entry.plays,
-              now: entry.now,
+        Future<void>.sync(
+              () => _onPersist(
+                activityId: entry.id,
+                songId: entry.songId,
+                addedSeconds: entry.seconds,
+                addedPlays: entry.plays,
+                now: entry.now,
+              ),
             )
             .catchError((Object e, StackTrace st) {
-              _requeueFailedDelta(entry);
+              _pending.add(entry);
               _onError?.call(e, st);
             })
             .whenComplete(() {
@@ -353,20 +348,6 @@ class PlaybackAccountingCoordinator {
             });
     _inFlightPersists.add(task);
     unawaited(task);
-  }
-
-  void _requeueFailedDelta(_PendingActivity failed) {
-    final existing = _pendingBySong[failed.songId];
-    if (existing == null && _pendingBySong.length >= _maxPendingSongs) {
-      _pendingBySong.remove(_pendingBySong.keys.first);
-    }
-    _pendingBySong[failed.songId] = _PendingActivity(
-      id: existing?.id ?? failed.id,
-      songId: failed.songId,
-      seconds: (existing?.seconds ?? 0) + failed.seconds,
-      plays: (existing?.plays ?? 0) + failed.plays,
-      now: failed.now,
-    );
   }
 }
 

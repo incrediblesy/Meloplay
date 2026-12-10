@@ -5,13 +5,69 @@ import 'package:meloplay/src/core/media/media_library.dart';
 import 'package:meloplay/src/core/services/audio/listening_stats.dart';
 import 'package:meloplay/src/core/services/storage/hive_box.dart';
 import 'package:meloplay/src/core/services/storage/playlist_db.dart';
+import 'package:meloplay/src/features/playlists/data/listening_insights.dart';
 import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
 import 'package:meloplay/src/features/playlists/presentation/listening_insights_page.dart';
+import 'package:meloplay/src/features/playlists/presentation/widgets/listening_insights_card.dart';
 
 import '../../../../helpers/fake_storage.dart';
 
 void main() {
   group('ListeningInsightsPage (P03)', () {
+    test(
+      'ranks complete artist and album groups before limiting tracks',
+      () async {
+        final storage = FakeAppStorage();
+        final songs = [
+          for (var id = 1; id <= 50; id++)
+            SongModel({
+              '_id': id,
+              'title': 'Hit $id',
+              'artist': id == 1 ? 'Shared Name' : 'Solo $id',
+              'artist_id': id,
+              'album': 'Shared Title',
+              'album_artist': 'Solo $id',
+              '_data': '/music/solo-$id/hit.mp3',
+            }),
+          for (var id = 51; id <= 110; id++)
+            SongModel({
+              '_id': id,
+              'title': 'Deep cut $id',
+              'artist': id.isEven ? 'Shared Name' : 'shared name',
+              'artist_id': 999,
+              'album': 'Shared Title',
+              'album_artist': 'Shared Name',
+              '_data': '/music/deep-cuts/$id.mp3',
+            }),
+        ];
+        final counts = {
+          for (var id = 1; id <= 110; id++) '$id': id <= 50 ? 3 : 2,
+        };
+        final now = DateTime.now();
+        await storage.setValue(HiveBox.playCountsKey, counts);
+        await storage.setValue(HiveBox.dailySongPlaysKey, {
+          ListeningStatsTracker.dayKey(now): counts,
+        });
+        final repo = SongRepository(
+          storage: storage,
+          audioQuery: _FakeMediaLibrary(songs),
+          playlistDb: PlaylistDB(),
+        );
+        for (final period in [
+          ListeningStatsPeriod.week,
+          ListeningStatsPeriod.allTime,
+        ]) {
+          final insights = await ListeningInsights.load(repo, period);
+          expect(insights.tracks, hasLength(10));
+          expect(insights.tracks.every((song) => song.id <= 50), isTrue);
+          expect(insights.artists.first.artist.id, 999);
+          expect(insights.artists.first.plays, 120);
+          expect(insights.albums.first.album.artist, 'Shared Name');
+          expect(insights.albums.first.plays, 120);
+        }
+      },
+    );
+
     testWidgets(
       'displays real period metrics, switches periods, and clears activity',
       (tester) async {
@@ -62,6 +118,9 @@ void main() {
 
         expect(storage.getNullable<dynamic>(HiveBox.listeningStatsKey), isNull);
         expect(storage.getNullable<dynamic>(HiveBox.dailySongPlaysKey), isNull);
+        final lifetime = repo.getListeningStats(ListeningStatsPeriod.allTime);
+        expect(lifetime.listeningDuration, const Duration(minutes: 20));
+        expect(lifetime.plays, 7);
       },
     );
 
@@ -153,6 +212,13 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Artist Legacy'), findsWidgets);
         expect(find.text('Album Legacy'), findsWidgets);
+        expect(
+          find.descendant(
+            of: find.byType(ListeningInsightsCard),
+            matching: find.text('9 min'),
+          ),
+          findsOneWidget,
+        );
       },
     );
   });

@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/media/media_library.dart';
 import 'package:meloplay/src/core/services/audio/listening_stats.dart';
 import 'package:meloplay/src/core/shared/layout/marquee_text.dart';
 import 'package:meloplay/src/core/theme/design_tokens.dart';
@@ -9,17 +8,21 @@ import 'package:meloplay/src/core/theme/theme_colors.dart';
 class ListeningInsightsCard extends StatelessWidget {
   const ListeningInsightsCard({
     super.key,
-    required this.songs,
-    required this.playCounts,
     required this.totalPlays,
+    required this.duration,
+    this.estimatedTrackTime = false,
+    this.topArtist,
+    this.topAlbum,
     this.periodSummary,
     this.selectedPeriod = ListeningStatsPeriod.week,
     this.onPeriodChanged,
   });
 
-  final List<SongModel> songs;
-  final Map<String, int> playCounts;
   final int totalPlays;
+  final Duration duration;
+  final bool estimatedTrackTime;
+  final String? topArtist;
+  final String? topAlbum;
   final ListeningStatsSummary? periodSummary;
   final ListeningStatsPeriod selectedPeriod;
   final ValueChanged<ListeningStatsPeriod>? onPeriodChanged;
@@ -34,43 +37,12 @@ class ListeningInsightsCard extends StatelessWidget {
     return '${d.inSeconds} ${l10n.tr('unitSec')}';
   }
 
-  int _weightFor(SongModel song) => playCounts[song.id.toString()] ?? 1;
-
-  String _mostPlayedValue(
-    String? Function(SongModel song) selector,
-    String fallback,
-  ) {
-    final counts = <String, int>{};
-    for (final song in songs) {
-      final v = selector(song)?.trim();
-      if (v == null || v.isEmpty || v == '<unknown>') continue;
-      counts[v] = (counts[v] ?? 0) + _weightFor(song);
-    }
-    if (counts.isEmpty) return fallback;
-    return counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
-  }
-
-  String _formatTotalDuration(AppLocalizations l10n) {
-    final totalMs = songs.fold<int>(
-      0,
-      (sum, s) => sum + ((s.duration ?? 0) * _weightFor(s)),
-    );
-    final dur = Duration(milliseconds: totalMs);
-    final h = dur.inHours;
-    final m = dur.inMinutes.remainder(60);
-    return h > 0
-        ? '$h ${l10n.tr('unitHr')} $m ${l10n.tr('unitMin')}'
-        : '$m ${l10n.tr('unitMin')}';
-  }
-
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final l10n = AppLocalizations.of(context);
     final unknownLabel = l10n.tr('unknown');
-    final topArtist = _mostPlayedValue((s) => s.artist, unknownLabel);
-    final topAlbum = _mostPlayedValue((s) => s.album, unknownLabel);
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -93,8 +65,10 @@ class ListeningInsightsCard extends StatelessWidget {
                 const SizedBox(width: AppSpacing.smMd),
                 _InsightMetric(
                   icon: Icons.schedule_rounded,
-                  label: l10n.tr('listeningTime'),
-                  value: _formatTotalDuration(l10n),
+                  label: l10n.tr(
+                    estimatedTrackTime ? 'estimatedTrackTime' : 'listeningTime',
+                  ),
+                  value: _formatPeriodDuration(l10n, duration),
                 ),
               ],
             ),
@@ -109,13 +83,13 @@ class ListeningInsightsCard extends StatelessWidget {
             _InsightRow(
               icon: Icons.person_outline_rounded,
               label: l10n.tr('topArtist'),
-              value: topArtist,
+              value: topArtist ?? unknownLabel,
             ),
             const SizedBox(height: AppSpacing.sm),
             _InsightRow(
               icon: Icons.album_outlined,
               label: l10n.tr('topAlbum'),
-              value: topAlbum,
+              value: topAlbum ?? unknownLabel,
             ),
             if (periodSummary != null && onPeriodChanged != null) ...[
               const SizedBox(height: AppSpacing.smMd),

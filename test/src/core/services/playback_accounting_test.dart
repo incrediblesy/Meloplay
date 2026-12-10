@@ -14,6 +14,7 @@ void main() {
         calendarNow: () => calendar,
         onPersist:
             ({
+              required activityId,
               required songId,
               required addedSeconds,
               required addedPlays,
@@ -123,6 +124,7 @@ void main() {
         calendarNow: () => calendar,
         onPersist:
             ({
+              required activityId,
               required songId,
               required addedSeconds,
               required addedPlays,
@@ -190,6 +192,7 @@ void main() {
         calendarNow: () => calendar,
         onPersist:
             ({
+              required activityId,
               required songId,
               required addedSeconds,
               required addedPlays,
@@ -271,6 +274,7 @@ void main() {
         calendarNow: () => calendar,
         onPersist:
             ({
+              required activityId,
               required songId,
               required addedSeconds,
               required addedPlays,
@@ -321,6 +325,7 @@ void main() {
         calendarNow: () => calendar,
         onPersist:
             ({
+              required activityId,
               required songId,
               required addedSeconds,
               required addedPlays,
@@ -383,6 +388,7 @@ void main() {
         calendarNow: () => calendar,
         onPersist:
             ({
+              required activityId,
               required songId,
               required addedSeconds,
               required addedPlays,
@@ -451,6 +457,7 @@ void main() {
         calendarNow: () => calendar,
         onPersist:
             ({
+              required activityId,
               required songId,
               required addedSeconds,
               required addedPlays,
@@ -545,6 +552,7 @@ void main() {
         calendarNow: () => calendar,
         onPersist:
             ({
+              required activityId,
               required songId,
               required addedSeconds,
               required addedPlays,

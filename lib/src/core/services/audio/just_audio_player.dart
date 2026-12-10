@@ -23,6 +23,8 @@ class JustAudioPlayer implements MusicPlayer {
     AudioPlayer? player,
     AndroidEqualizer? equalizer,
     Future<ReplayGainTags?> Function(String path)? readReplayGain,
+    Duration Function()? accountingMonotonicNow,
+    DateTime Function()? accountingCalendarNow,
   }) : _storage = storage,
        _songRepository = songRepository,
        _equalizer = equalizer ?? AndroidEqualizer(),
@@ -38,13 +40,17 @@ class JustAudioPlayer implements MusicPlayer {
       equalizer: _equalizer,
     );
     _accounting = PlaybackAccountingCoordinator(
+      monotonicNow: accountingMonotonicNow,
+      calendarNow: accountingCalendarNow,
       onPersist:
           ({
+            required activityId,
             required songId,
             required addedSeconds,
             required addedPlays,
             required now,
           }) => _songRepository.recordQualifiedPlayAndActivity(
+            activityId: activityId,
             songId: songId,
             addedSeconds: addedSeconds,
             addedPlays: addedPlays,

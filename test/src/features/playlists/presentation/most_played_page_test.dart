@@ -174,6 +174,7 @@ void main() {
         expect(find.text('12'), findsOneWidget);
         // Weighted listening time: 3*10 + 2*1 + 2*1 = 34 min (NOT 7 min)
         expect(find.text('34 min'), findsOneWidget);
+        expect(find.text('Estimated track time'), findsOneWidget);
         // Weighted top artist/album: Artist Alpha (10 plays > 2 plays)
         expect(find.text('Artist Alpha'), findsWidgets);
         expect(find.text('Album Alpha'), findsOneWidget);

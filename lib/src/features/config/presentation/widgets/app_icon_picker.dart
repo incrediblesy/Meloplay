@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'dart:async';
 
+import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/services/app_icon_service.dart';
+import 'package:meloplay/src/core/services/storage/storage_mutation_coordinator.dart';
 import 'package:meloplay/src/core/theme/design_tokens.dart';
 import 'package:meloplay/src/core/theme/theme_colors.dart';
 
@@ -31,7 +33,14 @@ class _AppIconPickerState extends State<AppIconPicker> {
   Future<void> _select(AppIconVariant variant) async {
     if (variant == _selected) return;
     setState(() => _selected = variant);
-    await AppIconService.setIcon(variant);
+    final coordinator = sl.isRegistered<StorageMutationCoordinator>()
+        ? sl<StorageMutationCoordinator>()
+        : null;
+    if (coordinator == null) {
+      await AppIconService.setIcon(variant);
+    } else {
+      await coordinator.runExclusive(() => AppIconService.setIcon(variant));
+    }
   }
 
   static List<Color> _gradientFor(AppIconVariant variant) {

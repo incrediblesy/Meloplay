@@ -4,8 +4,11 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/services/audio/listening_stats.dart';
+import 'package:meloplay/src/core/services/audio/playback_accounting.dart';
 import 'package:meloplay/src/core/services/storage/app_storage.dart';
 import 'package:meloplay/src/core/services/storage/hive_box.dart';
+import 'package:meloplay/src/core/services/storage/listening_history_storage.dart';
+import 'package:meloplay/src/core/services/storage/playback_activity_transaction.dart';
 import 'package:meloplay/src/core/services/storage/playlist_db.dart';
 import 'package:meloplay/src/core/services/storage/storage_mutation_coordinator.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
@@ -16,7 +19,9 @@ class SongRepository {
     required this._audioQuery,
     required this._playlistDb,
     StorageMutationCoordinator? coordinator,
-  }) : _coordinator =
+  }) : _activity = PlaybackActivityTransaction(_storage),
+       _history = ListeningHistoryStorage(_storage),
+       _coordinator =
            coordinator ??
            (sl.isRegistered<StorageMutationCoordinator>()
                ? sl<StorageMutationCoordinator>()
@@ -28,13 +33,18 @@ class SongRepository {
   final MediaLibrary _audioQuery;
   final PlaylistDB _playlistDb;
   final StorageMutationCoordinator _coordinator;
+  final PlaybackActivityTransaction _activity;
+  final ListeningHistoryStorage _history;
   final StreamController<Set<String>> _favoritesController =
       StreamController<Set<String>>.broadcast();
   final StreamController<void> _statsController =
       StreamController<void>.broadcast();
 
   Future<T> _runSerializedMutation<T>(Future<T> Function() op) =>
-      _coordinator.runExclusive(op);
+      _coordinator.runExclusive(() async {
+        if (await _activity.recover()) _statsController.add(null);
+        return op();
+      });
 
   Stream<Set<String>> get favoritesStream => _favoritesController.stream;
   Stream<void> get statsStream => _statsController.stream;
@@ -93,7 +103,7 @@ class SongRepository {
     final favoriteIds = _getFavoriteIds();
     if (favoriteIds.isEmpty) return [];
 
-    final allSongs = await _getAllSongs();
+    final allSongs = await getLibrarySongs();
     return allSongs
         .where((song) => favoriteIds.contains(song.id.toString()))
         .toList();
@@ -119,7 +129,7 @@ class SongRepository {
     final recentIds = _getRecentIds();
     if (recentIds.isEmpty) return [];
 
-    final allSongs = await _getAllSongs();
+    final allSongs = await getLibrarySongs();
     final songs = allSongs
         .where((song) => recentIds.contains(song.id.toString()))
         .toList();
@@ -155,168 +165,84 @@ class SongRepository {
     int addedSeconds = 0,
     int addedPlays = 0,
     DateTime? now,
-  }) => _runSerializedMutation(() async {
-    if (addedSeconds <= 0 && addedPlays <= 0) return;
-    await _recordListeningActivityUnlocked(
-      addedSeconds: addedSeconds,
-      addedPlays: addedPlays,
-      now: now,
-    );
-    _statsController.add(null);
-  });
+  }) => _recordActivity(
+    addedSeconds: addedSeconds,
+    addedPlays: addedPlays,
+    now: now,
+  );
 
-  final Set<String> _committedActivityIds = <String>{};
-  static const int _maxCommittedActivityIds = 256;
-
-  /// Atomically (under the shared mutation coordinator) updates both the
-  /// daily listening stats bucket and, when [addedPlays] > 0, the per-song
-  /// play count so counted plays and period totals stay consistent.
-  ///
-  /// Idempotent when [activityId] is supplied: duplicate retries after a
-  /// completed commit are ignored, and if the second write (`playCountsKey`)
-  /// fails after the first write (`listeningStatsKey`) succeeds, the first
-  /// write is rolled back before rethrowing so retries never duplicate stats.
+  /// Records a qualified play and its listening time under a durable receipt.
   Future<void> recordQualifiedPlayAndActivity({
     required String songId,
     int addedSeconds = 0,
     int addedPlays = 0,
     DateTime? now,
     String? activityId,
-  }) => _runSerializedMutation(() async {
-    if (addedSeconds <= 0 && addedPlays <= 0) return;
-    if (activityId != null && _committedActivityIds.contains(activityId)) {
-      return;
-    }
+  }) => _recordActivity(
+    songId: songId,
+    addedSeconds: addedSeconds,
+    addedPlays: addedPlays,
+    now: now,
+    activityId: activityId ?? newPlaybackActivityId(),
+  );
 
-    final previousStatsRaw = _storage.getNullable<dynamic>(
-      HiveBox.listeningStatsKey,
-    );
-    final previousStatsSnapshot = previousStatsRaw is Map
-        ? _deepCopyStatsMap(previousStatsRaw)
-        : previousStatsRaw;
-    final previousPlayCountsRaw = _storage.getNullable<dynamic>(
-      HiveBox.playCountsKey,
-    );
-    final previousPlayCountsSnapshot = previousPlayCountsRaw is Map
-        ? _deepCopyStatsMap(previousPlayCountsRaw)
-        : previousPlayCountsRaw;
-    final previousDailySongPlaysRaw = _storage.getNullable<dynamic>(
-      HiveBox.dailySongPlaysKey,
-    );
-    final previousDailySongPlaysSnapshot = previousDailySongPlaysRaw is Map
-        ? _deepCopyStatsMap(previousDailySongPlaysRaw)
-        : previousDailySongPlaysRaw;
-
-    await _recordListeningActivityUnlocked(
-      addedSeconds: addedSeconds,
-      addedPlays: addedPlays,
-      now: now,
-    );
-
-    if (addedPlays > 0) {
-      try {
-        final counts = _getPlayCountsMap();
-        counts[songId] = (counts[songId] ?? 0) + addedPlays;
-        await _storage.setValue(HiveBox.playCountsKey, counts);
-
-        final rawDailySongPlays = _storage.getNullable<Map<dynamic, dynamic>>(
-          HiveBox.dailySongPlaysKey,
-        );
-        final updatedDailySongPlays =
-            ListeningStatsTracker.recordSongPlaysIntoDailyBuckets(
-              rawDailySongPlays,
-              songId: songId,
-              addedPlays: addedPlays,
-              now: now,
-            );
-        await _storage.setValue(
-          HiveBox.dailySongPlaysKey,
-          updatedDailySongPlays,
-        );
-      } catch (_) {
-        // Roll back all partially written stats keys so a subsequent retry
-        // never duplicates seconds or plays.
-        if (previousStatsSnapshot == null) {
-          await _storage.deleteValue(HiveBox.listeningStatsKey);
-        } else {
-          await _storage.setValue(
-            HiveBox.listeningStatsKey,
-            previousStatsSnapshot,
-          );
-        }
-        if (previousPlayCountsSnapshot == null) {
-          await _storage.deleteValue(HiveBox.playCountsKey);
-        } else {
-          await _storage.setValue(
-            HiveBox.playCountsKey,
-            previousPlayCountsSnapshot,
-          );
-        }
-        if (previousDailySongPlaysSnapshot == null) {
-          await _storage.deleteValue(HiveBox.dailySongPlaysKey);
-        } else {
-          await _storage.setValue(
-            HiveBox.dailySongPlaysKey,
-            previousDailySongPlaysSnapshot,
-          );
-        }
-        rethrow;
-      }
-    }
-
-    if (activityId != null) {
-      if (_committedActivityIds.length >= _maxCommittedActivityIds) {
-        _committedActivityIds.remove(_committedActivityIds.first);
-      }
-      _committedActivityIds.add(activityId);
-    }
-    _statsController.add(null);
-  });
-
-  static Map<String, dynamic> _deepCopyStatsMap(Map<dynamic, dynamic> raw) {
-    final copy = <String, dynamic>{};
-    raw.forEach((k, v) {
-      copy[k.toString()] = v is Map ? _deepCopyStatsMap(v) : v;
-    });
-    return copy;
-  }
-
-  Future<void> _recordListeningActivityUnlocked({
+  Future<void> _recordActivity({
+    String? songId,
     required int addedSeconds,
     required int addedPlays,
     DateTime? now,
-  }) async {
-    final raw = _storage.getNullable<Map<dynamic, dynamic>>(
-      HiveBox.listeningStatsKey,
-    );
-    final updated = ListeningStatsTracker.recordIntoBuckets(
-      raw,
-      addedSeconds: addedSeconds,
-      addedPlays: addedPlays,
-      now: now,
-    );
-    await _storage.setValue(HiveBox.listeningStatsKey, updated);
-  }
+    String? activityId,
+  }) => _runSerializedMutation(() async {
+    if (addedSeconds <= 0 && addedPlays <= 0) return;
+    if (activityId != null && _activity.hasReceipt(activityId)) return;
+    final timestamp = now ?? DateTime.now();
+    final retentionDay = _history.retentionDay(timestamp);
+    final lifetime = _history.lifetime(now: retentionDay);
+    final values = <String, Object?>{
+      HiveBox.listeningStatsKey: ListeningStatsTracker.recordIntoBuckets(
+        _history.daily,
+        addedSeconds: addedSeconds,
+        addedPlays: addedPlays,
+        now: timestamp,
+        retentionDay: retentionDay,
+      ),
+      HiveBox.lifetimeListeningSecondsKey:
+          lifetime.seconds +
+          addedSeconds.clamp(0, ListeningStatsTracker.maxSecondsPerDay),
+      HiveBox.lifetimeListeningPlaysKey:
+          lifetime.plays +
+          addedPlays.clamp(0, ListeningStatsTracker.maxPlaysPerDay),
+    };
+    if (songId != null && addedPlays > 0) {
+      final counts = _getPlayCountsMap();
+      counts[songId] = (counts[songId] ?? 0) + addedPlays;
+      values[HiveBox.playCountsKey] = counts;
+      values[HiveBox.dailySongPlaysKey] =
+          ListeningStatsTracker.recordSongPlaysIntoDailyBuckets(
+            _history.dailySongPlays,
+            songId: songId,
+            addedPlays: addedPlays,
+            now: timestamp,
+            retentionDay: retentionDay,
+          );
+    }
+    await _activity.commit(values, activityId: activityId);
+    _statsController.add(null);
+  });
 
   ListeningStatsSummary getListeningStats(
     ListeningStatsPeriod period, {
     DateTime? now,
   }) {
-    final raw = _storage.getNullable<Map<dynamic, dynamic>>(
-      HiveBox.listeningStatsKey,
-    );
-    final summary = ListeningStatsTracker.summarize(raw, period, now: now);
     if (period == ListeningStatsPeriod.allTime) {
-      final lifetimePlays = getTotalPlays();
-      if (lifetimePlays > summary.plays) {
-        return ListeningStatsSummary(
-          period: period,
-          listeningDuration: summary.listeningDuration,
-          plays: lifetimePlays,
-        );
-      }
+      final lifetime = _history.lifetime(now: now);
+      return ListeningStatsSummary(
+        period: period,
+        listeningDuration: Duration(seconds: lifetime.seconds),
+        plays: lifetime.plays,
+      );
     }
-    return summary;
+    return ListeningStatsTracker.summarize(_history.daily, period, now: now);
   }
 
   ListeningStatsSummary getPreviousPeriodListeningStats(
@@ -343,14 +269,19 @@ class SongRepository {
     bool clearLifetimePlayCounts = false,
     bool clearRecentlyPlayed = false,
   }) => _runSerializedMutation(() async {
-    await _storage.deleteValue(HiveBox.listeningStatsKey);
-    await _storage.deleteValue(HiveBox.dailySongPlaysKey);
-    if (clearLifetimePlayCounts) {
-      await _storage.setValue(HiveBox.playCountsKey, <String, int>{});
-    }
-    if (clearRecentlyPlayed) {
-      await _storage.setValue(HiveBox.recentlyPlayedSongsKey, <String>[]);
-    }
+    final lifetime = _history.lifetime();
+    await _activity.commit({
+      HiveBox.listeningStatsKey: null,
+      HiveBox.dailySongPlaysKey: null,
+      HiveBox.lifetimeListeningSecondsKey: clearLifetimePlayCounts
+          ? 0
+          : lifetime.seconds,
+      HiveBox.lifetimeListeningPlaysKey: clearLifetimePlayCounts
+          ? 0
+          : lifetime.plays,
+      if (clearLifetimePlayCounts) HiveBox.playCountsKey: <String, int>{},
+      if (clearRecentlyPlayed) HiveBox.recentlyPlayedSongsKey: <String>[],
+    });
     _statsController.add(null);
   });
 
@@ -371,7 +302,10 @@ class SongRepository {
       _runSerializedMutation(() async {
         final counts = _getPlayCountsMap();
         counts[songId] = (counts[songId] ?? 0) + 1;
-        await _storage.setValue(HiveBox.playCountsKey, counts);
+        await _activity.commit({
+          HiveBox.playCountsKey: counts,
+          HiveBox.lifetimeListeningPlaysKey: _history.lifetime().plays + 1,
+        });
         _statsController.add(null);
       });
 
@@ -415,7 +349,7 @@ class SongRepository {
     final counts = getSongPlayCountsForPeriod(period, now: now);
     if (counts.isEmpty) return [];
 
-    final allSongs = await _getAllSongs();
+    final allSongs = await getLibrarySongs();
     final songsWithCount = <MapEntry<SongModel, int>>[];
 
     for (final song in allSongs) {
@@ -433,7 +367,7 @@ class SongRepository {
     final counts = _getPlayCountsMap();
     if (counts.isEmpty) return [];
 
-    final allSongs = await _getAllSongs();
+    final allSongs = await getLibrarySongs();
     final played = allSongs
         .where((song) => (counts[song.id.toString()] ?? 0) > 0)
         .toList();
@@ -486,7 +420,10 @@ class SongRepository {
 
       final counts = _getPlayCountsMap();
       if (counts.remove(songIdStr) != null) {
-        await _storage.setValue(HiveBox.playCountsKey, counts);
+        await _activity.commit({
+          HiveBox.playCountsKey: counts,
+          HiveBox.lifetimeListeningPlaysKey: _history.lifetime().plays,
+        });
       }
 
       final rawDailySongPlays = _storage.getNullable<Map<dynamic, dynamic>>(
@@ -524,9 +461,7 @@ class SongRepository {
     return recents.map((e) => e.toString()).toList();
   }
 
-  Future<List<SongModel>> _getAllSongs() async {
-    return await _audioQuery.querySongs();
-  }
+  Future<List<SongModel>> getLibrarySongs() => _audioQuery.querySongs();
 
   // ==================== UTILITY ====================
 
@@ -541,8 +476,13 @@ class SongRepository {
   Future<void> clearAll() => _runSerializedMutation(() async {
     await _storage.setValue(HiveBox.favoriteSongsKey, <String>[]);
     await _storage.setValue(HiveBox.recentlyPlayedSongsKey, <String>[]);
-    await _storage.setValue(HiveBox.playCountsKey, <String, int>{});
-    await _storage.deleteValue(HiveBox.dailySongPlaysKey);
+    await _activity.commit({
+      HiveBox.playCountsKey: <String, int>{},
+      HiveBox.dailySongPlaysKey: null,
+      HiveBox.listeningStatsKey: null,
+      HiveBox.lifetimeListeningSecondsKey: 0,
+      HiveBox.lifetimeListeningPlaysKey: 0,
+    });
     _favoritesController.add(<String>{});
     _statsController.add(null);
   });

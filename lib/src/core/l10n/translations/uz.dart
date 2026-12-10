@@ -261,6 +261,8 @@ const Map<String, String> uzTranslations = {
   'couldNotDeleteSong': 'Qo‘shiqni o‘chirib bo‘lmadi',
   'backupExportFailed': 'Zaxira eksporti amalga oshmadi',
   'invalidBackup': 'Noto‘g‘ri zaxira nusxasi',
+  'unsupportedBackupVersion': 'Zaxira nusxasining bu versiyasi qo‘llab-quvvatlanmaydi. Faqat amaldagi formatda eksport qilingan nusxalarni tiklash mumkin.',
+  'backupTooLarge': 'Bu zaxira nusxasi 32 MB chegarasidan oshgan.',
   'created': 'Yaratildi',
   'importM3uSub':
       'Mahalliy .m3u fayl yo‘lini kiriting yoki matnini joylashtiring',
@@ -308,7 +310,7 @@ const Map<String, String> uzTranslations = {
   'restoreBackupHint': '{"version": 1, ...} yoki /storage/emulated/0/...',
   'mergeBackup': 'Birlashtirish',
   'replaceBackup': 'Almashtirish',
-  'replaceBackupConfirm': 'Bu mavjud sevimlilar, ijro sonlari va pleylistlarni zaxira nusxasi bilan almashtiradi. Qurilmadagi audio fayllar o‘chirilmaydi.',
+  'replaceBackupConfirm': 'Zaxira nusxasi sevimlilar, pleylistlar, tinglash tarixi, maxsus qo‘shiq matnlari va sozlamalarni almashtiradi. Mos kelmagan treklar o‘tkazib yuboriladi, audio fayllar saqlanadi.',
   'backupPreviewSummary':
       '{playlists} pleylist • {favorites} sevimli • {unmatched} topilmadi',
   'checkingForUpdates': 'Yangilanishlar tekshirilmoqda...',
@@ -390,8 +392,10 @@ const Map<String, String> uzTranslations = {
   'noListeningActivityYet':
       'Musiqa tinglaganingizda faoliyat shu yerda ko‘rinadi.',
   'clearStats': 'Faoliyatni tozalash',
-  'clearStatsConfirm': 'Kunlik tinglash tarixi tozalansinmi? Audio fayllar va pleylistlarga ta’sir qilmaydi.',
+  'clearStatsConfirm': 'Kunlik tinglash tarixi tozalansinmi? Barcha vaqt natijalari, treklar ijro soni, yaqinda tinglangan treklar va pleylistlar saqlanadi.',
   'statsCleared': 'Tinglash faoliyati tozalandi',
+  'statsClearFailed': 'Tinglash faoliyatini tozalab bo‘lmadi',
+  'estimatedTrackTime': 'Treklarning taxminiy vaqti',
   'viewInsights': 'Batafsil',
   'pinnedPlaylists': 'Qadalgan pleylistlar',
   'pinPlaylist': 'Bosh sahifaga qadash',

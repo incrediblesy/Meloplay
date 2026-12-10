@@ -15,9 +15,10 @@ class NativeFilePicker {
     'com.sy.meloplay/file_picker',
   );
 
-  static Future<PickedTextFile?> pickTextFile() async {
+  static Future<PickedTextFile?> pickTextFile({int? maxBytes}) async {
     final result = await _channel.invokeMapMethod<String, dynamic>(
       'pickTextFile',
+      maxBytes == null ? null : {'maxBytes': maxBytes},
     );
     if (result == null) return null;
     final content = result['content'] as String?;

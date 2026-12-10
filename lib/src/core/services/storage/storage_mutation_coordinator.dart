@@ -11,15 +11,16 @@ import 'dart:async';
 class StorageMutationCoordinator {
   final Object _zoneToken = Object();
   Future<void> _tail = Future<void>.value();
-  int _activeCount = 0;
+  Object? _activeTransaction;
 
   /// Whether an exclusive transaction is currently executing on this
   /// coordinator.
-  bool get isLocked => _activeCount > 0;
+  bool get isLocked => _activeTransaction != null;
 
   /// Whether the current execution [Zone] is already inside an exclusive
   /// transaction on this coordinator.
-  bool get isInCurrentZone => Zone.current[_zoneToken] == true;
+  bool get isInCurrentZone =>
+      isLocked && identical(Zone.current[_zoneToken], _activeTransaction);
 
   /// Runs [action] exclusively in FIFO order.
   ///
@@ -27,7 +28,7 @@ class StorageMutationCoordinator {
   /// Re-entrant calls from inside an active transaction on this coordinator
   /// throw [StateError] to prevent deadlocks.
   Future<T> runExclusive<T>(Future<T> Function() action) {
-    if (Zone.current[_zoneToken] == true) {
+    if (isInCurrentZone) {
       throw StateError(
         'Re-entrant StorageMutationCoordinator.runExclusive call detected; '
         'use unlocked internal helpers inside a transaction.',
@@ -40,17 +41,18 @@ class StorageMutationCoordinator {
 
     final result = Completer<T>();
     previous.whenComplete(() async {
-      _activeCount++;
+      final transaction = Object();
+      _activeTransaction = transaction;
       try {
         final value = await runZoned<Future<T>>(
           action,
-          zoneValues: <Object, Object?>{_zoneToken: true},
+          zoneValues: <Object, Object?>{_zoneToken: transaction},
         );
         result.complete(value);
       } catch (e, st) {
         result.completeError(e, st);
       } finally {
-        _activeCount--;
+        _activeTransaction = null;
         if (!done.isCompleted) {
           done.complete();
         }

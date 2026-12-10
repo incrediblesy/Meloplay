@@ -18,6 +18,10 @@ class FakeAppStorage implements AppStorage {
   }
 
   @override
+  Iterable<String> keysWithPrefix(String prefix) =>
+      _data.keys.where((key) => key.startsWith(prefix));
+
+  @override
   Future<void> setValue(String key, dynamic value) async {
     _data[key] = value;
   }

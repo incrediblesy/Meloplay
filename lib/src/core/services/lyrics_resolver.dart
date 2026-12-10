@@ -70,7 +70,8 @@ class LyricsResolver {
   final Future<List<LrcLine>> Function(String filePath) _loadSidecar;
   final Future<EmbeddedLyrics?> Function(String filePath) _loadEmbedded;
 
-  static String userOverrideKey(int songId) => 'user_lyrics_override_$songId';
+  static String userOverrideKey(int songId) =>
+      '${HiveBox.lyricsOverridePrefix}$songId';
   static String onlineCacheKey(int songId) => 'custom_lyrics_$songId';
 
   OnlineLyricsPolicy getPolicy() {

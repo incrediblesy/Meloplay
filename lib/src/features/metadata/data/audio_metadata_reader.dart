@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -8,6 +7,7 @@ import 'package:meloplay/src/features/metadata/data/metadata_byte_source.dart';
 import 'package:meloplay/src/features/metadata/data/metadata_models.dart';
 import 'package:meloplay/src/features/metadata/data/vorbis_comment_parser.dart';
 import 'package:meloplay/src/features/metadata/data/mp4_metadata_parser.dart';
+import 'package:meloplay/src/features/metadata/data/id3_metadata_parser.dart';
 
 export 'package:meloplay/src/features/metadata/data/metadata_models.dart';
 
@@ -107,7 +107,7 @@ class AudioMetadataReader {
     if (bytes.length < 12) return const AudioEmbeddedMetadata();
     try {
       if (bytes[0] == 0x49 && bytes[1] == 0x44 && bytes[2] == 0x33) {
-        return _parseId3v2(bytes);
+        return Id3MetadataParser.parse(bytes);
       }
       if (bytes[0] == 0x66 &&
           bytes[1] == 0x4C &&
@@ -189,9 +189,9 @@ class AudioMetadataReader {
         final payload = await source.readAt(pos, frameSize);
         if (payload.length == frameSize) {
           if (id == 'SYLT' && syncedLines.isEmpty) {
-            syncedLines = _parseSyltFrame(payload);
+            syncedLines = Id3MetadataParser.parseSyltFrame(payload);
           } else if (id == 'USLT' && plainLyrics == null) {
-            final text = _parseUsltFrame(payload);
+            final text = Id3MetadataParser.parseUsltFrame(payload);
             if (text != null && text.trim().isNotEmpty) {
               final parsedLrc = LrcParser.parse(text);
               if (parsedLrc.isNotEmpty && syncedLines.isEmpty) {
@@ -201,7 +201,7 @@ class AudioMetadataReader {
               }
             }
           } else if (id == 'TXXX') {
-            final kv = _parseTxxxFrame(payload);
+            final kv = Id3MetadataParser.parseTxxxFrame(payload);
             if (kv != null) {
               final key = kv.$1.trim().toUpperCase();
               final val = kv.$2.trim();
@@ -260,203 +260,6 @@ class AudioMetadataReader {
   }
 
   // ==================== MP3 ID3v2.3 / ID3v2.4 ====================
-
-  static AudioEmbeddedMetadata _parseId3v2(Uint8List bytes) {
-    final major = bytes[3];
-    if (major != 3 && major != 4) return const AudioEmbeddedMetadata();
-    final flags = bytes[5];
-    final unsync = (flags & 0x80) != 0;
-    if (unsync) return const AudioEmbeddedMetadata();
-
-    final tagSize = _readSyncSafeInt(bytes, 6);
-    if (tagSize <= 0) return const AudioEmbeddedMetadata();
-    final tagEnd = math.min(bytes.length, 10 + tagSize);
-
-    var pos = 10;
-    if ((flags & 0x40) != 0) {
-      if (pos + 4 > tagEnd) return const AudioEmbeddedMetadata();
-      final extSize = major == 4
-          ? _readSyncSafeInt(bytes, pos)
-          : _readBigEndianInt(bytes, pos);
-      pos += major == 4 ? extSize : (4 + extSize);
-    }
-
-    List<LrcLine> syncedLines = const [];
-    String? plainLyrics;
-    double? trackGain;
-    double? trackPeak;
-    double? albumGain;
-    double? albumPeak;
-
-    var frameCount = 0;
-    while (pos + 10 <= tagEnd && frameCount < maxItems) {
-      if (bytes[pos] == 0) break; // Padding
-      final id = String.fromCharCodes(bytes.sublist(pos, pos + 4));
-      final frameSize = major == 4
-          ? _readSyncSafeInt(bytes, pos + 4)
-          : _readBigEndianInt(bytes, pos + 4);
-      final flag2 = bytes[pos + 9];
-      pos += 10;
-      if (frameSize <= 0 || pos + frameSize > tagEnd) break;
-      frameCount++;
-
-      // Skip compressed/encrypted/unsynchronized frames.
-      if ((flag2 & 0x0E) == 0 && frameSize <= maxLyricsBytes) {
-        final payload = bytes.sublist(pos, pos + frameSize);
-        if (id == 'SYLT' && syncedLines.isEmpty) {
-          syncedLines = _parseSyltFrame(payload);
-        } else if (id == 'USLT' && plainLyrics == null) {
-          final text = _parseUsltFrame(payload);
-          if (text != null && text.trim().isNotEmpty) {
-            final parsedLrc = LrcParser.parse(text);
-            if (parsedLrc.isNotEmpty && syncedLines.isEmpty) {
-              syncedLines = parsedLrc;
-            } else {
-              plainLyrics = text.trim();
-            }
-          }
-        } else if (id == 'TXXX') {
-          final kv = _parseTxxxFrame(payload);
-          if (kv != null) {
-            final key = kv.$1.trim().toUpperCase();
-            final val = kv.$2.trim();
-            if (key == 'REPLAYGAIN_TRACK_GAIN') {
-              trackGain ??= _parseGainDb(val);
-            } else if (key == 'REPLAYGAIN_TRACK_PEAK') {
-              trackPeak ??= _parsePeak(val);
-            } else if (key == 'REPLAYGAIN_ALBUM_GAIN') {
-              albumGain ??= _parseGainDb(val);
-            } else if (key == 'REPLAYGAIN_ALBUM_PEAK') {
-              albumPeak ??= _parsePeak(val);
-            }
-          }
-        }
-      }
-      pos += frameSize;
-    }
-
-    return _buildMetadata(
-      syncedLines: syncedLines,
-      plainLyrics: plainLyrics,
-      trackGain: trackGain,
-      trackPeak: trackPeak,
-      albumGain: albumGain,
-      albumPeak: albumPeak,
-    );
-  }
-
-  static String? _parseUsltFrame(Uint8List payload) {
-    if (payload.length < 5) return null;
-    final encoding = payload[0];
-    // Skip encoding (1 byte) + language (3 bytes).
-    final descEnd = _findStringTerminator(payload, 4, encoding);
-    if (descEnd < 0) return null;
-    final textStart = descEnd + _terminatorWidth(encoding);
-    if (textStart >= payload.length) return null;
-    return _decodeId3String(payload.sublist(textStart), encoding);
-  }
-
-  static List<LrcLine> _parseSyltFrame(Uint8List payload) {
-    // encoding (1) + lang (3) + timestamp format (1) + content type (1)
-    if (payload.length < 8) return const [];
-    final encoding = payload[0];
-    final timeFormat = payload[4]; // 2 = milliseconds
-    if (timeFormat != 2) return const [];
-    final descEnd = _findStringTerminator(payload, 6, encoding);
-    if (descEnd < 0) return const [];
-
-    var pos = descEnd + _terminatorWidth(encoding);
-    final lines = <LrcLine>[];
-    final termWidth = _terminatorWidth(encoding);
-
-    while (pos < payload.length && lines.length < 2000) {
-      final textEnd = _findStringTerminator(payload, pos, encoding);
-      if (textEnd < 0) break;
-      final tsPos = textEnd + termWidth;
-      if (tsPos + 4 > payload.length) break;
-      final text = _decodeId3String(
-        payload.sublist(pos, textEnd),
-        encoding,
-      ).trim();
-      final ms = _readBigEndianInt(payload, tsPos);
-      if (text.isNotEmpty && ms >= 0) {
-        lines.add(
-          LrcLine(
-            timestamp: Duration(milliseconds: ms),
-            text: text,
-          ),
-        );
-      }
-      pos = tsPos + 4;
-    }
-    lines.sort((a, b) => a.timestamp.compareTo(b.timestamp));
-    return lines;
-  }
-
-  static (String, String)? _parseTxxxFrame(Uint8List payload) {
-    if (payload.length < 3) return null;
-    final encoding = payload[0];
-    final descEnd = _findStringTerminator(payload, 1, encoding);
-    if (descEnd < 0) return null;
-    final desc = _decodeId3String(payload.sublist(1, descEnd), encoding);
-    final valStart = descEnd + _terminatorWidth(encoding);
-    if (valStart >= payload.length) return null;
-    final val = _decodeId3String(payload.sublist(valStart), encoding);
-    return (desc, val);
-  }
-
-  static int _terminatorWidth(int encoding) =>
-      (encoding == 1 || encoding == 2) ? 2 : 1;
-
-  static int _findStringTerminator(Uint8List bytes, int start, int encoding) {
-    if (encoding == 1 || encoding == 2) {
-      for (var i = start; i + 1 < bytes.length; i += 2) {
-        if (bytes[i] == 0 && bytes[i + 1] == 0) return i;
-      }
-      return -1;
-    }
-    for (var i = start; i < bytes.length; i++) {
-      if (bytes[i] == 0) return i;
-    }
-    return -1;
-  }
-
-  static String _decodeId3String(Uint8List data, int encoding) {
-    if (data.isEmpty) return '';
-    switch (encoding) {
-      case 0: // ISO-8859-1
-        return latin1.decode(data, allowInvalid: true).replaceAll('\u0000', '');
-      case 1: // UTF-16 with BOM
-        return _decodeUtf16(data, defaultBigEndian: false);
-      case 2: // UTF-16BE without BOM
-        return _decodeUtf16(data, defaultBigEndian: true);
-      case 3: // UTF-8
-      default:
-        return utf8.decode(data, allowMalformed: true).replaceAll('\u0000', '');
-    }
-  }
-
-  static String _decodeUtf16(Uint8List data, {required bool defaultBigEndian}) {
-    var offset = 0;
-    var bigEndian = defaultBigEndian;
-    if (data.length >= 2) {
-      if (data[0] == 0xFE && data[1] == 0xFF) {
-        bigEndian = true;
-        offset = 2;
-      } else if (data[0] == 0xFF && data[1] == 0xFE) {
-        bigEndian = false;
-        offset = 2;
-      }
-    }
-    final codeUnits = <int>[];
-    for (var i = offset; i + 1 < data.length; i += 2) {
-      final unit = bigEndian
-          ? ((data[i] << 8) | data[i + 1])
-          : (data[i] | (data[i + 1] << 8));
-      if (unit != 0) codeUnits.add(unit);
-    }
-    return String.fromCharCodes(codeUnits);
-  }
 
   // ==================== SHARED HELPERS ====================
 

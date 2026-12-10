@@ -5,12 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/services/audio/music_player.dart';
-import 'package:meloplay/src/core/services/storage/playlist_db.dart';
-import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
-import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
-import 'package:meloplay/src/features/playlists/presentation/most_played_page.dart';
-import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:meloplay/src/features/playback/engine/music_player.dart';
+import 'package:meloplay/src/features/playlists/data/storage/playlist_db.dart';
+import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
+import 'package:meloplay/src/features/library/data/repositories/song_repository.dart';
+import 'package:meloplay/src/features/listening_history/presentation/most_played_page.dart';
+import 'package:meloplay/src/shared/media/library/media_library.dart';
 
 import '../../../../helpers/fake_storage.dart';
 

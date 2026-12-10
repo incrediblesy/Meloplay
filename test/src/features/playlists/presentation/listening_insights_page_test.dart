@@ -1,14 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/media/media_library.dart';
-import 'package:meloplay/src/core/services/audio/listening_stats.dart';
-import 'package:meloplay/src/core/services/storage/hive_box.dart';
-import 'package:meloplay/src/core/services/storage/playlist_db.dart';
-import 'package:meloplay/src/features/playlists/data/listening_insights.dart';
-import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
-import 'package:meloplay/src/features/playlists/presentation/listening_insights_page.dart';
-import 'package:meloplay/src/features/playlists/presentation/widgets/listening_insights_card.dart';
+import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/features/listening_history/data/listening_stats.dart';
+import 'package:meloplay/src/core/storage/hive_box.dart';
+import 'package:meloplay/src/features/playlists/data/storage/playlist_db.dart';
+import 'package:meloplay/src/features/listening_history/data/listening_insights.dart';
+import 'package:meloplay/src/features/library/data/repositories/song_repository.dart';
+import 'package:meloplay/src/features/listening_history/presentation/listening_insights_page.dart';
+import 'package:meloplay/src/features/listening_history/presentation/widgets/listening_insights_card.dart';
 
 import '../../../../helpers/fake_storage.dart';
 

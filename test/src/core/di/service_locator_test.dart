@@ -1,14 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/core/di/service_locator.dart';
-import 'package:meloplay/src/core/services/storage/app_storage.dart';
-import 'package:meloplay/src/core/services/storage/backup_service.dart';
-import 'package:meloplay/src/core/services/storage/playlist_db.dart';
-import 'package:meloplay/src/core/services/storage/hive_box.dart';
-import 'package:meloplay/src/core/services/storage/storage_mutation_coordinator.dart';
-import 'package:meloplay/src/core/shared/layout/storage_recovery_gate.dart';
-import 'package:meloplay/src/core/services/audio/music_player.dart';
-import 'package:meloplay/src/features/config/bloc/locale/locale_cubit.dart';
+import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/core/storage/app_storage.dart';
+import 'package:meloplay/src/features/backup/data/backup_service.dart';
+import 'package:meloplay/src/features/playlists/data/storage/playlist_db.dart';
+import 'package:meloplay/src/core/storage/hive_box.dart';
+import 'package:meloplay/src/core/storage/storage_mutation_coordinator.dart';
+import 'package:meloplay/src/app/bootstrap/storage_recovery_gate.dart';
+import 'package:meloplay/src/features/playback/engine/music_player.dart';
+import 'package:meloplay/src/features/settings/bloc/locale/locale_cubit.dart';
 
 import '../../../helpers/fake_storage.dart';
 

@@ -1,10 +1,10 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meloplay/src/core/media/media_library.dart';
-import 'package:meloplay/src/core/services/error_logger.dart';
-import 'package:meloplay/src/core/services/update_check_service.dart';
-import 'package:meloplay/src/features/home/presentation/widgets/alphabet_scrubber.dart';
+import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
+import 'package:meloplay/src/core/updates/update_check_service.dart';
+import 'package:meloplay/src/features/library/presentation/widgets/alphabet_scrubber.dart';
 
 void main() {
   group('P0/P1/P2 Hardening Regressions', () {

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meloplay/src/core/services/storage/hive_box.dart';
-import 'package:meloplay/src/features/home/presentation/widgets/library_tabs_sheet.dart';
+import 'package:meloplay/src/core/storage/hive_box.dart';
+import 'package:meloplay/src/features/library/presentation/widgets/library_tabs_sheet.dart';
 
 import '../../../../helpers/fake_storage.dart';
 

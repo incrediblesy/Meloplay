@@ -117,7 +117,7 @@
         </receiver>
 
         <receiver
-            android:name=".MeloplayAppWidgetProvider"
+            android:name=".widget.MeloplayAppWidgetProvider"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

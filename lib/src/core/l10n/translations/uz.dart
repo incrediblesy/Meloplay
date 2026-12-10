@@ -129,6 +129,7 @@ const Map<String, String> uzTranslations = {
   'active': 'Faol',
   'bypassed': 'O‘chirilgan',
   'retry': 'Qayta urinish',
+  'playbackProgress': 'Ijro jarayoni',
   'storageRecoveryRequired': 'Meloplay saqlangan ma’lumotlarni tiklashni yakunlay olmadi. Xotiradagi ma’lumotlar himoyalangan. Davom etish uchun tiklashni qayta urinib ko‘ring.',
   'equalizerUnavailable': 'Ekvalayzer mavjud emas',
   'equalizerUnavailableSub':
@@ -237,6 +238,12 @@ const Map<String, String> uzTranslations = {
   'fileNotFound': 'Fayl topilmadi',
   'lrcFileNotFound': 'LRC fayli topilmadi',
   'queueCleared': 'Navbat tozalandi',
+  'queueClearFailed': 'Navbatni tozalab bo‘lmadi',
+  'queueRemoveFailed': 'Bu qo‘shiqni olib tashlab bo‘lmadi',
+  'undoQueueUnavailable': 'Navbat o‘zgardi; qo‘shiqni tiklab bo‘lmadi',
+  'queueBatchResult':
+      '{total} ta qo‘shiqdan {succeeded} tasi qo‘shildi: {action}',
+  'queueBatchFailed': 'Tanlangan qo‘shiqlarni navbatga qo‘shib bo‘lmadi',
   'removedFromQueue': 'Navbatdan olib tashlandi',
   'choosePlaylist': 'Pleylistni tanlang',
   'exportM3u': '.m3u eksport qilish',
@@ -384,6 +391,7 @@ const Map<String, String> uzTranslations = {
   'selectLyricsMatch': 'Mos matnni tanlash',
   'syncedLyrics': 'Sinxronlangan',
   'listeningActivity': 'Tinglash faolligi',
+  'insightsChartPoint': '{date}: {minutes} daqiqa, {plays} marta tinglangan',
   'periodToday': 'Bugun',
   'listeningInsights': 'Tinglash statistikasi',
   'period7Days': '7 kun',

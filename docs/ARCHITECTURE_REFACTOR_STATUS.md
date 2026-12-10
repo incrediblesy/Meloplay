@@ -1,0 +1,57 @@
+# Architecture Refactor Status
+
+This is the implementation ledger for the A00–A18 refactor. It describes the
+current checkout, not the aspirational target tree. Status values follow the
+refactor specification.
+
+| Task | Status | Evidence / remaining work |
+|---|---|---|
+| A00 Baseline and characterization | ALREADY VERIFIED | Starting checkout recorded as `main` / `0a559b78ade0fab7ebe8fa4ec428b0f46e093dc4`; existing UI and dependency edits were dirty. Prior full verification evidence is captured in the task handoff. |
+| A01 Approved dependencies | ALREADY VERIFIED | Hive CE fixture test, `path` adoption, MCU artwork-color extraction/cache, dependency resolution and prior Android build evidence predate this migration. Latest `flutter pub get` succeeded. Device upgrade verification remains pending. |
+| A02 Composition root and guardrails | VERIFIED | App bootstrap/DI/router/shell moved to `lib/src/app/`; `main.dart` delegates to bootstrap. Guardrails cover app imports from data/engine, media model/library and core storage paths. DI/recovery retry and route tests pass. |
+| A03 Home and Library ownership | VERIFIED | Library BLoC/repository/filter policy, browse/detail pages, scan, playlists tab, and metadata editor have feature owners. Search uses the shared filter policy. Home/tab/search/router tests pass. |
+| A04 Home dashboard decomposition | VERIFIED | Customization and presentation sections are extracted; `HomeDashboardCubit` owns optional highlight loading, stats subscription, period selection, and section-order resolution. `home_tab_view.dart` is about 231 lines and composes library state with the ordered widgets. Cubit, activity-panel, and tab-retention tests pass. |
+| A05 Media gateway and shared presentation | IN PROGRESS | Neutral media models are split from `MediaLibrary`; canonical index/grouping and artwork/shared collection/song UI moved to `shared/media/`. Remaining cross-feature presentation code is consolidated under `shared/presentation/`; the duplicate `core/shared/` tree is removed. Albums/Artists use adaptive square-art grids; Genres use compact horizontal category tiles. Common collection/view composition and row/tile decomposition remain. |
+| A06 Audio façade and queue decomposition | IN PROGRESS | Pure `AudioSourceMapper` and bounded `ReplayGainMetadataCache` extracted; `JustAudioPlayer` delegates source/notification mapping and cache-key/LRU/invalidation behavior. Cache bounds, path invalidation, and replay-gain transitions are tested. Queue serialization, gain orchestration, checkpoint and focus responsibilities remain in the façade. |
+| A07 Playback BLoC and presentation | IN PROGRESS | Player BLoC, pages and widgets moved to `features/playback/`; reusable playback controls/sheets now live under `shared/presentation/`, and deeper page/queue/artwork decomposition remains. |
+| A08 Metadata parser modules | IN PROGRESS | Reader moved to `features/metadata/data/`; bounded seekable byte sources/read budget and public lyrics/ReplayGain models now have dedicated modules. Format-specific parser implementations still need splitting. |
+| A09 Native Kotlin organization | VERIFIED | Kotlin sources grouped into `media`, `metadata`, and `widget` packages; manifest, test package, `MainActivity`, and resource imports updated without changing application ID or channel names. `:app:testDebugUnitTest` and debug APK build pass. |
+| A10 History, favorites and deletion | IN PROGRESS | Favorites moved to Library; recents/insights and stats moved to Listening History; SongRepository is now under Library as a façade. Its responsibilities have not yet been delegated into narrow collaborators. |
+| A11 Playlist and backup boundaries | IN PROGRESS | Playlist persistence/M3U and backup implementation moved to their feature data owners. Deep PlaylistDB/smart-builder/backup decomposition remains. Backup v3 and rollback tests pass. |
+| A12 Lyrics boundary and rendering | IN PROGRESS | Parser/resolver/online service and player lyrics presentation moved under Lyrics. Rendering/state responsibilities have not yet been decomposed. |
+| A13 Settings and configuration ownership | IN PROGRESS | Appearance, equalizer, locale/settings, scan, backup restore and tag editor moved to owners. Oversized pages and settings action/section decomposition remain. |
+| A14 Search and remaining large files | IN PROGRESS | Search uses LibraryFilterPolicy; shared media and playback moves reduce cross-ownership. Search-page and other large-file review/decomposition is incomplete. |
+| A15 Tests and boundaries | IN PROGRESS | Architecture guardrails extended; 37 tests covering metadata, lyrics, playback, playlists, backup, appearance/settings, app routing, shared presentation, storage, and updates moved under paths matching current owners. Remaining legacy test locations and seam coverage still need review. |
+| A16 Documentation and governance | IN PROGRESS | README architecture tree, architecture document, AGENTS, core rule and relevant skill paths updated. Further stale-path/link review should follow completion of remaining moves. |
+| A17 Final verification | VERIFIED (device checks pending) | After Kotlin package organization, metadata/cache extraction, and test relocations, `flutter test --coverage` passed (246 tests), `flutter analyze --fatal-infos`, format check, `git diff --check`, and `:app:testDebugUnitTest` passed. A debug APK build passed after Kotlin reorganization. No physical device/emulator upgrade or visual verification was performed. |
+| A18 Closeout | IN PROGRESS | This ledger records known incomplete tasks and current large-file disposition. Refactor is not complete; no commit, release, version bump or push was made. |
+
+## Large-file disposition (current checkout)
+
+Counts are current source line counts, excluding generated localization
+dictionaries. These are review signals, not hard limits.
+
+| Current path | Lines | Disposition |
+|---|---:|---|
+| `features/home/presentation/views/home_tab_view.dart` | 231 | Dashboard state/loading and section widgets extracted; page composes the header, library state, and ordered sections. |
+| `features/playback/engine/just_audio_player.dart` | 1,191 | Remains the sole authoritative orchestration façade; only source mapping is extracted. Queue/gain/checkpoint/focus extraction is not complete. |
+| `features/metadata/data/audio_metadata_reader.dart` | 1,053 | Ownership moved; format-specific parser modules remain to be extracted. |
+| `features/lyrics/presentation/player_lyrics_view.dart` | 891 | Ownership moved; renderer/loading/active-line responsibilities remain together. |
+| `features/listening_history/presentation/listening_insights_page.dart` | 788 | Ownership moved; summary/ranking/chart presentation remains to be decomposed. |
+| `features/library/presentation/songs/songs_view.dart` | 619 | Library ownership and independent bulk-action coordinator are in place; page decomposition remains. |
+| `features/settings/presentation/settings_page.dart` | 652 | Settings ownership moved; section/action decomposition remains. |
+| `features/library/presentation/scan/scan_page.dart` | 626 | Library ownership moved; filter/exclusion section decomposition remains. |
+| `features/search/presentation/search_page.dart` | 623 | Filter policy dependency corrected; query/history/filter/results decomposition remains. |
+| `features/backup/data/backup_service.dart` | 606 | Existing codec/transaction split retained; no further extraction made. |
+| `features/playlists/data/storage/playlist_db.dart` | 578 | Playlist ownership moved; record/snapshot/query responsibilities remain together. |
+
+## Device and data-upgrade verification
+
+Legacy Hive compatibility is covered by `test/fixtures/hive_v2_2_3/` and
+`test/src/core/services/hive_ce_legacy_fixture_test.dart`. This is not a
+substitute for installing/upgrading an existing app on a physical test device.
+No device/emulator visual, media-library upgrade, playback notification, or
+safe tag-edit-copy verification was available in this run.
+
+The owner clarified that the deleted Equalizer files were empty; the recovered
+feature-owned copies therefore do not omit user content.

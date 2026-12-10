@@ -1,9 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/shared/sheets/app_bottom_sheet.dart';
-import 'package:meloplay/src/core/theme/design_tokens.dart';
-import 'package:meloplay/src/core/theme/theme_colors.dart';
+import 'package:meloplay/src/core/design_system/widgets/sheets/app_bottom_sheet.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
 import 'package:meloplay/src/features/playlists/presentation/widgets/playlist_cover.dart';
 

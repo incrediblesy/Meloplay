@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/features/playlists/data/models/smart_playlist.dart';
 
 void main() {

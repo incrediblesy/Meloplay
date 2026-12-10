@@ -1,15 +1,15 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/core/helpers/app_snackbar.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/shared/layout/empty_state_view.dart';
-import 'package:meloplay/src/core/shared/layout/themed_scaffold.dart';
-import 'package:meloplay/src/core/shared/sheets/app_dialog.dart';
-import 'package:meloplay/src/core/shared/songs/song_list_tile.dart';
-import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
+import 'package:meloplay/src/core/design_system/widgets/empty_state_view.dart';
+import 'package:meloplay/src/core/design_system/widgets/themed_scaffold.dart';
+import 'package:meloplay/src/core/design_system/widgets/sheets/app_dialog.dart';
+import 'package:meloplay/src/shared/media/presentation/songs/song_list_tile.dart';
+import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
-import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:meloplay/src/shared/media/library/media_library.dart';
 
 class ManagePlaylist extends StatefulWidget {
   const ManagePlaylist({super.key, required this.playlist});
@@ -139,7 +139,7 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
     final colorScheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return BlocBuilder<HomeBloc, HomeState>(
+    return BlocBuilder<LibraryBloc, LibraryState>(
       builder: (context, homeState) {
         final allSongs = homeState.songs;
         final filteredSongs = _filterSongs(allSongs);

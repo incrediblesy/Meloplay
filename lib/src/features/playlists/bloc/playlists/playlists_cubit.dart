@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:bloc/bloc.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
 import 'package:meloplay/src/features/playlists/data/models/smart_playlist.dart';
-import 'package:meloplay/src/core/services/storage/playlist_db.dart';
+import 'package:meloplay/src/features/playlists/data/storage/playlist_db.dart';
 // ignore: depend_on_referenced_packages
 import 'package:meta/meta.dart';
-import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:meloplay/src/shared/media/library/media_library.dart';
 
 part 'playlists_state.dart';
 

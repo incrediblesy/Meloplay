@@ -1,13 +1,13 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive/hive.dart';
-import 'package:meloplay/src/core/services/audio/listening_stats.dart';
-import 'package:meloplay/src/core/services/storage/hive_box.dart';
-import 'package:meloplay/src/core/services/storage/playlist_db.dart';
-import 'package:meloplay/src/core/services/storage/storage_mutation_coordinator.dart';
-import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
-import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:hive_ce/hive.dart';
+import 'package:meloplay/src/features/listening_history/data/listening_stats.dart';
+import 'package:meloplay/src/core/storage/hive_box.dart';
+import 'package:meloplay/src/features/playlists/data/storage/playlist_db.dart';
+import 'package:meloplay/src/core/storage/storage_mutation_coordinator.dart';
+import 'package:meloplay/src/features/library/data/repositories/song_repository.dart';
+import 'package:meloplay/src/shared/media/library/media_library.dart';
 
 import '../../../../../helpers/fake_storage.dart';
 

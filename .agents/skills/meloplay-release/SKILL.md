@@ -20,7 +20,7 @@ Only execute this workflow when **explicitly authorized** by the user to cut a r
 
 ## 2. Sync Version & Docs
 - Update `version:` in `pubspec.yaml`.
-- Sync `OnlineLyricsService._userAgent` (`lib/src/core/services/online_lyrics_service.dart`).
+- Sync `OnlineLyricsService._userAgent` (`lib/src/features/lyrics/data/online_lyrics_service.dart`).
 - Update `README.md` and affected `.agents/skills/*/SKILL.md` files if user-facing features or behavior changed.
 
 ## 3. Automated Verification Gate

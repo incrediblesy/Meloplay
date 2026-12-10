@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/core/media/media_library.dart';
-import 'package:meloplay/src/core/shared/songs/cached_artwork.dart';
-import 'package:meloplay/src/core/theme/design_tokens.dart';
+import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 
 /// Displays a playlist's persistent custom cover image, an automatic 2x2
 /// artwork collage from [songs], a single cover, or a tonal fallback icon.

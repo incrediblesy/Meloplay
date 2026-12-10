@@ -3,13 +3,15 @@
 ## 1. Engineering Principles
 - Follow **DRY**, **SOLID**, and **YAGNI** across all features and refactors.
 - Eliminate magic numbers and hardcoded user-facing strings:
-  - Centralize spacing, sizing, and radii in `lib/src/core/theme/design_tokens.dart` (`AppSpacing`, `AppRadius`, `AppSizing`).
-  - Centralize playback behavior thresholds in `lib/src/core/constants/playback_constants.dart`.
+  - Centralize spacing, sizing, and radii in `lib/src/core/design_system/theme/design_tokens.dart` (`AppSpacing`, `AppRadius`, `AppSizing`).
+  - Centralize playback behavior thresholds in `lib/src/features/playback/engine/playback_constants.dart`.
   - Route all user-facing text through `AppLocalizations.of(context).tr('<key>')` across all 4 locales (`en`, `ru`, `uz`, `es`), except static developer credits (`'Shokh'` and `'Software Engineer'`).
 
 ## 2. Mandatory UI & Architecture Boundaries
 - Always import `package:material_ui/material_ui.dart` — **never** `package:flutter/material.dart`.
 - Never call UI APIs (`Navigator`, `AppSnackBar`, `ScaffoldMessenger`, `BuildContext`) from repositories or services.
+- Keep `core/` infrastructure-only. Data, repositories, media models, and playback engine code must remain UI-free and must not import `app/` composition, regardless of their physical folder.
+- Put new behavior in the owning feature (`library`, `playback`, `playlists`, `listening_history`, `lyrics`, `metadata`, `appearance`, `equalizer`, `backup`, `settings`, `home`, or `search`); `app/` composes modules but is not a domain owner.
 - Never block `main()` on `MusicPlayer.init()`; keep startup non-blocking and install `ErrorLogger.instance.installGlobalHandlers()`.
 - Guard async UI actions (import, restore, delete, tag save) with single-flight loading flags and `try/catch` user feedback.
 

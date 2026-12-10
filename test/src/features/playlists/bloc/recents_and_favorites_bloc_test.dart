@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meloplay/src/features/playlists/bloc/favorites/favorites_bloc.dart';
-import 'package:meloplay/src/features/playlists/bloc/recents/recents_bloc.dart';
-import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
-import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:meloplay/src/features/library/bloc/favorites/favorites_bloc.dart';
+import 'package:meloplay/src/features/listening_history/bloc/recents/recents_bloc.dart';
+import 'package:meloplay/src/features/library/data/repositories/song_repository.dart';
+import 'package:meloplay/src/shared/media/library/media_library.dart';
 
 class _FakeSongRepository implements SongRepository {
   bool shouldThrow = false;

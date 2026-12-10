@@ -1,5 +1,5 @@
-import 'package:meloplay/src/core/services/storage/app_storage.dart';
-import 'package:meloplay/src/core/services/storage/hive_box.dart';
+import 'package:meloplay/src/core/storage/app_storage.dart';
+import 'package:meloplay/src/core/storage/hive_box.dart';
 
 /// Called only under the shared storage mutation coordinator. The journal
 /// stores absolute target values, so replay after interruption is repeatable.

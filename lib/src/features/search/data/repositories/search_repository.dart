@@ -1,7 +1,7 @@
-import 'package:meloplay/src/core/media/media_library.dart';
-import 'package:meloplay/src/core/media/media_library_index.dart';
-import 'package:meloplay/src/core/services/storage/app_storage.dart';
-import 'package:meloplay/src/features/home/data/repositories/home_repository.dart';
+import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/shared/media/library/media_library_index.dart';
+import 'package:meloplay/src/core/storage/app_storage.dart';
+import 'package:meloplay/src/features/library/data/library_filter_policy.dart';
 import 'package:meloplay/src/features/search/data/models/search_result.dart';
 
 class SearchRepository {
@@ -46,8 +46,8 @@ class SearchRepository {
     }
 
     final storage = _storage;
-    if (storage != null && HomeRepository.hasActiveFilters(storage)) {
-      songs = HomeRepository.applyFilters(songs, storage);
+    if (storage != null && LibraryFilterPolicy.hasActiveFilters(storage)) {
+      songs = LibraryFilterPolicy.apply(songs, storage);
       if (_libraryIndex != null) {
         final snapshot = await _libraryIndex.getSnapshot();
         if (snapshot.groupedAlbums.isEmpty) {
@@ -66,7 +66,7 @@ class SearchRepository {
             )
             .toList();
       } else {
-        final allFiltered = HomeRepository.applyFilters(
+        final allFiltered = LibraryFilterPolicy.apply(
           await _mediaLibrary.querySongs(),
           storage,
         );

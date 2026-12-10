@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
-import 'package:meloplay/src/core/services/audio/listening_stats.dart';
-import 'package:meloplay/src/core/services/storage/app_storage.dart';
-import 'package:meloplay/src/core/services/storage/hive_box.dart';
+import 'package:meloplay/src/features/listening_history/data/listening_stats.dart';
+import 'package:meloplay/src/core/storage/app_storage.dart';
+import 'package:meloplay/src/core/storage/hive_box.dart';
 
 class ListeningHistoryStorage {
   const ListeningHistoryStorage(this.storage);

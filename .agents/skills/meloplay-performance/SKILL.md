@@ -10,6 +10,7 @@ description: >-
 # Meloplay Performance Invariants
 
 ## 1. Bounded Caches & Seek-Based I/O
+- `ArtworkColorExtractor` decodes bounded thumbnails, selects colors with Material Color Utilities quantization/scoring, and keeps a bounded invalidatable cache; stale async extraction must not repopulate invalidated entries.
 - **Artwork cache**: Keep `ArtworkMemoryCache` generation-guarded with its 24 MiB byte budget and 30s expiring negative cache. Pre-size `CachedArtwork` `decodeSize` to match display dimensions.
 - **Metadata reads**: `AudioMetadataReader` must use seek-based `RandomAccessFile` traversal (`maxTotalBytesRead = 2 MiB`, `maxMetadataPayloadBytes = 512 KiB`) so large `mdat` or `APIC` payloads are skipped rather than loaded into RAM.
 - **ReplayGain cache**: Keep `JustAudioPlayer`'s ReplayGain LRU cache bounded (`256` entries) and keyed by `path|size|modifiedMs` so tag edits invalidate stale entries.

@@ -64,23 +64,24 @@ Meloplay uses a feature-first architecture with BLoC/Cubit state management and 
 
 ```text
 lib/src/
-├── core/
-│   ├── constants/   # PlaybackConstants and shared thresholds
-│   ├── di/          # get_it service locator
-│   ├── extensions/  # SongModel & Duration/int helpers
-│   ├── helpers/     # LRC parser, M3U helper, artwork color extractor, snackbars
-│   ├── l10n/        # AppLocalizations & per-locale translations (en, ru, uz, es)
-│   ├── media/       # Native Android MediaStore client, MediaLibraryIndex snapshot, AlbumGrouper, & models
-│   ├── router/      # Type-safe AppRouter
-│   ├── services/    # audio/ (MusicPlayer, JustAudioPlayer, PlaybackAccountingCoordinator, ListeningStatsTracker), storage/ (StorageMutationCoordinator, AppStorage, PlaylistDB, PlaylistCoverStorage, BackupService), LyricsResolver, OnlineLyricsService, UpdateCheckService
-│   ├── shared/      # layout/, player/, sheets/, songs/ reusable Material 3 widgets & dialogs
-│   └── theme/       # Design tokens (AppSpacing, AppRadius, AppSizing), AppThemeData, ThemeColors
+├── app/             # Bootstrap/recovery gate, GetIt composition, router and retained shell
+├── core/            # Design system, localization, diagnostics, platform, storage and updates
+├── shared/
+│   ├── media/       # Neutral models, MediaStore gateway/index, artwork and media UI
+│   └── presentation/ # Reusable cross-feature presentation widgets
 └── features/
-    ├── config/      # Settings, Themes, Player Appearance, App Icons, Equalizer, Scan & Folder Blacklist, LocaleCubit, ThemeBloc
-    ├── home/        # Home dashboard, customizable Library tabs (Songs, Albums, Artists, Genres, Folders) & detail pages
-    ├── player/      # Full-screen Player (4 layouts), Immersive Lyrics, Queue, PlayerBloc
-    ├── playlists/   # Favorites, Recents, Most Played, Recently Added, Listening Insights, Smart Playlists, Playlist Details
-    └── search/      # Dedicated SearchBloc, SearchRepository, and SearchPage with category filters & history
+    ├── appearance/   # Theme state, player appearance, icon preferences
+    ├── backup/      # Version-3 portable backup and restore transaction
+    ├── equalizer/    # EQ state and presentation
+    ├── home/         # Dashboard and dashboard-specific sections
+    ├── library/      # Browse/filter/sort/scan, favorites, collection UI and library data
+    ├── listening_history/ # Playback history, calendar aggregation and insights
+    ├── lyrics/       # Lyrics resolution, transport and presentation
+    ├── metadata/     # Bounded metadata reader and safe tag-editor UI
+    ├── playback/     # Sole player engine, BLoC and player/queue UI
+    ├── playlists/    # Playlist persistence, smart rules and playlist UI
+    ├── search/       # Search state, repository and presentation
+    └── settings/     # Settings composition and locale state
 ```
 
 ---
@@ -95,7 +96,9 @@ lib/src/
 | Native Android (`MediaLibraryPlugin.kt` & `MeloplayAppWidgetProvider.kt`) | Background-threaded `MediaStore` library/artwork queries, Scoped Storage delete, alternate launcher icons, and Material You Home Widget |
 | [bloc](https://pub.dev/packages/bloc) / [flutter_bloc](https://pub.dev/packages/flutter_bloc) | Predictable state management |
 | [get_it](https://pub.dev/packages/get_it) | Dependency injection |
-| [hive](https://pub.dev/packages/hive) / [hive_flutter](https://pub.dev/packages/hive_flutter) | Fast local persistence for playlists, history, and preferences |
+| [hive_ce](https://pub.dev/packages/hive_ce) / [hive_ce_flutter](https://pub.dev/packages/hive_ce_flutter) | Hive-compatible local persistence for playlists, history, and preferences |
+| [material_color_utilities](https://pub.dev/packages/material_color_utilities) | Perceptual artwork color quantization and scoring |
+| [path](https://pub.dev/packages/path) | Cross-platform filesystem path manipulation |
 | [material_ui](https://pub.dev/packages/material_ui) | Material 3 UI components and theming |
 | [dynamic_color](https://pub.dev/packages/dynamic_color) | Android 12+ Material You wallpaper dynamic color schemes |
 | Bundled `Inter` (`assets/fonts/inter/`) | Offline-first Inter typography across Light, Dark, and AMOLED themes |

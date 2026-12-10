@@ -1,19 +1,19 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/core/di/service_locator.dart';
+import 'package:meloplay/src/app/di/service_locator.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/router/app_router.dart';
-import 'package:meloplay/src/core/services/storage/app_storage.dart';
-import 'package:meloplay/src/core/services/storage/hive_box.dart';
-import 'package:meloplay/src/core/shared/layout/empty_state_view.dart';
-import 'package:meloplay/src/core/shared/layout/primary_tab_header.dart';
-import 'package:meloplay/src/core/shared/songs/cached_artwork.dart';
-import 'package:meloplay/src/core/shared/songs/song_list_tile.dart';
-import 'package:meloplay/src/core/theme/design_tokens.dart';
-import 'package:meloplay/src/core/theme/theme_colors.dart';
+import 'package:meloplay/src/app/navigation/app_router.dart';
+import 'package:meloplay/src/core/storage/app_storage.dart';
+import 'package:meloplay/src/core/storage/hive_box.dart';
+import 'package:meloplay/src/core/design_system/widgets/empty_state_view.dart';
+import 'package:meloplay/src/shared/presentation/layout/primary_tab_header.dart';
+import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
+import 'package:meloplay/src/shared/media/presentation/songs/song_list_tile.dart';
+import 'package:meloplay/src/shared/presentation/layout/song_row_metrics.dart';
+import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 import 'package:meloplay/src/features/search/bloc/search_bloc.dart';
-import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:meloplay/src/shared/media/library/media_library.dart';
 
 class SearchPage extends StatefulWidget {
   const SearchPage({
@@ -434,9 +434,7 @@ class _SearchPageState extends State<SearchPage> {
                 },
               ),
               SliverFixedExtentList(
-                itemExtent: MediaQuery.textScalerOf(context)
-                    .scale(AppSizing.songListExtent)
-                    .clamp(AppSizing.songListExtent, 108.0),
+                itemExtent: SongRowMetrics.extent(context),
                 delegate: SliverChildBuilderDelegate(
                   (context, index) => RepaintBoundary(
                     child: Listener(

@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meloplay/src/core/media/media_library.dart';
-import 'package:meloplay/src/features/home/bloc/permission/permission_cubit.dart';
+import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/features/library/bloc/permission/permission_cubit.dart';
 
 class _FakeMediaLibrary implements MediaLibrary {
   bool granted = false;

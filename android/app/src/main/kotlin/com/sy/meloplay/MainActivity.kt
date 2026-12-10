@@ -11,6 +11,9 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
 import com.ryanheise.audioservice.AudioServiceActivity
+import com.sy.meloplay.media.MediaLibraryPlugin
+import com.sy.meloplay.metadata.Id3TagEditor
+import com.sy.meloplay.widget.MeloplayAppWidgetProvider
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream

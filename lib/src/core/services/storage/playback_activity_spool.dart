@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:meloplay/src/core/services/audio/playback_accounting.dart';
+import 'package:meloplay/src/features/playback/engine/playback_accounting.dart';
 
 /// Independent of Hive so a shutdown can preserve deltas even when Hive
 /// cannot create its transaction journal.

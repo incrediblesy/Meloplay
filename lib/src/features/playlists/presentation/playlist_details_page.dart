@@ -2,25 +2,25 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/core/di/service_locator.dart';
-import 'package:meloplay/src/core/helpers/app_snackbar.dart';
-import 'package:meloplay/src/core/helpers/artwork_color_extractor.dart';
-import 'package:meloplay/src/core/helpers/m3u_helper.dart';
+import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
+import 'package:meloplay/src/shared/media/artwork/artwork_color_extractor.dart';
+import 'package:meloplay/src/features/playlists/data/m3u_helper.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/media/media_library.dart';
-import 'package:meloplay/src/core/router/app_router.dart';
-import 'package:meloplay/src/core/shared/sheets/app_bottom_sheet.dart';
-import 'package:meloplay/src/core/shared/sheets/app_dialog.dart';
-import 'package:meloplay/src/core/shared/layout/marquee_text.dart';
-import 'package:meloplay/src/core/shared/layout/media_collection_header.dart';
-import 'package:meloplay/src/core/shared/songs/play_shuffle_bar.dart';
-import 'package:meloplay/src/core/shared/layout/smart_collection_scaffold.dart';
-import 'package:meloplay/src/core/shared/songs/song_list_tile.dart';
-import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
+import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/app/navigation/app_router.dart';
+import 'package:meloplay/src/core/design_system/widgets/sheets/app_bottom_sheet.dart';
+import 'package:meloplay/src/core/design_system/widgets/sheets/app_dialog.dart';
+import 'package:meloplay/src/core/design_system/widgets/marquee_text.dart';
+import 'package:meloplay/src/shared/media/presentation/collections/media_collection_header.dart';
+import 'package:meloplay/src/shared/media/presentation/songs/play_shuffle_bar.dart';
+import 'package:meloplay/src/shared/media/presentation/collections/smart_collection_scaffold.dart';
+import 'package:meloplay/src/shared/media/presentation/songs/song_list_tile.dart';
+import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
 import 'package:meloplay/src/features/playlists/data/models/smart_playlist.dart';
-import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
+import 'package:meloplay/src/features/library/data/repositories/song_repository.dart';
 import 'package:meloplay/src/features/playlists/presentation/widgets/playlist_cover.dart';
 import 'package:meloplay/src/features/playlists/presentation/widgets/smart_playlist_builder_sheet.dart';
 import 'package:share_plus/share_plus.dart';
@@ -61,7 +61,7 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
   List<SongModel> _evaluateSmartSongs(BuildContext context) {
     final def = _smartDef;
     if (def == null) return const [];
-    final allSongs = context.watch<HomeBloc>().state.songs;
+    final allSongs = context.watch<LibraryBloc>().state.songs;
     final repo = sl.isRegistered<SongRepository>()
         ? sl<SongRepository>()
         : null;

@@ -1,4 +1,4 @@
-import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:meloplay/src/shared/media/library/media_library.dart';
 
 class SearchResultModel {
   final List<SongModel> songs;

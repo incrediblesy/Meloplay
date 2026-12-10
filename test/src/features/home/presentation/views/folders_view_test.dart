@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meloplay/src/features/home/presentation/views/folders_view.dart';
-import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:meloplay/src/features/library/presentation/folders/folders_view.dart';
+import 'package:meloplay/src/shared/media/library/media_library.dart';
 
 SongModel _songWithPath(int id, String path) => SongModel({
   '_id': id,

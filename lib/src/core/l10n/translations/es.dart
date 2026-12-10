@@ -126,6 +126,7 @@ const Map<String, String> esTranslations = {
   'active': 'Activo',
   'bypassed': 'Desactivado',
   'retry': 'Reintentar',
+  'playbackProgress': 'Progreso de reproducción',
   'storageRecoveryRequired': 'Meloplay no pudo terminar de recuperar los datos guardados. Tu almacenamiento está protegido. Reintenta la recuperación para continuar.',
   'equalizerUnavailable': 'Ecualizador no disponible',
   'equalizerUnavailableSub':
@@ -233,6 +234,12 @@ const Map<String, String> esTranslations = {
   'fileNotFound': 'Archivo no encontrado',
   'lrcFileNotFound': 'Archivo LRC no encontrado',
   'queueCleared': 'Cola vaciada',
+  'queueClearFailed': 'No se pudo vaciar la cola',
+  'queueRemoveFailed': 'No se pudo quitar esta canción',
+  'undoQueueUnavailable': 'La cola cambió; no se pudo restaurar esta canción',
+  'queueBatchResult': '{succeeded} de {total} canciones añadidas a {action}',
+  'queueBatchFailed':
+      'No se pudieron añadir las canciones seleccionadas a la cola',
   'removedFromQueue': 'Eliminado de la cola',
   'choosePlaylist': 'Elige una lista',
   'exportM3u': 'Exportar .m3u',
@@ -379,6 +386,7 @@ const Map<String, String> esTranslations = {
   'selectLyricsMatch': 'Seleccionar coincidencia',
   'syncedLyrics': 'Sincronizada',
   'listeningActivity': 'Actividad de escucha',
+  'insightsChartPoint': '{date}: {minutes} minutos, {plays} reproducciones',
   'periodToday': 'Hoy',
   'listeningInsights': 'Estadísticas de escucha',
   'period7Days': '7 días',

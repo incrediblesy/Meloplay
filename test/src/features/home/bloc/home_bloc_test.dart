@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
-import 'package:meloplay/src/features/home/data/repositories/home_repository.dart';
-import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
+import 'package:meloplay/src/features/library/data/repositories/library_repository.dart';
+import 'package:meloplay/src/shared/media/library/media_library.dart';
 
-class _FakeHomeRepository implements HomeRepository {
+class _FakeLibraryRepository implements LibraryRepository {
   int getSongsCalls = 0;
   int getAlbumsCalls = 0;
   int getArtistsCalls = 0;
@@ -66,13 +66,13 @@ class _FakeHomeRepository implements HomeRepository {
 }
 
 void main() {
-  group('HomeBloc', () {
-    late _FakeHomeRepository repository;
-    late HomeBloc bloc;
+  group('LibraryBloc', () {
+    late _FakeLibraryRepository repository;
+    late LibraryBloc bloc;
 
     setUp(() {
-      repository = _FakeHomeRepository();
-      bloc = HomeBloc(repository: repository);
+      repository = _FakeLibraryRepository();
+      bloc = LibraryBloc(repository: repository);
     });
 
     tearDown(() => bloc.close());

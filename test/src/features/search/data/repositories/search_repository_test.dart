@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meloplay/src/core/media/media_library.dart';
-import 'package:meloplay/src/core/services/storage/hive_box.dart';
-import 'package:meloplay/src/features/home/data/repositories/home_repository.dart';
+import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/core/storage/hive_box.dart';
+import 'package:meloplay/src/features/library/data/repositories/library_repository.dart';
 import 'package:meloplay/src/features/search/data/repositories/search_repository.dart';
 
 import '../../../../../helpers/fake_storage.dart';
@@ -48,7 +48,7 @@ class _FakeMediaLibrary extends MediaLibrary {
 }
 
 void main() {
-  group('Scan filters across SearchRepository & HomeRepository', () {
+  group('Scan filters across SearchRepository & LibraryRepository', () {
     late FakeAppStorage storage;
     late _FakeMediaLibrary media;
 
@@ -125,9 +125,9 @@ void main() {
       },
     );
 
-    test('HomeRepository.getGenres filters by name on API < 30 and returns empty when all songs filtered', () async {
+    test('LibraryRepository.getGenres filters by name on API < 30 and returns empty when all songs filtered', () async {
       await storage.setValue(HiveBox.excludedFoldersKey, ['/storage/WhatsApp']);
-      final homeRepo = HomeRepository(audioQuery: media, storage: storage);
+      final homeRepo = LibraryRepository(audioQuery: media, storage: storage);
 
       final genres = await homeRepo.getGenres();
       expect(genres.map((g) => g.genre).toList(), ['Rock']);
@@ -140,9 +140,9 @@ void main() {
       expect(await homeRepo.getGenres(), isEmpty);
     });
 
-    test('HomeRepository.getArtists recalculates number_of_albums under active filters', () async {
+    test('LibraryRepository.getArtists recalculates number_of_albums under active filters', () async {
       await storage.setValue(HiveBox.excludedFoldersKey, ['/storage/WhatsApp']);
-      final homeRepo = HomeRepository(audioQuery: media, storage: storage);
+      final homeRepo = LibraryRepository(audioQuery: media, storage: storage);
 
       final artists = await homeRepo.getArtists();
       expect(artists.single.id, 10);

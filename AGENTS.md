@@ -2,6 +2,12 @@
 
 This repository is **Meloplay**, an offline-first Android music player built with Flutter, Dart, and Kotlin (`just_audio`, `audio_service`, `flutter_bloc`, Hive, and a native Android MediaStore/ID3 engine).
 
+## Code Ownership
+- `lib/src/app/` owns bootstrap/recovery sequencing, GetIt registration, routing, and the retained navigation shell.
+- `lib/src/core/` is infrastructure and design-system code; it must not become a feature catch-all.
+- `lib/src/shared/` owns cross-feature shared code: `media/` for neutral media models, the canonical MediaStore/index boundary, artwork, and reusable media UI; `presentation/` for reusable app-wide presentation widgets. Feature-specific behavior belongs under `lib/src/features/`, not `core/shared/`.
+- Feature behavior belongs under `lib/src/features/` (`home`, `library`, `playback`, `playlists`, `listening_history`, `lyrics`, `metadata`, `appearance`, `equalizer`, `backup`, `settings`, or `search`). Data/engine code remains UI-free and cannot import app composition.
+
 ## Instruction Precedence
 1. Explicit user/system instructions always take precedence.
 2. Repository rules in [`.agents/rules/meloplay-core.md`](.agents/rules/meloplay-core.md) and [`.agents/rules/dart-flutter.md`](.agents/rules/dart-flutter.md) define mandatory invariants.
@@ -32,6 +38,6 @@ flutter pub get
 dart format --output=none --set-exit-if-changed lib test
 flutter analyze --fatal-infos
 flutter test --coverage
-flutter build apk --debug --config-only
+flutter build apk --debug
 cd android && ./gradlew :app:testDebugUnitTest && cd ..
 ```

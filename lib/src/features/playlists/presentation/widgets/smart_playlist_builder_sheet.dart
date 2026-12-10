@@ -1,13 +1,13 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/core/di/service_locator.dart';
+import 'package:meloplay/src/app/di/service_locator.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/shared/layout/app_segmented_button.dart';
-import 'package:meloplay/src/core/theme/design_tokens.dart';
-import 'package:meloplay/src/core/theme/theme_colors.dart';
-import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_segmented_button.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
+import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
 import 'package:meloplay/src/features/playlists/data/models/smart_playlist.dart';
-import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
+import 'package:meloplay/src/features/library/data/repositories/song_repository.dart';
 
 class SmartPlaylistResult {
   const SmartPlaylistResult({
@@ -79,7 +79,7 @@ class _SmartPlaylistBuilderSheetState extends State<SmartPlaylistBuilderSheet> {
   }
 
   int _previewCount(BuildContext context) {
-    final songs = context.read<HomeBloc>().state.songs;
+    final songs = context.read<LibraryBloc>().state.songs;
     if (songs.isEmpty) return 0;
     final repo = sl.isRegistered<SongRepository>()
         ? sl<SongRepository>()
@@ -375,6 +375,49 @@ class _SmartPlaylistBuilderSheetState extends State<SmartPlaylistBuilderSheet> {
               ? ((int.tryParse(rule.value) ?? 0) ~/ 1000).toString()
               : '')
         : rule.value;
+    final fieldSelector = PopupMenuButton<SmartRuleField>(
+      initialValue: rule.field,
+      onSelected: (next) {
+        final ops = _operatorsFor(next);
+        setState(() {
+          _rules[index] = SmartPlaylistRule(
+            field: next,
+            operator: ops.first,
+            value: '',
+          );
+        });
+      },
+      itemBuilder: (_) => [
+        for (final field in SmartRuleField.values)
+          PopupMenuItem(value: field, child: Text(_fieldLabel(l10n, field))),
+      ],
+      child: _RuleSelector(
+        label: _fieldLabel(l10n, rule.field),
+        foreground: colorScheme.onSurface,
+        background: colorScheme.surface.withValues(alpha: 0.55),
+      ),
+    );
+    final operatorSelector = PopupMenuButton<SmartRuleOperator>(
+      initialValue: currentOp,
+      onSelected: (nextOp) {
+        setState(() {
+          _rules[index] = SmartPlaylistRule(
+            field: rule.field,
+            operator: nextOp,
+            value: rule.value,
+          );
+        });
+      },
+      itemBuilder: (_) => [
+        for (final op in allowedOps)
+          PopupMenuItem(value: op, child: Text(_operatorLabel(l10n, op))),
+      ],
+      child: _RuleSelector(
+        label: _operatorLabel(l10n, currentOp),
+        foreground: colorScheme.primary,
+        background: colorScheme.primary.withValues(alpha: 0.12),
+      ),
+    );
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -387,132 +430,50 @@ class _SmartPlaylistBuilderSheetState extends State<SmartPlaylistBuilderSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: PopupMenuButton<SmartRuleField>(
-                    initialValue: rule.field,
-                    onSelected: (next) {
-                      final ops = _operatorsFor(next);
-                      setState(() {
-                        _rules[index] = SmartPlaylistRule(
-                          field: next,
-                          operator: ops.first,
-                          value: '',
-                        );
-                      });
-                    },
-                    itemBuilder: (_) => [
-                      for (final f in SmartRuleField.values)
-                        PopupMenuItem(
-                          value: f,
-                          child: Text(_fieldLabel(l10n, f)),
-                        ),
-                    ],
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colorScheme.surface.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final textScale = MediaQuery.textScalerOf(context).scale(13);
+                final stackSelectors =
+                    constraints.maxWidth < 440 || textScale > 16;
+                final selectors = stackSelectors
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Expanded(
-                            child: Text(
-                              _fieldLabel(l10n, rule.field),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: colorScheme.onSurface,
-                              ),
-                            ),
-                          ),
-                          Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            size: 16,
-                            color: ThemeColors.onSurfaceMuted(context),
-                          ),
+                          fieldSelector,
+                          const SizedBox(height: AppSpacing.sm),
+                          operatorSelector,
                         ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: PopupMenuButton<SmartRuleOperator>(
-                    initialValue: currentOp,
-                    onSelected: (nextOp) {
-                      setState(() {
-                        _rules[index] = SmartPlaylistRule(
-                          field: rule.field,
-                          operator: nextOp,
-                          value: rule.value,
-                        );
-                      });
-                    },
-                    itemBuilder: (_) => [
-                      for (final op in allowedOps)
-                        PopupMenuItem(
-                          value: op,
-                          child: Text(_operatorLabel(l10n, op)),
-                        ),
-                    ],
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colorScheme.primary.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
+                      )
+                    : Row(
                         children: [
-                          Expanded(
-                            child: Text(
-                              _operatorLabel(l10n, currentOp),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: colorScheme.primary,
-                              ),
-                            ),
-                          ),
-                          Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            size: 16,
-                            color: colorScheme.primary,
-                          ),
+                          Expanded(child: fieldSelector),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(child: operatorSelector),
                         ],
+                      );
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: selectors),
+                    if (_rules.length > 1) ...[
+                      const SizedBox(width: 4),
+                      IconButton(
+                        onPressed: () => setState(() => _rules.removeAt(index)),
+                        icon: Icon(
+                          Icons.close_rounded,
+                          size: 18,
+                          color: ThemeColors.onSurfaceMuted(context),
+                        ),
+                        tooltip: l10n.tr('delete'),
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
+                        ),
                       ),
-                    ),
-                  ),
-                ),
-                if (_rules.length > 1) ...[
-                  const SizedBox(width: 4),
-                  IconButton(
-                    onPressed: () => setState(() => _rules.removeAt(index)),
-                    icon: Icon(
-                      Icons.close_rounded,
-                      size: 18,
-                      color: ThemeColors.onSurfaceMuted(context),
-                    ),
-                    tooltip: l10n.tr('delete'),
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints(
-                      minWidth: 36,
-                      minHeight: 36,
-                    ),
-                  ),
-                ],
-              ],
+                    ],
+                  ],
+                );
+              },
             ),
             if (rule.field != SmartRuleField.isFavorite) ...[
               const SizedBox(height: AppSpacing.sm),
@@ -552,4 +513,43 @@ class _SmartPlaylistBuilderSheetState extends State<SmartPlaylistBuilderSheet> {
       ),
     );
   }
+}
+
+class _RuleSelector extends StatelessWidget {
+  const _RuleSelector({
+    required this.label,
+    required this.foreground,
+    required this.background,
+  });
+
+  final String label;
+  final Color foreground;
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(minHeight: 48),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+    decoration: BoxDecoration(
+      color: background,
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: foreground,
+            ),
+          ),
+        ),
+        Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: foreground),
+      ],
+    ),
+  );
 }

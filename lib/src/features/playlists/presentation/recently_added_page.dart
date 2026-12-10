@@ -1,16 +1,16 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/core/di/service_locator.dart';
+import 'package:meloplay/src/app/di/service_locator.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/shared/layout/smart_collection_scaffold.dart';
-import 'package:meloplay/src/features/home/data/repositories/home_repository.dart';
-import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:meloplay/src/shared/media/presentation/collections/smart_collection_scaffold.dart';
+import 'package:meloplay/src/features/library/data/repositories/library_repository.dart';
+import 'package:meloplay/src/shared/media/library/media_library.dart';
 
 class RecentlyAddedPage extends StatefulWidget {
   const RecentlyAddedPage({super.key, this.repository});
 
-  final HomeRepository? repository;
+  final LibraryRepository? repository;
 
   @override
   State<RecentlyAddedPage> createState() => _RecentlyAddedPageState();
@@ -29,7 +29,7 @@ class _RecentlyAddedPageState extends State<RecentlyAddedPage> {
   Future<void> _loadRecentlyAdded() async {
     final repo =
         widget.repository ??
-        (sl.isRegistered<HomeRepository>() ? sl<HomeRepository>() : null);
+        (sl.isRegistered<LibraryRepository>() ? sl<LibraryRepository>() : null);
     if (repo == null) {
       if (mounted) setState(() => _isLoading = false);
       return;

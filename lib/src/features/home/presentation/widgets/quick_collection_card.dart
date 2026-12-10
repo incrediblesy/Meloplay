@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/core/theme/design_tokens.dart';
-import 'package:meloplay/src/core/theme/theme_colors.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 
 /// Compact tonal highlight card for built-in collections (Favorites, Recently
 /// Played, Most Played, Recently Added).

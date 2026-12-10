@@ -3,13 +3,13 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/core/di/service_locator.dart';
-import 'package:meloplay/src/core/helpers/app_snackbar.dart';
-import 'package:meloplay/src/core/helpers/m3u_helper.dart';
+import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
+import 'package:meloplay/src/features/playlists/data/m3u_helper.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/services/native_file_picker.dart';
-import 'package:meloplay/src/core/services/storage/playlist_db.dart';
-import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
+import 'package:meloplay/src/core/platform/native_file_picker.dart';
+import 'package:meloplay/src/features/playlists/data/storage/playlist_db.dart';
+import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
 
 /// Bottom sheet form for importing a `.m3u` playlist from file path or pasted text.
@@ -113,7 +113,7 @@ class _ImportM3uSheetContentState extends State<ImportM3uSheetContent> {
       if (!parent.mounted) return;
 
       final paths = M3uHelper.parsePaths(content);
-      final librarySongs = parent.read<HomeBloc>().state.songs;
+      final librarySongs = parent.read<LibraryBloc>().state.songs;
       final matched = M3uHelper.matchLibrarySongs(paths, librarySongs);
 
       if (matched.isEmpty) {

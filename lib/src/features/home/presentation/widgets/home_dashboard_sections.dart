@@ -1,13 +1,15 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/media/media_library.dart';
-import 'package:meloplay/src/core/router/app_router.dart';
-import 'package:meloplay/src/core/services/audio/listening_stats.dart';
-import 'package:meloplay/src/core/shared/songs/cached_artwork.dart';
-import 'package:meloplay/src/core/shared/songs/song_list_tile.dart';
-import 'package:meloplay/src/core/theme/design_tokens.dart';
-import 'package:meloplay/src/core/theme/theme_colors.dart';
-import 'package:meloplay/src/features/home/bloc/home/home_bloc.dart';
+import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/app/navigation/app_router.dart';
+import 'package:meloplay/src/features/listening_history/data/listening_stats.dart';
+import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
+import 'package:meloplay/src/shared/media/presentation/songs/song_list_tile.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
+import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
 
 class HomeRecentAlbumsSection extends StatelessWidget {
@@ -18,7 +20,7 @@ class HomeRecentAlbumsSection extends StatelessWidget {
   });
 
   final List<RecentAlbumEntry> entries;
-  final HomeState homeState;
+  final LibraryState homeState;
 
   @override
   Widget build(BuildContext context) {
@@ -28,60 +30,74 @@ class HomeRecentAlbumsSection extends StatelessWidget {
       children: [
         _sectionHeader(context, l10n.tr('recentlyPlayedAlbums')),
         const SizedBox(height: AppSpacing.sm),
-        SizedBox(
-          height: 164,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            itemCount: entries.length,
-            separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.smMd),
-            itemBuilder: (context, index) {
-              final entry = entries[index];
-              return _RecentAlbumCard(
-                entry: entry,
-                onTap: () {
-                  AlbumModel? album;
-                  if (entry.groupKey.isNotEmpty) {
-                    for (final a in homeState.albums) {
-                      if (a.getMap['group_key'] == entry.groupKey) {
-                        album = a;
-                        break;
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final scale = MediaQuery.textScalerOf(context);
+            final cardWidth = (constraints.maxWidth * 0.38)
+                .clamp(128.0, 176.0)
+                .toDouble();
+            final railHeight =
+                cardWidth + scale.scale(13) + scale.scale(11.5) + 18;
+            return SizedBox(
+              height: math.max(164.0, railHeight).toDouble(),
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                itemCount: entries.length,
+                separatorBuilder: (_, _) =>
+                    const SizedBox(width: AppSpacing.smMd),
+                itemBuilder: (context, index) {
+                  final entry = entries[index];
+                  return _RecentAlbumCard(
+                    entry: entry,
+                    width: cardWidth,
+                    onTap: () {
+                      AlbumModel? album;
+                      if (entry.groupKey.isNotEmpty) {
+                        for (final a in homeState.albums) {
+                          if (a.getMap['group_key'] == entry.groupKey) {
+                            album = a;
+                            break;
+                          }
+                        }
                       }
-                    }
-                  }
-                  if (album == null) {
-                    for (final a in homeState.albums) {
-                      if ((entry.albumId > 0 && a.id == entry.albumId) ||
-                          (a.album.toLowerCase() ==
-                                  entry.albumName.toLowerCase() &&
-                              (a.artist ?? '').toLowerCase() ==
-                                  entry.artistName.toLowerCase())) {
-                        album = a;
-                        break;
+                      if (album == null) {
+                        for (final a in homeState.albums) {
+                          if ((entry.albumId > 0 && a.id == entry.albumId) ||
+                              (a.album.toLowerCase() ==
+                                      entry.albumName.toLowerCase() &&
+                                  (a.artist ?? '').toLowerCase() ==
+                                      entry.artistName.toLowerCase())) {
+                            album = a;
+                            break;
+                          }
+                        }
                       }
-                    }
-                  }
-                  final rep = entry.representativeSong;
-                  album ??= AlbumModel({
-                    '_id': entry.albumId,
-                    'album': entry.albumName,
-                    'artist': entry.artistName,
-                    'artist_id': rep.artistId,
-                    if (entry.groupKey.isNotEmpty) 'group_key': entry.groupKey,
-                    'numsongs': homeState.songs
-                        .where(
-                          (s) =>
-                              s.albumId == entry.albumId && entry.albumId > 0,
-                        )
-                        .length,
-                  });
-                  Navigator.of(context)
-                      .pushNamed(AppRouter.albumRoute, arguments: album);
+                      final rep = entry.representativeSong;
+                      album ??= AlbumModel({
+                        '_id': entry.albumId,
+                        'album': entry.albumName,
+                        'artist': entry.artistName,
+                        'artist_id': rep.artistId,
+                        if (entry.groupKey.isNotEmpty)
+                          'group_key': entry.groupKey,
+                        'numsongs': homeState.songs
+                            .where(
+                              (s) =>
+                                  s.albumId == entry.albumId &&
+                                  entry.albumId > 0,
+                            )
+                            .length,
+                      });
+                      Navigator.of(context)
+                          .pushNamed(AppRouter.albumRoute, arguments: album);
+                    },
+                  );
                 },
-              );
-            },
-          ),
+              ),
+            );
+          },
         ),
       ],
     );
@@ -242,16 +258,21 @@ Widget _sectionHeader(
 }
 
 class _RecentAlbumCard extends StatelessWidget {
-  const _RecentAlbumCard({required this.entry, required this.onTap});
+  const _RecentAlbumCard({
+    required this.entry,
+    required this.width,
+    required this.onTap,
+  });
 
   final RecentAlbumEntry entry;
+  final double width;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return SizedBox(
-      width: 120,
+      width: width,
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadius.card),
         onTap: onTap,
@@ -261,7 +282,7 @@ class _RecentAlbumCard extends StatelessWidget {
             CachedArtwork(
               id: entry.representativeSong.id,
               type: ArtworkKind.audio,
-              size: 120,
+              size: width,
               decodeSize: 320,
               borderRadius: AppRadius.md,
             ),

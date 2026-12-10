@@ -236,5 +236,30 @@ void main() {
       expect(series.last.dayKey, '2024-03-02');
       expect(series.last.seconds, 120);
     });
+
+    test('summarizePreviousPeriod computes real prior-window totals for day and week', () {
+      final now = DateTime(2026, 12, 10, 14, 0, 0);
+      final buckets = <String, Map<String, int>>{
+        '2026-12-10': {'seconds': 600, 'plays': 6},
+        '2026-12-09': {'seconds': 300, 'plays': 3},
+        '2026-12-02': {'seconds': 400, 'plays': 4},
+      };
+
+      final prevDay = ListeningStatsTracker.summarizePreviousPeriod(
+        buckets,
+        ListeningStatsPeriod.day,
+        now: now,
+      );
+      expect(prevDay.listeningDuration, const Duration(seconds: 300));
+      expect(prevDay.plays, 3);
+
+      final prevWeek = ListeningStatsTracker.summarizePreviousPeriod(
+        buckets,
+        ListeningStatsPeriod.week,
+        now: now,
+      );
+      expect(prevWeek.listeningDuration, const Duration(seconds: 400));
+      expect(prevWeek.plays, 4);
+    });
   });
 }

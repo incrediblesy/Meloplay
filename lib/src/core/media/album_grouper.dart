@@ -4,8 +4,8 @@ import 'package:meloplay/src/core/extensions/song_model_extensions.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
 /// Canonical grouped album produced by [AlbumGrouper] and shared across Home,
-/// Library, and Search so album artist, compilations, multi-disc albums, and
-/// same-title collisions behave identically everywhere.
+/// Library, and Search so album artist, compilations, multi-disc albums,
+/// distinct editions, and same-title collisions behave identically everywhere.
 class GroupedAlbum {
   const GroupedAlbum({
     required this.groupKey,
@@ -23,13 +23,12 @@ class GroupedAlbum {
 }
 
 /// Pure-Dart album grouping engine supporting:
-/// - Explicit `albumArtist` tags (keeps multi-artist tracks on the same album
-///   together under their album artist).
-/// - Compilation detection (tracks sharing a folder/MediaStore albumId with
-///   multiple distinct artists and no shared albumArtist group under
-///   `Various Artists`).
-/// - Collision isolation (same album title from different artists/folders never
-///   merge together).
+/// - Explicit `albumArtist` tags.
+/// - Compilation detection & multi-disc compilation unification (e.g. `Disc 1/`
+///   and `Disc 2/` under the same album root folder).
+/// - Distinct edition separation (same album title + artist in different root
+///   folders or different release years stay separate).
+/// - Same-title collision isolation across different artists.
 /// - Multi-disc unification & disc/track ordering via [sortAlbumTracks].
 class AlbumGrouper {
   const AlbumGrouper._();
@@ -37,6 +36,11 @@ class AlbumGrouper {
   static const String variousArtistsLabel = 'Various Artists';
   static const String unknownAlbumLabel = 'Unknown Album';
   static const String unknownArtistLabel = 'Unknown Artist';
+
+  static final RegExp _discFolderPattern = RegExp(
+    r'^(?:disc|disk|cd|d)\s*\d+$',
+    caseSensitive: false,
+  );
 
   static String? _cleanTag(String? raw) {
     if (raw == null) return null;
@@ -47,9 +51,24 @@ class AlbumGrouper {
     return trimmed;
   }
 
-  static String _parentDirLower(String path) {
+  /// Normalizes the album root directory by stripping trailing disc subfolder
+  /// segments (`Disc 1`, `CD 2`, `D1`, etc.) so multi-disc releases under the
+  /// same album root unify while distinct editions in separate folders stay
+  /// isolated.
+  static String albumRootDirLower(String path) {
     if (path.isEmpty) return '';
-    return File(path).parent.path.replaceAll('\\', '/').toLowerCase();
+    var dir = File(path).parent.path.replaceAll('\\', '/');
+    while (dir.length > 1 && dir.endsWith('/')) {
+      dir = dir.substring(0, dir.length - 1);
+    }
+    final lastSlash = dir.lastIndexOf('/');
+    if (lastSlash > 0) {
+      final leaf = dir.substring(lastSlash + 1).trim();
+      if (_discFolderPattern.hasMatch(leaf)) {
+        dir = dir.substring(0, lastSlash);
+      }
+    }
+    return dir.toLowerCase();
   }
 
   static bool _isCompilationMarker(String? albumArtist) {
@@ -67,15 +86,16 @@ class AlbumGrouper {
   static List<GroupedAlbum> group(List<SongModel> songs) {
     if (songs.isEmpty) return const [];
 
-    // Pass 1: detect compilation buckets for tracks lacking an explicit
-    // albumArtist by inspecting (normalizedAlbum, albumId/folder) buckets.
+    // Pass 1: group co-located tracks by (normalizedAlbum, albumRootDir or albumId)
+    // to detect compilations (including multi-disc compilations under one root)
+    // and propagate shared explicit albumArtist within an edition.
     final bucketArtists = <String, Set<String>>{};
     final bucketExplicitAlbumArtist = <String, String>{};
 
     for (final song in songs) {
       final albumTitle = _cleanTag(song.album) ?? unknownAlbumLabel;
       final normAlbum = albumTitle.toLowerCase();
-      final bucket = _coLocationBucket(song, normAlbum);
+      final bucket = _editionScope(song, normAlbum);
       final explicitAa = _cleanTag(song.albumArtist);
       if (explicitAa != null) {
         bucketExplicitAlbumArtist.putIfAbsent(bucket, () => explicitAa);
@@ -88,7 +108,7 @@ class AlbumGrouper {
       }
     }
 
-    // Pass 2: assign every track its canonical groupKey.
+    // Pass 2: assign every track its canonical collision-free groupKey.
     final tracksByKey = <String, List<SongModel>>{};
     final displayTitleByKey = <String, String>{};
     final displayArtistByKey = <String, String>{};
@@ -97,12 +117,12 @@ class AlbumGrouper {
     for (final song in songs) {
       final albumTitle = _cleanTag(song.album) ?? unknownAlbumLabel;
       final normAlbum = albumTitle.toLowerCase();
-      final bucket = _coLocationBucket(song, normAlbum);
+      final scope = _editionScope(song, normAlbum);
 
       final explicitAa =
-          _cleanTag(song.albumArtist) ?? bucketExplicitAlbumArtist[bucket];
+          _cleanTag(song.albumArtist) ?? bucketExplicitAlbumArtist[scope];
       final trackArtist = _cleanTag(song.artist);
-      final distinctArtists = bucketArtists[bucket] ?? const <String>{};
+      final distinctArtists = bucketArtists[scope] ?? const <String>{};
 
       final bool isCompilation;
       final String groupingArtist;
@@ -117,9 +137,12 @@ class AlbumGrouper {
         groupingArtist = trackArtist ?? unknownArtistLabel;
       }
 
+      final yearScope = (song.year != null && song.year! > 0)
+          ? '|y:${song.year}'
+          : '';
       final key = isCompilation
-          ? '$normAlbum|__compilation__|${_compilationScope(song)}'
-          : '$normAlbum|${groupingArtist.toLowerCase()}';
+          ? '$normAlbum|__compilation__|$scope$yearScope'
+          : '$normAlbum|${groupingArtist.toLowerCase()}|$scope$yearScope';
 
       tracksByKey.putIfAbsent(key, () => <SongModel>[]).add(song);
       displayTitleByKey.putIfAbsent(key, () => albumTitle);
@@ -170,18 +193,19 @@ class AlbumGrouper {
     return List<GroupedAlbum>.unmodifiable(result);
   }
 
-  static String _coLocationBucket(SongModel song, String normAlbum) {
+  /// Computes the edition scope for [song]: prefers normalized album root folder
+  /// (which strips `Disc 1`/`CD 2` subfolders so multi-disc editions unify while
+  /// separate edition folders stay distinct), falling back to MediaStore
+  /// `albumId` when no file path is available.
+  static String _editionScope(SongModel song, String normAlbum) {
+    final rootDir = albumRootDirLower(song.data);
+    if (rootDir.isNotEmpty) {
+      return 'root:$rootDir';
+    }
     final albumId = song.albumId;
     if (albumId != null && albumId > 0) {
-      return 'id:$albumId|$normAlbum';
+      return 'id:$albumId';
     }
-    final dir = _parentDirLower(song.data);
-    return 'dir:$dir|$normAlbum';
-  }
-
-  static String _compilationScope(SongModel song) {
-    final albumId = song.albumId;
-    if (albumId != null && albumId > 0) return 'id:$albumId';
-    return 'dir:${_parentDirLower(song.data)}';
+    return 'album:$normAlbum';
   }
 }

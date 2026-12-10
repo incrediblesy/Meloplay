@@ -1,14 +1,19 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meloplay/src/core/services/storage/playlist_cover_storage.dart';
 
-Uint8List _fakePng({required int width, required int height}) {
+/// Real, valid 1x1 red PNG image (decodable by dart:ui).
+final Uint8List _valid1x1Png = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+);
+
+/// Truncated header-only PNG (valid signature + IHDR, missing IDAT & IEND).
+Uint8List _truncatedPng({required int width, required int height}) {
   final bytes = Uint8List(32);
-  // PNG signature
   bytes.setRange(0, 8, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
-  // IHDR chunk length (13) + type 'IHDR'
   bytes.setRange(8, 16, [0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52]);
   final bd = ByteData.sublistView(bytes, 16, 24);
   bd.setUint32(0, width, Endian.big);
@@ -16,7 +21,19 @@ Uint8List _fakePng({required int width, required int height}) {
   return bytes;
 }
 
+/// Corrupted PNG with valid IHDR + non-empty garbage IDAT + IEND.
+Uint8List _corruptedPayloadPng() {
+  final copy = Uint8List.fromList(_valid1x1Png);
+  // Corrupt the compressed IDAT payload bytes inside the valid PNG container.
+  for (var i = 41; i < 49; i++) {
+    copy[i] ^= 0xFF;
+  }
+  return copy;
+}
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('PlaylistCoverStorage security & containment', () {
     late Directory tempRoot;
 
@@ -32,10 +49,9 @@ void main() {
       }
     });
 
-    test('imports valid PNG with unique filenames and never modifies/deletes original', () async {
+    test('imports valid decodable PNG with unique filenames and never modifies/deletes original', () async {
       final userFile = File('${tempRoot.path}/user_photo.png');
-      final png = _fakePng(width: 512, height: 512);
-      await userFile.writeAsBytes(png);
+      await userFile.writeAsBytes(_valid1x1Png);
 
       final imported1 = await PlaylistCoverStorage.importCoverFile(
         userFile.path,
@@ -57,11 +73,51 @@ void main() {
       );
     });
 
+    test('rejects truncated header-only PNG and corrupted compressed image payloads', () async {
+      final truncatedFile = File('${tempRoot.path}/truncated.png');
+      await truncatedFile.writeAsBytes(_truncatedPng(width: 256, height: 256));
+      expect(
+        await PlaylistCoverStorage.importCoverFile(truncatedFile.path),
+        isNull,
+      );
+
+      final corruptedFile = File('${tempRoot.path}/corrupted.png');
+      await corruptedFile.writeAsBytes(_corruptedPayloadPng());
+      expect(
+        await PlaylistCoverStorage.importCoverFile(corruptedFile.path),
+        isNull,
+      );
+
+      // Truncated JPEG (SOI + SOF0 without SOS/EOI) is rejected.
+      final truncatedJpeg = File('${tempRoot.path}/truncated.jpg');
+      await truncatedJpeg.writeAsBytes([
+        0xFF,
+        0xD8,
+        0xFF,
+        0xC0,
+        0x00,
+        0x0B,
+        0x08,
+        0x00,
+        0x10,
+        0x00,
+        0x10,
+        0x01,
+        0x01,
+        0x11,
+        0x00,
+      ]);
+      expect(
+        await PlaylistCoverStorage.importCoverFile(truncatedJpeg.path),
+        isNull,
+      );
+    });
+
     test(
       'rejects decompression-bomb image dimensions exceeding 4096x4096',
       () async {
         final bombFile = File('${tempRoot.path}/bomb.png');
-        await bombFile.writeAsBytes(_fakePng(width: 5000, height: 5000));
+        await bombFile.writeAsBytes(_truncatedPng(width: 5000, height: 5000));
 
         final imported = await PlaylistCoverStorage.importCoverFile(
           bombFile.path,
@@ -72,7 +128,7 @@ void main() {
 
     test('returns null instead of falling back to systemTemp when persistent storage is unavailable', () async {
       final userFile = File('${tempRoot.path}/valid.png');
-      await userFile.writeAsBytes(_fakePng(width: 256, height: 256));
+      await userFile.writeAsBytes(_valid1x1Png);
       PlaylistCoverStorage.testBaseDirectoryOverride = null;
 
       final imported = await PlaylistCoverStorage.importCoverFile(
@@ -83,22 +139,20 @@ void main() {
 
     test('deleteIfUnreferenced enforces canonical containment and blocks prefix collision and traversal', () async {
       final userFile = File('${tempRoot.path}/original_user.png');
-      await userFile.writeAsBytes(_fakePng(width: 200, height: 200));
+      await userFile.writeAsBytes(_valid1x1Png);
 
       // Prefix-collision sibling directory: playlist_covers_evil
       final evilDir = Directory('${tempRoot.path}/playlist_covers_evil');
       await evilDir.create(recursive: true);
       final evilFile = File('${evilDir.path}/victim.png');
-      await evilFile.writeAsBytes(_fakePng(width: 200, height: 200));
+      await evilFile.writeAsBytes(_valid1x1Png);
 
       final managed = await PlaylistCoverStorage.importCoverFile(userFile.path);
       expect(managed, isNotNull);
 
-      // Traversal path pointing back to original_user.png
       final traversalPath =
           '${tempRoot.path}/playlist_covers/../original_user.png';
 
-      // All outside/traversal/referenced deletions must be refused.
       expect(
         await PlaylistCoverStorage.deleteIfUnreferenced(
           userFile.path,
@@ -132,7 +186,6 @@ void main() {
       expect(await evilFile.exists(), isTrue);
       expect(await File(managed!).exists(), isTrue);
 
-      // Unreferenced managed file IS deleted cleanly.
       expect(
         await PlaylistCoverStorage.deleteIfUnreferenced(
           managed,

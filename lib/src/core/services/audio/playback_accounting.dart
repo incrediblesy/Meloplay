@@ -50,8 +50,13 @@ class PlaybackAccountingCoordinator {
   String? _currentInstanceKey;
   bool _wasEffectivelyPlaying = false;
 
-  final Map<String, int> _pendingSeconds = <String, int>{};
-  final Map<String, int> _pendingPlays = <String, int>{};
+  final Map<String, _PendingActivity> _pendingBySong =
+      <String, _PendingActivity>{};
+  final Set<Future<void>> _inFlightPersists = <Future<void>>{};
+  int _activitySequence = 0;
+
+  /// Whether there are failed activity deltas awaiting retry.
+  bool get hasPendingActivity => _pendingBySong.isNotEmpty;
 
   /// Returns `true` only when the engine has a valid active track, is playing,
   /// is in [ProcessingState.ready], and is not mid-sequence-load.
@@ -240,7 +245,8 @@ class PlaybackAccountingCoordinator {
   }
 
   /// Flushes any pending whole listening seconds (e.g. before pause, stop,
-  /// queue replacement/clear, or disposal).
+  /// queue replacement/clear, or disposal) and retries any previously failed
+  /// activity deltas for other songs.
   ///
   /// When [resetPlayCount] is `false` (pause), pauses play-count accumulation
   /// so paused wall-clock time is never counted upon resume.
@@ -249,6 +255,7 @@ class PlaybackAccountingCoordinator {
       _monotonicNow().inMilliseconds,
     );
     final songId = _currentSongId;
+    var dispatchedForCurrent = false;
     if (songId != null && _wasEffectivelyPlaying) {
       final flushed = _statsTracker.recordTick(
         isPlaying: false,
@@ -256,6 +263,7 @@ class PlaybackAccountingCoordinator {
         flush: true,
       );
       if (flushed > 0) {
+        dispatchedForCurrent = true;
         _dispatchPersist(
           songId: songId,
           addedSeconds: flushed,
@@ -274,6 +282,18 @@ class PlaybackAccountingCoordinator {
     } else {
       _playCountTracker.pause(now: monotonicTs);
     }
+    if (!dispatchedForCurrent && _pendingBySong.isNotEmpty) {
+      _retryAllPending();
+    }
+  }
+
+  /// Flushes active playback and awaits all in-flight and previously failed
+  /// persistence retries (intended for graceful shutdown / disposal).
+  Future<void> flushAndDrain({bool resetPlayCount = false}) async {
+    flush(resetPlayCount: resetPlayCount);
+    if (_inFlightPersists.isNotEmpty) {
+      await Future.wait(List<Future<void>>.from(_inFlightPersists));
+    }
   }
 
   void _dispatchPersist({
@@ -282,47 +302,86 @@ class PlaybackAccountingCoordinator {
     required int addedPlays,
     required DateTime now,
   }) {
-    final retrySec = _pendingSeconds.remove(songId) ?? 0;
-    final retryPlays = _pendingPlays.remove(songId) ?? 0;
-    final totalSeconds = addedSeconds + retrySec;
-    final totalPlays = addedPlays + retryPlays;
+    // Also retry any previously failed entries for other songs so failed
+    // deltas never stall waiting for the same track to play again.
+    _retryAllPending(excludingSongId: songId);
+
+    final pending = _pendingBySong.remove(songId);
+    final totalSeconds = addedSeconds + (pending?.seconds ?? 0);
+    final totalPlays = addedPlays + (pending?.plays ?? 0);
     if (totalSeconds <= 0 && totalPlays <= 0) return;
 
-    unawaited(
-      _onPersist(
+    _submitPersist(
+      _PendingActivity(
+        id: pending?.id ?? 'act_${++_activitySequence}',
         songId: songId,
-        addedSeconds: totalSeconds,
-        addedPlays: totalPlays,
+        seconds: totalSeconds,
+        plays: totalPlays,
         now: now,
-      ).catchError((Object e, StackTrace st) {
-        _requeueFailedDelta(
-          songId: songId,
-          seconds: totalSeconds,
-          plays: totalPlays,
-        );
-        _onError?.call(e, st);
-      }),
+      ),
     );
   }
 
-  void _requeueFailedDelta({
-    required String songId,
-    required int seconds,
-    required int plays,
-  }) {
-    if (seconds > 0) {
-      if (!_pendingSeconds.containsKey(songId) &&
-          _pendingSeconds.length >= _maxPendingSongs) {
-        _pendingSeconds.remove(_pendingSeconds.keys.first);
+  void _retryAllPending({String? excludingSongId}) {
+    if (_pendingBySong.isEmpty) return;
+    final keysToRetry = _pendingBySong.keys
+        .where((k) => k != excludingSongId)
+        .toList();
+    for (final key in keysToRetry) {
+      final entry = _pendingBySong.remove(key);
+      if (entry != null) {
+        _submitPersist(entry);
       }
-      _pendingSeconds[songId] = (_pendingSeconds[songId] ?? 0) + seconds;
-    }
-    if (plays > 0) {
-      if (!_pendingPlays.containsKey(songId) &&
-          _pendingPlays.length >= _maxPendingSongs) {
-        _pendingPlays.remove(_pendingPlays.keys.first);
-      }
-      _pendingPlays[songId] = (_pendingPlays[songId] ?? 0) + plays;
     }
   }
+
+  void _submitPersist(_PendingActivity entry) {
+    late final Future<void> task;
+    task =
+        _onPersist(
+              songId: entry.songId,
+              addedSeconds: entry.seconds,
+              addedPlays: entry.plays,
+              now: entry.now,
+            )
+            .catchError((Object e, StackTrace st) {
+              _requeueFailedDelta(entry);
+              _onError?.call(e, st);
+            })
+            .whenComplete(() {
+              _inFlightPersists.remove(task);
+            });
+    _inFlightPersists.add(task);
+    unawaited(task);
+  }
+
+  void _requeueFailedDelta(_PendingActivity failed) {
+    final existing = _pendingBySong[failed.songId];
+    if (existing == null && _pendingBySong.length >= _maxPendingSongs) {
+      _pendingBySong.remove(_pendingBySong.keys.first);
+    }
+    _pendingBySong[failed.songId] = _PendingActivity(
+      id: existing?.id ?? failed.id,
+      songId: failed.songId,
+      seconds: (existing?.seconds ?? 0) + failed.seconds,
+      plays: (existing?.plays ?? 0) + failed.plays,
+      now: failed.now,
+    );
+  }
+}
+
+class _PendingActivity {
+  const _PendingActivity({
+    required this.id,
+    required this.songId,
+    required this.seconds,
+    required this.plays,
+    required this.now,
+  });
+
+  final String id;
+  final String songId;
+  final int seconds;
+  final int plays;
+  final DateTime now;
 }

@@ -5,6 +5,20 @@ Unreleased changes on `main` are listed under **Unreleased** and are not shipped
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-12-10
+
+### Reliability, Concurrency & Security
+- **Lossless backup rollback & deferred cover cleanup**: `BackupService` now snapshots complete raw playlist records (stable IDs, counter, smart rules, descriptions, pin order, cover paths, and raw offline/online track IDs) and defers cover file deletion until after transaction commit.
+- **Zone-aware `StorageMutationCoordinator`**: Replaced boolean lock with a FIFO queue and per-coordinator `Zone` re-entrancy detection shared across `SongRepository`, `PlaylistDB`, and `BackupService`; fixed nested coordinator calls in `SongRepository.deleteSong` via `PlaylistDB.removeSongFromAllPlaylistsUnlocked`.
+- **Idempotent playback accounting**: `PlaybackAccountingCoordinator` and `SongRepository.recordQualifiedPlayAndActivity` now use stable playback instance tokens (queue-reorder safe), pause play-count accumulation on flush, roll back partial listening-stat writes on failure, deduplicate by `activityId`, and retry failed deltas independently of the current track and during shutdown (`flushAndDrain`).
+- **Hardened playlist cover storage**: `PlaylistCoverStorage` enforces canonical path containment (blocking symlinks, traversal, and sibling prefix collisions), bounded header + `dart:ui` decode verification (rejecting truncated/corrupted payloads and decompression bombs > 4096×4096), atomic unique filenames, and persistent-only storage.
+- **Strict smart playlist validation**: Enforced valid field/operator matrices, numeric ranges, and supported schemas before UI save, `PlaylistDB` persistence, evaluation, and backup import.
+
+### Features & UI Polish
+- **Canonical album grouping (`AlbumGrouper`)**: Unified `albumArtist` grouping, multi-disc compilation unification, distinct-edition isolation, and disc/track ordering across Home, Library, and Search; fixed Album/Artist navigation with negative or missing MediaStore IDs and duplicate Hero tag collisions.
+- **Per-period Listening Insights & All Time**: Added `dailySongPlaysKey` tracking and `All time` period so Listening time, Total plays, Activity chart, Top Artists, Top Albums, and Most Played all filter by Today / 7 days / 30 days / All time, with previous-period delta comparisons and tap-to-open Artist/Album navigation.
+- **Upgraded Player Layouts & Live Style Switcher**: High-res embedded cover loading up to `1440px` for Immersive mode with stronger top vignette and white header/status-bar legibility, flat pure-black Minimal layout with hairline artwork border, realistic Vinyl grooves/sheen/tonearm with gapless track transitions, in-player live Style Switcher sheet, synced Player Appearance previews, swipe-up Up Next pill with full-screen Queue expansion, mini-player queue button toggle, and deep Settings search.
+
 ## [2.4.0] - 2026-12-09
 
 ### Reliability & Security

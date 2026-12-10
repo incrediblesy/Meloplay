@@ -7,6 +7,7 @@ import 'package:meloplay/src/core/shared/songs/cached_artwork.dart';
 import 'package:meloplay/src/features/config/bloc/theme/theme_bloc.dart';
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/features/player/presentation/widgets/player_lyrics_view.dart';
+import 'package:meloplay/src/features/player/presentation/widgets/player_style_sheet.dart';
 
 /// Main center stage of [PlayerPage]: switches smoothly between the interactive
 /// swipe-to-skip album artwork and the immersive synced [PlayerLyricsView].
@@ -135,6 +136,7 @@ class _PlayerArtworkStageState extends State<PlayerArtworkStage>
 
         return GestureDetector(
           behavior: HitTestBehavior.translucent,
+          onLongPress: () => showPlayerStyleSheet(context),
           onHorizontalDragUpdate: (details) {
             final next = (_dragX + details.delta.dx).clamp(-140.0, 140.0);
             final crossed = next.abs() >= 72;
@@ -192,7 +194,12 @@ class _PlayerArtworkStageState extends State<PlayerArtworkStage>
                               : const Duration(milliseconds: 220),
                           switchInCurve: Curves.easeOutCubic,
                           child: playerStyle == PlayerStyle.vinyl
-                              ? _buildVinylDisc(context, artSize)
+                              ? _buildVinylDisc(
+                                  context,
+                                  artSize,
+                                  isPlaying: isPlaying,
+                                  reduceMotion: reduceMotion,
+                                )
                               : CachedArtwork(
                                   key: ValueKey(widget.mediaItem.id),
                                   id: int.tryParse(widget.mediaItem.id) ?? 0,
@@ -219,6 +226,17 @@ class _PlayerArtworkStageState extends State<PlayerArtworkStage>
                               borderRadius: playerStyle == PlayerStyle.vinyl
                                   ? null
                                   : BorderRadius.circular(radius),
+                              border: playerStyle == PlayerStyle.minimal
+                                  ? Border.all(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface
+                                          .withValues(
+                                            alpha: isDark ? 0.14 : 0.10,
+                                          ),
+                                      width: 1,
+                                    )
+                                  : null,
                               boxShadow: playerStyle == PlayerStyle.minimal
                                   ? const []
                                   : [
@@ -250,58 +268,232 @@ class _PlayerArtworkStageState extends State<PlayerArtworkStage>
     );
   }
 
-  Widget _buildVinylDisc(BuildContext context, double size) {
-    final innerSize = size * 0.62;
-    final spindleSize = (size * 0.09).clamp(14.0, 26.0);
-    return RotationTransition(
-      key: ValueKey('vinyl_${widget.mediaItem.id}'),
-      turns: _vinylController,
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: const RadialGradient(
-            colors: [
-              Color(0xFF26262C),
-              Color(0xFF141418),
-              Color(0xFF202026),
-              Color(0xFF0E0E11),
-            ],
-            stops: [0.0, 0.52, 0.78, 1.0],
-          ),
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.12),
-            width: 1.5,
-          ),
-        ),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            ClipOval(
-              child: CachedArtwork(
-                id: int.tryParse(widget.mediaItem.id) ?? 0,
-                type: ArtworkKind.audio,
-                size: innerSize,
-                decodeSize: 700,
-                borderRadius: innerSize / 2,
+  Widget _buildVinylDisc(
+    BuildContext context,
+    double size, {
+    required bool isPlaying,
+    required bool reduceMotion,
+  }) {
+    final innerSize = size * 0.56;
+    final spindleSize = (size * 0.085).clamp(14.0, 24.0);
+    final accentColor = Theme.of(context).colorScheme.primary;
+
+    return SizedBox(
+      key: const ValueKey('vinyl_disc'),
+      width: size,
+      height: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          // Rotating vinyl record + concentric grooves + center label artwork
+          RotationTransition(
+            turns: _vinylController,
+            child: Container(
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: const RadialGradient(
+                  colors: [
+                    Color(0xFF1F1F24),
+                    Color(0xFF111115),
+                    Color(0xFF1A1A20),
+                    Color(0xFF0A0A0D),
+                  ],
+                  stops: [0.0, 0.52, 0.78, 1.0],
+                ),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.14),
+                  width: 1.5,
+                ),
+              ),
+              child: CustomPaint(
+                painter: _VinylGroovesPainter(
+                  innerFraction: innerSize / (size > 0 ? size : 1),
+                ),
+                child: Center(
+                  child: Container(
+                    width: innerSize + 6,
+                    height: innerSize + 6,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.20),
+                        width: 1.5,
+                      ),
+                    ),
+                    padding: const EdgeInsets.all(2),
+                    child: ClipOval(
+                      child: AnimatedSwitcher(
+                        duration: reduceMotion
+                            ? Duration.zero
+                            : const Duration(milliseconds: 220),
+                        child: CachedArtwork(
+                          key: ValueKey('vinyl_art_${widget.mediaItem.id}'),
+                          id: int.tryParse(widget.mediaItem.id) ?? 0,
+                          type: ArtworkKind.audio,
+                          size: innerSize,
+                          decodeSize: 900,
+                          borderRadius: innerSize / 2,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
-            Container(
+          ),
+          // Stationary diagonal specular sheen (stays fixed as disc spins)
+          IgnorePointer(
+            child: Container(
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: SweepGradient(
+                  startAngle: 0,
+                  endAngle: 6.283185,
+                  colors: [
+                    Colors.transparent,
+                    Colors.white.withValues(alpha: 0.08),
+                    Colors.transparent,
+                    Colors.transparent,
+                    Colors.white.withValues(alpha: 0.06),
+                    Colors.transparent,
+                  ],
+                  stops: const [0.0, 0.12, 0.24, 0.50, 0.62, 0.76],
+                ),
+              ),
+            ),
+          ),
+          // Center spindle hole
+          IgnorePointer(
+            child: Container(
               width: spindleSize,
               height: spindleSize,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: Theme.of(context).scaffoldBackgroundColor,
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.28),
+                  color: Colors.white.withValues(alpha: 0.34),
                   width: 2,
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+          // Minimalist animated tonearm pivoted at top-right
+          if (size >= 160)
+            Positioned(
+              top: -4,
+              right: -6,
+              child: IgnorePointer(
+                child: AnimatedRotation(
+                  turns: isPlaying ? 0.0 : -0.065,
+                  alignment: const Alignment(0.65, -0.78),
+                  duration: reduceMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 360),
+                  curve: Curves.easeOutCubic,
+                  child: CustomPaint(
+                    size: Size(size * 0.30, size * 0.48),
+                    painter: _VinylTonearmPainter(accentColor: accentColor),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
+}
+
+class _VinylGroovesPainter extends CustomPainter {
+  const _VinylGroovesPainter({required this.innerFraction});
+
+  final double innerFraction;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final maxR = size.shortestSide / 2;
+    final startR = maxR * (innerFraction + 0.05);
+    final endR = maxR - 4;
+    if (endR <= startR) return;
+
+    final groovePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.75;
+
+    const ringCount = 10;
+    final step = (endR - startR) / ringCount;
+    for (var i = 0; i < ringCount; i++) {
+      final r = startR + step * i;
+      groovePaint.color = Colors.white.withValues(
+        alpha: i.isEven ? 0.065 : 0.032,
+      );
+      canvas.drawCircle(center, r, groovePaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _VinylGroovesPainter oldDelegate) =>
+      oldDelegate.innerFraction != innerFraction;
+}
+
+class _VinylTonearmPainter extends CustomPainter {
+  const _VinylTonearmPainter({required this.accentColor});
+
+  final Color accentColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pivot = Offset(size.width * 0.78, size.height * 0.12);
+    final elbow = Offset(size.width * 0.62, size.height * 0.66);
+    final stylus = Offset(size.width * 0.34, size.height * 0.88);
+
+    // Subtle drop shadow
+    final shadowPaint = Paint()
+      ..color = Colors.black.withValues(alpha: 0.35)
+      ..strokeWidth = 4.5
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    final armPath = Path()
+      ..moveTo(pivot.dx, pivot.dy)
+      ..lineTo(elbow.dx, elbow.dy)
+      ..lineTo(stylus.dx, stylus.dy);
+    canvas.drawPath(armPath.shift(const Offset(0, 2)), shadowPaint);
+
+    // Metallic arm shaft
+    final armPaint = Paint()
+      ..color = const Color(0xFFD6D8DF)
+      ..strokeWidth = 3.2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke;
+    canvas.drawPath(armPath, armPaint);
+
+    // Pivot base housing
+    canvas.drawCircle(pivot, 10, Paint()..color = const Color(0xFF2B2D36));
+    canvas.drawCircle(
+      pivot,
+      10,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.25)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+    canvas.drawCircle(pivot, 4, Paint()..color = accentColor);
+
+    // Cartridge headshell at stylus tip
+    final headPaint = Paint()
+      ..color = const Color(0xFF23252E)
+      ..strokeWidth = 6.5
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset.lerp(elbow, stylus, 0.76)!, stylus, headPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _VinylTonearmPainter oldDelegate) =>
+      oldDelegate.accentColor != accentColor;
 }

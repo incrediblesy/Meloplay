@@ -142,5 +142,81 @@ void main() {
       expect(albums.single.songs.map((s) => s.id).toList(), [29, 30, 31]);
       expect(albums.single.albumIds, {301, 302});
     });
+
+    test('keeps distinct editions with identical title and artist separate (different folders or years)', () {
+      final songs = [
+        SongModel({
+          '_id': 40,
+          'title': 'Speak to Me',
+          'artist': 'Pink Floyd',
+          'album_artist': 'Pink Floyd',
+          'album': 'The Dark Side of the Moon',
+          'album_id': 401,
+          'year': 1973,
+          '_data': '/music/pf/dsotm_1973/01.mp3',
+        }),
+        SongModel({
+          '_id': 41,
+          'title': 'Speak to Me (2023 Remaster)',
+          'artist': 'Pink Floyd',
+          'album_artist': 'Pink Floyd',
+          'album': 'The Dark Side of the Moon',
+          'album_id': 402,
+          'year': 2023,
+          '_data': '/music/pf/dsotm_2023/01.mp3',
+        }),
+      ];
+
+      final albums = AlbumGrouper.group(songs);
+      expect(albums.length, 2);
+      expect(albums[0].groupKey, isNot(equals(albums[1].groupKey)));
+
+      // Recently played albums keeps both editions with distinct groupKeys.
+      final recent = ListeningStatsTracker.deriveRecentAlbums(songs);
+      expect(recent.length, 2);
+      expect(recent[0].groupKey, isNot(equals(recent[1].groupKey)));
+    });
+
+    test('unifies multi-disc compilations under one album root in disc then track order', () {
+      final songs = [
+        SongModel({
+          '_id': 51,
+          'title': 'Disc 2 Opener',
+          'artist': 'Artist C',
+          'album': 'Summer Hits',
+          'album_id': 502,
+          'disc_number': '2/2',
+          'track': 1,
+          '_data': '/music/compilations/summer_hits/Disc 2/01.mp3',
+        }),
+        SongModel({
+          '_id': 50,
+          'title': 'Disc 1 Track 2',
+          'artist': 'Artist B',
+          'album': 'Summer Hits',
+          'album_id': 501,
+          'disc_number': '1/2',
+          'track': 2,
+          '_data': '/music/compilations/summer_hits/Disc 1/02.mp3',
+        }),
+        SongModel({
+          '_id': 49,
+          'title': 'Disc 1 Track 1',
+          'artist': 'Artist A',
+          'album': 'Summer Hits',
+          'album_id': 501,
+          'disc_number': '1/2',
+          'track': 1,
+          '_data': '/music/compilations/summer_hits/Disc 1/01.mp3',
+        }),
+      ];
+
+      final albums = AlbumGrouper.group(songs);
+      expect(albums.length, 1);
+      expect(albums.single.isCompilation, isTrue);
+      expect(albums.single.album.artist, AlbumGrouper.variousArtistsLabel);
+      expect(albums.single.songs.map((s) => s.id).toList(), [49, 50, 51]);
+      expect(albums.single.albumIds, {501, 502});
+    });
   });
 }

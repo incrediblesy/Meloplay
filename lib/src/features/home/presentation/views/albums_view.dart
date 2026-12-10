@@ -294,7 +294,8 @@ class _AlbumCard extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   Hero(
-                    tag: 'album_art_${album.id}',
+                    tag:
+                        'album_art_${album.getMap['group_key'] ?? '${album.id}_${album.album}_${album.artist ?? ''}'}',
                     child: CachedArtwork(
                       id: album.id,
                       type: ArtworkKind.album,
@@ -392,7 +393,8 @@ class _AlbumListTile extends StatelessWidget {
                 ),
               ),
               child: Hero(
-                tag: 'album_art_${album.id}',
+                tag:
+                    'album_art_${album.getMap['group_key'] ?? '${album.id}_${album.album}_${album.artist ?? ''}'}',
                 child: CachedArtwork(
                   id: album.id,
                   type: ArtworkKind.album,

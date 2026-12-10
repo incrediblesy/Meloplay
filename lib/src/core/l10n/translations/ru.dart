@@ -79,6 +79,9 @@ const Map<String, String> ruTranslations = {
   'listeningTime': 'Время музыки',
   'topArtist': 'Топ-исполнитель',
   'topAlbum': 'Топ-альбом',
+  'topArtists': 'Топ исполнители',
+  'topAlbums': 'Топ альбомы',
+  'vsPreviousPeriod': 'к прошлому периоду',
   'unknown': 'Неизвестно',
   'yourPlaylists': 'Ваши плейлисты',
   'newLabel': 'Новый',
@@ -376,6 +379,7 @@ const Map<String, String> ruTranslations = {
   'listeningInsights': 'Статистика прослушивания',
   'period7Days': '7 дней',
   'period30Days': '30 дней',
+  'periodAllTime': 'Всё время',
   'allTimeLabel': 'За всё время',
   'noListeningActivityYet':
       'Статистика появится здесь по мере прослушивания музыки.',
@@ -447,6 +451,9 @@ const Map<String, String> ruTranslations = {
   'playerStyleClassic': 'Классика',
   'playerStyleImmersive': 'Полный',
   'playerStyleVinyl': 'Винил',
+  'showMiniPlayerQueue': 'Кнопка очереди',
+  'showMiniPlayerQueueSub':
+      'Показывать быстрый переход к очереди в мини-плеере',
   'floatingMiniPlayer': 'Плавающий мини-плеер',
   'floatingMiniPlayerSub': 'Закруглённая капсула над панелью навигации',
   'startOnHome': 'Открывать Главную',

@@ -10,6 +10,7 @@ class HiveBox {
   static const String playerBackgroundSolidKey = 'playerBackgroundSolid';
   static const String playerStyleKey = 'playerStyle';
   static const String floatingMiniPlayerKey = 'floatingMiniPlayer';
+  static const String showMiniPlayerQueueKey = 'showMiniPlayerQueue';
   static const String startupDestinationKey = 'startupDestination';
   static const String lyricsFontScaleKey = 'lyricsFontScale';
   static const String lyricsCenteredKey = 'lyricsCentered';
@@ -34,6 +35,7 @@ class HiveBox {
   static const String recentlyPlayedSongsKey = 'recentlyPlayedSongs';
   static const String playCountsKey = 'playCounts';
   static const String listeningStatsKey = 'listeningStats';
+  static const String dailySongPlaysKey = 'dailySongPlays';
   // static const int maxRecentlyPlayed = 50;
 
   static const String searchHistoryKey = 'searchHistory';
@@ -79,6 +81,7 @@ class HiveBox {
     playerBackgroundSolidKey,
     playerStyleKey,
     floatingMiniPlayerKey,
+    showMiniPlayerQueueKey,
     startupDestinationKey,
     lyricsFontScaleKey,
     lyricsCenteredKey,

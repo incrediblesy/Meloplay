@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
@@ -45,6 +46,12 @@ class PlaylistCoverStorage {
         inspected.width > maxDimension ||
         inspected.height > maxDimension ||
         inspected.width * inspected.height > maxPixels) {
+      return null;
+    }
+
+    // Bounded decode verification rejects truncated or corrupted compressed
+    // pixel streams while capping decoded memory to a tiny thumbnail.
+    if (!await _verifyBoundedDecode(bytes)) {
       return null;
     }
 
@@ -201,16 +208,37 @@ class PlaylistCoverStorage {
     return normalized;
   }
 
-  /// Pure-Dart header inspection for PNG, JPEG, and WebP that returns extension
-  /// and pixel dimensions without decoding the full bitmap into RAM.
+  static Future<bool> _verifyBoundedDecode(Uint8List bytes) async {
+    ui.Codec? codec;
+    ui.FrameInfo? frame;
+    try {
+      codec = await ui.instantiateImageCodec(
+        bytes,
+        targetWidth: 64,
+        targetHeight: 64,
+      );
+      frame = await codec.getNextFrame();
+      return frame.image.width > 0 && frame.image.height > 0;
+    } catch (_) {
+      return false;
+    } finally {
+      frame?.image.dispose();
+      codec?.dispose();
+    }
+  }
+
+  /// Pure-Dart header and container completeness inspection for PNG, JPEG, and
+  /// WebP that returns extension and pixel dimensions without decoding the
+  /// full bitmap into RAM.
   @visibleForTesting
   static ({String ext, int width, int height})? inspectImageBytes(
     Uint8List bytes,
   ) {
     if (bytes.length < 12) return null;
 
-    // PNG: 8-byte signature + IHDR chunk (width at 16..19, height at 20..23).
-    if (bytes.length >= 24 &&
+    // PNG: 8-byte signature + valid chunk chain containing IHDR, non-empty
+    // IDAT, and IEND terminator without truncation.
+    if (bytes.length >= 33 &&
         bytes[0] == 0x89 &&
         bytes[1] == 0x50 &&
         bytes[2] == 0x4E &&
@@ -226,42 +254,75 @@ class PlaylistCoverStorage {
       final bd = ByteData.sublistView(bytes, 16, 24);
       final w = bd.getUint32(0, Endian.big);
       final h = bd.getUint32(4, Endian.big);
+      var offset = 8;
+      var hasIdat = false;
+      var hasIend = false;
+      while (offset + 12 <= bytes.length) {
+        final chunkLen = ByteData.sublistView(
+          bytes,
+          offset,
+          offset + 4,
+        ).getUint32(0, Endian.big);
+        final chunkEnd = offset + 12 + chunkLen;
+        if (chunkEnd > bytes.length || chunkEnd < offset + 12) return null;
+        final type = String.fromCharCodes(
+          bytes.sublist(offset + 4, offset + 8),
+        );
+        if (type == 'IDAT' && chunkLen > 0) hasIdat = true;
+        if (type == 'IEND') {
+          hasIend = true;
+          break;
+        }
+        offset = chunkEnd;
+      }
+      if (!hasIdat || !hasIend) return null;
       return (ext: 'png', width: w, height: h);
     }
 
-    // JPEG: SOI (FF D8) followed by SOF0/SOF1/SOF2 marker.
+    // JPEG: SOI (FF D8) + SOF0..SOF15 + SOS (FF DA) + trailing EOI (FF D9).
     if (bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF) {
       var offset = 2;
-      while (offset + 4 <= bytes.length) {
+      int? width;
+      int? height;
+      var hasSos = false;
+      while (offset + 2 <= bytes.length) {
         if (bytes[offset] != 0xFF) break;
         while (offset < bytes.length && bytes[offset] == 0xFF) {
           offset++;
         }
         if (offset >= bytes.length) break;
         final marker = bytes[offset++];
-        if (marker == 0xD9 || marker == 0xDA) break; // EOI or SOS
-        if (marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7)) {
-          continue; // Standalone markers
+        if (marker == 0xD9) break; // EOI
+        if (marker == 0xDA) {
+          hasSos = true;
+          break;
         }
-        if (offset + 2 > bytes.length) break;
+        if (marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7)) {
+          continue;
+        }
+        if (offset + 2 > bytes.length) return null;
         final segLen = (bytes[offset] << 8) | bytes[offset + 1];
-        if (segLen < 2 || offset + segLen > bytes.length) break;
+        if (segLen < 2 || offset + segLen > bytes.length) return null;
         final isSof =
             (marker >= 0xC0 && marker <= 0xC3) ||
             (marker >= 0xC5 && marker <= 0xC7) ||
             (marker >= 0xC9 && marker <= 0xCB) ||
             (marker >= 0xCD && marker <= 0xCF);
         if (isSof && segLen >= 7 && offset + 7 <= bytes.length) {
-          final h = (bytes[offset + 3] << 8) | bytes[offset + 4];
-          final w = (bytes[offset + 5] << 8) | bytes[offset + 6];
-          return (ext: 'jpg', width: w, height: h);
+          height = (bytes[offset + 3] << 8) | bytes[offset + 4];
+          width = (bytes[offset + 5] << 8) | bytes[offset + 6];
         }
         offset += segLen;
       }
-      return null;
+      final hasEoi =
+          bytes.length >= 2 &&
+          bytes[bytes.length - 2] == 0xFF &&
+          bytes[bytes.length - 1] == 0xD9;
+      if (width == null || height == null || !hasSos || !hasEoi) return null;
+      return (ext: 'jpg', width: width, height: height);
     }
 
-    // WebP: RIFF....WEBP followed by VP8 , VP8L, or VP8X chunk.
+    // WebP: RIFF....WEBP with complete RIFF container length + VP8/VP8L/VP8X.
     if (bytes.length >= 30 &&
         bytes[0] == 0x52 &&
         bytes[1] == 0x49 &&
@@ -271,6 +332,12 @@ class PlaylistCoverStorage {
         bytes[9] == 0x45 &&
         bytes[10] == 0x42 &&
         bytes[11] == 0x50) {
+      final riffSize = ByteData.sublistView(
+        bytes,
+        4,
+        8,
+      ).getUint32(0, Endian.little);
+      if (riffSize < 22 || 8 + riffSize > bytes.length) return null;
       final chunk = String.fromCharCodes(bytes.sublist(12, 16));
       if (chunk == 'VP8 ' &&
           bytes[23] == 0x9D &&

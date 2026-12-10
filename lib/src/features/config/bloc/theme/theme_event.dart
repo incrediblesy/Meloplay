@@ -80,6 +80,11 @@ final class ToggleFloatingMiniPlayer extends ThemeEvent {
   final bool enabled;
 }
 
+final class ToggleMiniPlayerQueue extends ThemeEvent {
+  ToggleMiniPlayerQueue(this.enabled);
+  final bool enabled;
+}
+
 final class ChangeStartupDestination extends ThemeEvent {
   ChangeStartupDestination(this.destination);
   final String destination;

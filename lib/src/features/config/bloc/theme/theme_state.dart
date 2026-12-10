@@ -24,6 +24,7 @@ class ThemeState extends Equatable {
     this.playerBackgroundIntensity = 0.7,
     this.playerStyle = PlayerStyle.classic,
     this.floatingMiniPlayer = false,
+    this.showMiniPlayerQueue = true,
     this.startupDestination = 'library',
     this.densityLevel = DensityLevel.comfortable,
     this.reducedMotion = false,
@@ -40,6 +41,7 @@ class ThemeState extends Equatable {
   final double playerBackgroundIntensity;
   final PlayerStyle playerStyle;
   final bool floatingMiniPlayer;
+  final bool showMiniPlayerQueue;
   final String startupDestination;
   final DensityLevel densityLevel;
   final bool reducedMotion;
@@ -64,6 +66,7 @@ class ThemeState extends Equatable {
     double? playerBackgroundIntensity,
     PlayerStyle? playerStyle,
     bool? floatingMiniPlayer,
+    bool? showMiniPlayerQueue,
     String? startupDestination,
     DensityLevel? densityLevel,
     bool? compactDensity,
@@ -92,6 +95,7 @@ class ThemeState extends Equatable {
           playerBackgroundIntensity ?? this.playerBackgroundIntensity,
       playerStyle: playerStyle ?? this.playerStyle,
       floatingMiniPlayer: floatingMiniPlayer ?? this.floatingMiniPlayer,
+      showMiniPlayerQueue: showMiniPlayerQueue ?? this.showMiniPlayerQueue,
       startupDestination: startupDestination ?? this.startupDestination,
       densityLevel: resolvedDensity,
       reducedMotion: reducedMotion ?? this.reducedMotion,
@@ -111,6 +115,7 @@ class ThemeState extends Equatable {
     playerBackgroundIntensity,
     playerStyle,
     floatingMiniPlayer,
+    showMiniPlayerQueue,
     startupDestination,
     densityLevel,
     reducedMotion,

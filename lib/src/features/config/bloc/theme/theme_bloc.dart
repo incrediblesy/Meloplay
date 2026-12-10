@@ -197,6 +197,7 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
       await _storage.setValue(HiveBox.playerBackgroundIntensityKey, 0.7);
       await _storage.setValue(HiveBox.playerStyleKey, PlayerStyle.classic.name);
       await _storage.setValue(HiveBox.floatingMiniPlayerKey, false);
+      await _storage.setValue(HiveBox.showMiniPlayerQueueKey, true);
       await _storage.setValue(
         HiveBox.densityLevelKey,
         DensityLevel.comfortable.name,
@@ -219,6 +220,11 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
     on<ToggleFloatingMiniPlayer>((event, emit) async {
       await _storage.setValue(HiveBox.floatingMiniPlayerKey, event.enabled);
       emit(state.copyWith(floatingMiniPlayer: event.enabled));
+    });
+
+    on<ToggleMiniPlayerQueue>((event, emit) async {
+      await _storage.setValue(HiveBox.showMiniPlayerQueueKey, event.enabled);
+      emit(state.copyWith(showMiniPlayerQueue: event.enabled));
     });
 
     on<ChangeStartupDestination>((event, emit) async {
@@ -321,6 +327,10 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
       HiveBox.floatingMiniPlayerKey,
       defaultValue: false,
     );
+    final showMiniPlayerQueue = storage.getValue<bool>(
+      HiveBox.showMiniPlayerQueueKey,
+      defaultValue: true,
+    );
 
     final rawStartup = storage.getNullable<String>(
       HiveBox.startupDestinationKey,
@@ -355,6 +365,7 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
       playerBackgroundIntensity: playerBackgroundIntensity,
       playerStyle: playerStyle,
       floatingMiniPlayer: floatingMiniPlayer,
+      showMiniPlayerQueue: showMiniPlayerQueue,
       startupDestination: startupDestination,
       densityLevel: densityLevel,
       reducedMotion: reducedMotion,

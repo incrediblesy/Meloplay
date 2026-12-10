@@ -78,30 +78,96 @@ class HomeRepository {
   Future<List<SongModel>> getSongsByAlbum(
     int albumId, {
     String? groupKey,
+    String? albumName,
   }) async {
     final index = _libraryIndex;
     if (index != null) {
       final snapshot = await index.getSnapshot();
       if (groupKey != null && groupKey.isNotEmpty) {
         final byKey = snapshot.groupedAlbumsByKey[groupKey];
-        if (byKey != null) return List<SongModel>.from(byKey.songs);
+        if (byKey != null && byKey.songs.isNotEmpty) {
+          return List<SongModel>.from(byKey.songs);
+        }
       }
-      final byId = snapshot.groupedAlbumsByAlbumId[albumId];
-      if (byId != null) return List<SongModel>.from(byId.songs);
+      if (albumId != 0) {
+        final byId = snapshot.groupedAlbumsByAlbumId[albumId];
+        if (byId != null && byId.songs.isNotEmpty) {
+          return List<SongModel>.from(byId.songs);
+        }
+      }
+      final normAlbum = albumName?.trim().toLowerCase() ?? '';
+      if (normAlbum.isNotEmpty) {
+        for (final g in snapshot.groupedAlbums) {
+          if (g.album.album.trim().toLowerCase() == normAlbum &&
+              g.songs.isNotEmpty) {
+            return List<SongModel>.from(g.songs);
+          }
+        }
+        final matched = snapshot.filteredSongs
+            .where((s) => (s.album ?? '').trim().toLowerCase() == normAlbum)
+            .toList();
+        if (matched.isNotEmpty) return sortAlbumTracks(matched);
+      }
     }
-    final songs = await _mediaLibrary.querySongsFrom(
-      AudioCollectionFilter.albumId,
-      albumId,
-    );
-    return sortAlbumTracks(_applyFilters(songs));
+    if (albumId != 0) {
+      final songs = await _mediaLibrary.querySongsFrom(
+        AudioCollectionFilter.albumId,
+        albumId,
+      );
+      final filtered = _applyFilters(songs);
+      if (filtered.isNotEmpty) return sortAlbumTracks(filtered);
+    }
+    final normAlbum = albumName?.trim().toLowerCase() ?? '';
+    if (normAlbum.isNotEmpty) {
+      final allSongs = await getSongs();
+      final matched = allSongs
+          .where((s) => (s.album ?? '').trim().toLowerCase() == normAlbum)
+          .toList();
+      if (matched.isNotEmpty) return sortAlbumTracks(matched);
+    }
+    return const [];
   }
 
-  Future<List<SongModel>> getSongsByArtist(int artistId) async {
-    final songs = await _mediaLibrary.querySongsFrom(
-      AudioCollectionFilter.artistId,
-      artistId,
-    );
-    return _applyFilters(songs);
+  Future<List<SongModel>> getSongsByArtist(
+    int artistId, {
+    String? artistName,
+  }) async {
+    final normArtist = artistName?.trim().toLowerCase() ?? '';
+    final index = _libraryIndex;
+    if (index != null) {
+      final snapshot = await index.getSnapshot();
+      if (artistId != 0) {
+        final byId = snapshot.filteredSongs
+            .where((s) => s.artistId == artistId)
+            .toList();
+        if (byId.isNotEmpty) return byId;
+      }
+      if (normArtist.isNotEmpty) {
+        final byName = snapshot.filteredSongs.where((s) {
+          final a = (s.artist ?? '').trim().toLowerCase();
+          final aa = (s.albumArtist ?? '').trim().toLowerCase();
+          return a == normArtist || aa == normArtist;
+        }).toList();
+        if (byName.isNotEmpty) return byName;
+      }
+    }
+    if (artistId != 0) {
+      final songs = await _mediaLibrary.querySongsFrom(
+        AudioCollectionFilter.artistId,
+        artistId,
+      );
+      final filtered = _applyFilters(songs);
+      if (filtered.isNotEmpty) return filtered;
+    }
+    if (normArtist.isNotEmpty) {
+      final allSongs = await getSongs();
+      return allSongs.where((s) {
+        final a = (s.artist ?? '').trim().toLowerCase();
+        final aa = (s.albumArtist ?? '').trim().toLowerCase();
+        return a == normArtist || aa == normArtist;
+      }).toList();
+    }
+    return const [];
   }
 
   Future<List<SongModel>> getSongsByGenre(int genreId) async {

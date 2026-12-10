@@ -28,7 +28,7 @@ internal class MediaArtworkLoader(
         format: Int,
     ): ByteArray? {
         if (id <= 0L || !hasAudioPermission()) return null
-        val targetSize = size.coerceIn(64, 1024)
+        val targetSize = size.coerceIn(64, 1440)
         val safeQuality = quality.coerceIn(50, 100)
         val compressFormat = if (format == 1) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
 
@@ -44,6 +44,15 @@ internal class MediaArtworkLoader(
                 ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, firstAudioId)
             }
             else -> ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+        }
+
+        // For high-resolution artwork (e.g. full-screen / Immersive player),
+        // prefer the original embedded picture from the audio file over
+        // MediaStore's pre-cached thumbnail, which is often capped at ~512px.
+        if (targetSize >= 600) {
+            loadEmbeddedPicture(id, type, uri, targetSize, compressFormat, safeQuality)?.let {
+                return it
+            }
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -62,6 +71,17 @@ internal class MediaArtworkLoader(
             }
         }
 
+        return loadEmbeddedPicture(id, type, uri, targetSize, compressFormat, safeQuality)
+    }
+
+    private fun loadEmbeddedPicture(
+        id: Long,
+        type: Int,
+        uri: Uri,
+        targetSize: Int,
+        compressFormat: Bitmap.CompressFormat,
+        safeQuality: Int,
+    ): ByteArray? {
         val retriever = MediaMetadataRetriever()
         return try {
             val audioUri = if (type == 1) {
@@ -97,7 +117,7 @@ internal class MediaArtworkLoader(
         val width = bounds.outWidth
         val height = bounds.outHeight
         if (width <= 0 || height <= 0) return raw
-        if (width <= targetSize && height <= targetSize && raw.size <= 512 * 1024) {
+        if (width <= targetSize && height <= targetSize && raw.size <= 768 * 1024) {
             return raw
         }
         var sampleSize = 1

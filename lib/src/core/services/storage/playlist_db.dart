@@ -629,13 +629,18 @@ class PlaylistDB {
   }
 
   // Utility method to remove a deleted song from every playlist
-  Future<void> removeSongFromAllPlaylists(int songId) =>
-      _resolvedCoordinator.runExclusive(() async {
-        final playlists = await getPlaylists();
-        for (final playlist in playlists) {
-          await _removeFromPlaylistUnlocked(playlist.id, songId);
-        }
-      });
+  Future<void> removeSongFromAllPlaylists(int songId) => _resolvedCoordinator
+      .runExclusive(() => removeSongFromAllPlaylistsUnlocked(songId));
+
+  /// Removes [songId] from all playlists without acquiring the coordinator.
+  /// Must be called from inside an active [StorageMutationCoordinator]
+  /// transaction (e.g. [SongRepository.deleteSong]).
+  Future<void> removeSongFromAllPlaylistsUnlocked(int songId) async {
+    final playlists = await getPlaylists();
+    for (final playlist in playlists) {
+      await _removeFromPlaylistUnlocked(playlist.id, songId);
+    }
+  }
 
   // Utility method to reset all data (for debugging)
   Future<void> resetAllData() => _resolvedCoordinator.runExclusive(() async {

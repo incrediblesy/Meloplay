@@ -61,6 +61,98 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(storage.getNullable<dynamic>(HiveBox.listeningStatsKey), isNull);
+        expect(storage.getNullable<dynamic>(HiveBox.dailySongPlaysKey), isNull);
+      },
+    );
+
+    testWidgets(
+      'filters top artists, top albums, and top tracks by Today, 7 days, 30 days, and All time',
+      (tester) async {
+        final storage = FakeAppStorage();
+        final now = DateTime.now();
+        final todayKey = ListeningStatsTracker.dayKey(now);
+        final tenDaysAgoKey = ListeningStatsTracker.dayKey(
+          ListeningStatsTracker.subtractCalendarDays(
+            ListeningStatsTracker.calendarDay(now),
+            10,
+          ),
+        );
+
+        await storage.setValue(HiveBox.listeningStatsKey, {
+          todayKey: {'seconds': 180, 'plays': 2},
+          tenDaysAgoKey: {'seconds': 360, 'plays': 4},
+        });
+        await storage.setValue(HiveBox.dailySongPlaysKey, {
+          todayKey: {'1': 2},
+          tenDaysAgoKey: {'2': 4},
+        });
+        await storage.setValue(HiveBox.playCountsKey, {
+          '1': 2,
+          '2': 4,
+          '3': 10, // older lifetime-only track
+        });
+
+        final songs = [
+          SongModel({
+            '_id': 1,
+            'title': 'Today Track',
+            'artist': 'Artist Today',
+            'album': 'Album Today',
+            '_data': '/music/1.mp3',
+            'duration': 180000,
+          }),
+          SongModel({
+            '_id': 2,
+            'title': 'Month Track',
+            'artist': 'Artist Month',
+            'album': 'Album Month',
+            '_data': '/music/2.mp3',
+            'duration': 200000,
+          }),
+          SongModel({
+            '_id': 3,
+            'title': 'Legacy Track',
+            'artist': 'Artist Legacy',
+            'album': 'Album Legacy',
+            '_data': '/music/3.mp3',
+            'duration': 210000,
+          }),
+        ];
+
+        final repo = SongRepository(
+          storage: storage,
+          audioQuery: _FakeMediaLibrary(songs),
+          playlistDb: PlaylistDB(),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: const [AppLocalizations.delegate],
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: ListeningInsightsPage(repository: repo),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Default 7-day window only shows Today Track / Artist Today / Album Today.
+        expect(find.text('Artist Today'), findsWidgets);
+        expect(find.text('Album Today'), findsWidgets);
+        expect(find.text('Artist Month'), findsNothing);
+        expect(find.text('Artist Legacy'), findsNothing);
+
+        // 30 days includes Artist Month / Album Month, still excludes older lifetime-only Artist Legacy.
+        await tester.tap(find.text('30 days'));
+        await tester.pumpAndSettle();
+        expect(find.text('Artist Month'), findsWidgets);
+        expect(find.text('Album Month'), findsWidgets);
+        expect(find.text('Artist Today'), findsWidgets);
+        expect(find.text('Artist Legacy'), findsNothing);
+
+        // All time shows lifetime Artist Legacy / Album Legacy too.
+        await tester.tap(find.text('All time'));
+        await tester.pumpAndSettle();
+        expect(find.text('Artist Legacy'), findsWidgets);
+        expect(find.text('Album Legacy'), findsWidgets);
       },
     );
   });
@@ -72,4 +164,15 @@ class _EmptyMediaLibrary extends MediaLibrary {
     SongSortField sortBy = SongSortField.title,
     SortOrder order = SortOrder.ascending,
   }) async => const [];
+}
+
+class _FakeMediaLibrary extends MediaLibrary {
+  _FakeMediaLibrary(this.songs);
+  final List<SongModel> songs;
+
+  @override
+  Future<List<SongModel>> querySongs({
+    SongSortField sortBy = SongSortField.title,
+    SortOrder order = SortOrder.ascending,
+  }) async => songs;
 }

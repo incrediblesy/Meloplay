@@ -80,6 +80,9 @@ const Map<String, String> uzTranslations = {
   'listeningTime': 'Tinglash vaqti',
   'topArtist': 'Top ijrochi',
   'topAlbum': 'Top albom',
+  'topArtists': 'Top ijrochilar',
+  'topAlbums': 'Top albomlar',
+  'vsPreviousPeriod': 'oldingi davrga nisbatan',
   'unknown': 'Noma\'lum',
   'yourPlaylists': 'Pleylistlaringiz',
   'newLabel': 'Yangi',
@@ -382,6 +385,7 @@ const Map<String, String> uzTranslations = {
   'listeningInsights': 'Tinglash statistikasi',
   'period7Days': '7 kun',
   'period30Days': '30 kun',
+  'periodAllTime': 'Barcha vaqt',
   'allTimeLabel': 'Barcha vaqt',
   'noListeningActivityYet':
       'Musiqa tinglaganingizda faoliyat shu yerda ko‘rinadi.',
@@ -453,6 +457,8 @@ const Map<String, String> uzTranslations = {
   'playerStyleClassic': 'Klassik',
   'playerStyleImmersive': 'Keng',
   'playerStyleVinyl': 'Vinil',
+  'showMiniPlayerQueue': 'Navbat tugmasi',
+  'showMiniPlayerQueueSub': 'Mini-pleyerda ijro navbati tugmasini ko‘rsatish',
   'floatingMiniPlayer': 'Suzuvchi mini-pleyer',
   'floatingMiniPlayerSub':
       'Navigatsiya paneli ustida yumaloq kapsula ko‘rinishi',

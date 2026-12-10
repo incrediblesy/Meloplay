@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/router/app_router.dart';
 import 'package:meloplay/src/core/shared/player/animated_eq_bars.dart';
 import 'package:meloplay/src/core/shared/sheets/app_bottom_sheet.dart';
 import 'package:meloplay/src/core/shared/sheets/app_dialog.dart';
@@ -59,6 +60,16 @@ Future<void> showUpNextSheet(BuildContext context) {
               ),
             ),
             const SizedBox(width: 4),
+            IconButton(
+              icon: const Icon(Icons.open_in_full_rounded, size: 20),
+              tooltip: sheetL10n.tr('playQueue'),
+              visualDensity: VisualDensity.compact,
+              onPressed: () {
+                final rootNav = Navigator.of(context);
+                Navigator.of(sheetCtx).pop();
+                rootNav.pushNamed(AppRouter.queueRoute);
+              },
+            ),
             IconButton(
               icon: const Icon(Icons.playlist_add_rounded, size: 22),
               tooltip: sheetL10n.tr('saveAsPlaylist'),

@@ -251,5 +251,31 @@ void main() {
       expect(rehydrated.state.amoledBlack, isFalse);
       await rehydrated.close();
     });
+
+    test(
+      'ToggleMiniPlayerQueue persists, rehydrates, and resets to default true',
+      () async {
+        final storage = FakeAppStorage();
+        final bloc = ThemeBloc(storage: storage);
+        expect(bloc.state.showMiniPlayerQueue, isTrue);
+
+        bloc.add(ToggleMiniPlayerQueue(false));
+        await Future<void>.delayed(Duration.zero);
+        expect(bloc.state.showMiniPlayerQueue, isFalse);
+        await bloc.close();
+
+        final rehydrated = ThemeBloc(storage: storage);
+        expect(rehydrated.state.showMiniPlayerQueue, isFalse);
+
+        rehydrated.add(ResetAppearanceDefaults());
+        await Future<void>.delayed(Duration.zero);
+        expect(rehydrated.state.showMiniPlayerQueue, isTrue);
+        await rehydrated.close();
+
+        final afterReset = ThemeBloc(storage: storage);
+        expect(afterReset.state.showMiniPlayerQueue, isTrue);
+        await afterReset.close();
+      },
+    );
   });
 }

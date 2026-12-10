@@ -152,6 +152,50 @@ Future<void> showCustomizeHomeSheet(
                               ),
                             ),
                           ),
+                          IconButton(
+                            onPressed: index > 0
+                                ? () {
+                                    setModalState(() {
+                                      final moved = order.removeAt(index);
+                                      order.insert(index - 1, moved);
+                                    });
+                                    unawaited(persist());
+                                  }
+                                : null,
+                            icon: const Icon(
+                              Icons.keyboard_arrow_up_rounded,
+                              size: 20,
+                            ),
+                            tooltip: l10n.tr('moveUp'),
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 32,
+                              height: 32,
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: index < order.length - 1
+                                ? () {
+                                    setModalState(() {
+                                      final moved = order.removeAt(index);
+                                      order.insert(index + 1, moved);
+                                    });
+                                    unawaited(persist());
+                                  }
+                                : null,
+                            icon: const Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: 20,
+                            ),
+                            tooltip: l10n.tr('moveDown'),
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 32,
+                              height: 32,
+                            ),
+                          ),
                           Switch(
                             value: isVisible,
                             onChanged: (value) {
@@ -837,6 +881,10 @@ class _HomeTabViewState extends State<HomeTabView>
                     value: ListeningStatsPeriod.month,
                     child: Text(l10n.tr('period30Days')),
                   ),
+                  PopupMenuItem(
+                    value: ListeningStatsPeriod.allTime,
+                    child: Text(l10n.tr('periodAllTime')),
+                  ),
                 ],
                 child: Container(
                   padding: const EdgeInsets.symmetric(
@@ -855,6 +903,9 @@ class _HomeTabViewState extends State<HomeTabView>
                           ListeningStatsPeriod.day => l10n.tr('periodToday'),
                           ListeningStatsPeriod.week => l10n.tr('period7Days'),
                           ListeningStatsPeriod.month => l10n.tr('period30Days'),
+                          ListeningStatsPeriod.allTime => l10n.tr(
+                            'periodAllTime',
+                          ),
                         },
                         style: TextStyle(
                           fontSize: 12,
@@ -1039,12 +1090,24 @@ class _HomeTabViewState extends State<HomeTabView>
                 entry: entry,
                 onTap: () {
                   AlbumModel? album;
-                  for (final a in homeState.albums) {
-                    if ((entry.albumId > 0 && a.id == entry.albumId) ||
-                        a.album.toLowerCase() ==
-                            entry.albumName.toLowerCase()) {
-                      album = a;
-                      break;
+                  if (entry.groupKey.isNotEmpty) {
+                    for (final a in homeState.albums) {
+                      if (a.getMap['group_key'] == entry.groupKey) {
+                        album = a;
+                        break;
+                      }
+                    }
+                  }
+                  if (album == null) {
+                    for (final a in homeState.albums) {
+                      if ((entry.albumId > 0 && a.id == entry.albumId) ||
+                          (a.album.toLowerCase() ==
+                                  entry.albumName.toLowerCase() &&
+                              (a.artist ?? '').toLowerCase() ==
+                                  entry.artistName.toLowerCase())) {
+                        album = a;
+                        break;
+                      }
                     }
                   }
                   final rep = entry.representativeSong;
@@ -1053,6 +1116,7 @@ class _HomeTabViewState extends State<HomeTabView>
                     'album': entry.albumName,
                     'artist': entry.artistName,
                     'artist_id': rep.artistId,
+                    if (entry.groupKey.isNotEmpty) 'group_key': entry.groupKey,
                     'numsongs': homeState.songs
                         .where(
                           (s) =>

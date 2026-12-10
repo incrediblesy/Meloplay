@@ -78,6 +78,9 @@ const Map<String, String> esTranslations = {
   'listeningTime': 'Tiempo total',
   'topArtist': 'Artista top',
   'topAlbum': 'Álbum top',
+  'topArtists': 'Artistas principales',
+  'topAlbums': 'Álbumes principales',
+  'vsPreviousPeriod': 'vs período anterior',
   'unknown': 'Desconocido',
   'yourPlaylists': 'Tus listas',
   'newLabel': 'Nueva',
@@ -377,6 +380,7 @@ const Map<String, String> esTranslations = {
   'listeningInsights': 'Estadísticas de escucha',
   'period7Days': '7 días',
   'period30Days': '30 días',
+  'periodAllTime': 'Todo',
   'allTimeLabel': 'Histórico',
   'noListeningActivityYet':
       'Tu actividad aparecerá aquí cuando reproduzcas música.',
@@ -448,6 +452,9 @@ const Map<String, String> esTranslations = {
   'playerStyleClassic': 'Clásico',
   'playerStyleImmersive': 'Inmersivo',
   'playerStyleVinyl': 'Vinilo',
+  'showMiniPlayerQueue': 'Mostrar botón de cola',
+  'showMiniPlayerQueueSub':
+      'Mostrar acceso rápido a la cola en el minirreproductor',
   'floatingMiniPlayer': 'Minirreproductor flotante',
   'floatingMiniPlayerSub':
       'Estilo cápsula redondeada sobre la barra de navegación',

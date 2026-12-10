@@ -290,12 +290,33 @@ class _SettingsPageState extends State<SettingsPage>
             title: l10n.tr('themes'),
             subtitle: l10n.tr('themesSub'),
             value: themeModeLabel(l10n, themeState.themeMode),
+            searchKeywords: [
+              l10n.tr('themeMode'),
+              l10n.tr('amoledBlack'),
+              l10n.tr('accentColor'),
+              l10n.tr('followNowPlayingSub'),
+              l10n.tr('visualStylePresets'),
+              l10n.tr('presetAmoledMinimal'),
+              l10n.tr('presetArtworkImmersive'),
+              l10n.tr('presetMaterialExpressive'),
+              l10n.tr('presetEditorial'),
+              l10n.tr('resetToDefault'),
+            ],
             onTap: () => Navigator.of(context).pushNamed(AppRouter.themesRoute),
           ),
           SettingsRow(
             icon: Icons.album_rounded,
             title: l10n.tr('playerAppearance'),
             value: playerStyleLabel(l10n, themeState.playerStyle),
+            searchKeywords: [
+              l10n.tr('playerStyleClassic'),
+              l10n.tr('playerStyleImmersive'),
+              l10n.tr('playerLayoutMinimal'),
+              l10n.tr('playerStyleVinyl'),
+              l10n.tr('solidPlayerBg'),
+              l10n.tr('floatingMiniPlayer'),
+              l10n.tr('showMiniPlayerQueue'),
+            ],
             onTap: () =>
                 Navigator.of(context)
                     .pushNamed(AppRouter.playerAppearanceRoute),
@@ -309,6 +330,13 @@ class _SettingsPageState extends State<SettingsPage>
             icon: Icons.tune_rounded,
             title: l10n.tr('interfaceAndMotion'),
             value: densityLevelLabel(l10n, themeState.densityLevel),
+            searchKeywords: [
+              l10n.tr('densityCompact'),
+              l10n.tr('densityComfortable'),
+              l10n.tr('densitySpacious'),
+              l10n.tr('compactDensity'),
+              l10n.tr('reducedMotion'),
+            ],
             onTap: () => showInterfaceMotionSheet(context),
           ),
           SettingsRow(
@@ -356,6 +384,7 @@ class _SettingsPageState extends State<SettingsPage>
             icon: Icons.equalizer_rounded,
             title: l10n.tr('audioEqualizer'),
             subtitle: l10n.tr('audioEqualizerSub'),
+            searchKeywords: [l10n.tr('presets'), l10n.tr('equalizerReset')],
             onTap: () =>
                 Navigator.of(context).pushNamed(AppRouter.equalizerRoute),
           ),
@@ -364,6 +393,10 @@ class _SettingsPageState extends State<SettingsPage>
             title: l10n.tr('replayGain'),
             subtitle: l10n.tr('replayGainSub'),
             value: replayGainLabel(l10n, _currentReplayGainMode),
+            searchKeywords: [
+              l10n.tr('replayGainTrack'),
+              l10n.tr('replayGainAlbum'),
+            ],
             onTap: () => showReplayGainSheet(
               context,
               currentMode: _currentReplayGainMode,
@@ -515,7 +548,8 @@ class _SettingsPageState extends State<SettingsPage>
       return groupTitle.toLowerCase().contains(query) ||
           row.title.toLowerCase().contains(query) ||
           (row.subtitle?.toLowerCase().contains(query) ?? false) ||
-          (row.value?.toLowerCase().contains(query) ?? false);
+          (row.value?.toLowerCase().contains(query) ?? false) ||
+          row.searchKeywords.any((kw) => kw.toLowerCase().contains(query));
     }
 
     final groups = _buildGroups(context, l10n, themeState, currentLangLabel);

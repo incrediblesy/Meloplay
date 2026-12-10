@@ -79,6 +79,9 @@ const Map<String, String> enTranslations = {
   'listeningTime': 'Listening Time',
   'topArtist': 'Top Artist',
   'topAlbum': 'Top Album',
+  'topArtists': 'Top Artists',
+  'topAlbums': 'Top Albums',
+  'vsPreviousPeriod': 'vs previous period',
   'unknown': 'Unknown',
   'yourPlaylists': 'Your Playlists',
   'newLabel': 'New',
@@ -377,6 +380,7 @@ const Map<String, String> enTranslations = {
   'listeningInsights': 'Listening Insights',
   'period7Days': '7 days',
   'period30Days': '30 days',
+  'periodAllTime': 'All time',
   'allTimeLabel': 'All-time',
   'noListeningActivityYet':
       'Listening activity will appear here as you play music.',
@@ -448,6 +452,9 @@ const Map<String, String> enTranslations = {
   'playerStyleClassic': 'Classic',
   'playerStyleImmersive': 'Immersive',
   'playerStyleVinyl': 'Vinyl',
+  'showMiniPlayerQueue': 'Show queue button',
+  'showMiniPlayerQueueSub':
+      'Display a quick play queue shortcut on the mini-player',
   'floatingMiniPlayer': 'Floating mini-player',
   'floatingMiniPlayerSub':
       'Rounded floating pill style above the navigation bar',

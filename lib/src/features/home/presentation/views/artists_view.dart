@@ -302,7 +302,7 @@ class _ArtistCard extends StatelessWidget {
                     fit: StackFit.expand,
                     children: [
                       Hero(
-                        tag: 'artist_art_${artist.id}',
+                        tag: 'artist_art_${artist.id}_${artist.artist}',
                         child: ClipOval(
                           child: CachedArtwork(
                             id: artist.id,
@@ -399,7 +399,7 @@ class _ArtistListTile extends StatelessWidget {
                 ),
               ),
               child: Hero(
-                tag: 'artist_art_${artist.id}',
+                tag: 'artist_art_${artist.id}_${artist.artist}',
                 child: ClipOval(
                   child: CachedArtwork(
                     id: artist.id,

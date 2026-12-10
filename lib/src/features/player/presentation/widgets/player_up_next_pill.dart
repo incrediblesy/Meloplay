@@ -59,60 +59,72 @@ class PlayerUpNextPill extends StatelessWidget {
                 }
               }
 
-              return Material(
-                color: ThemeColors.surfaceSubtle(context),
-                borderRadius: BorderRadius.circular(AppRadius.pill),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: () {
+              return GestureDetector(
+                onVerticalDragEnd: (details) {
+                  if ((details.primaryVelocity ?? 0) < -120) {
                     HapticFeedback.selectionClick();
                     showUpNextSheet(context);
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 7,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(leadingIcon, size: 15, color: colorScheme.primary),
-                        const SizedBox(width: 6),
-                        if (nextTitle != null) ...[
-                          Text(
-                            '${l10n.tr('next')}: ',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: ThemeColors.onSurfaceMuted(context),
-                            ),
+                  }
+                },
+                child: Material(
+                  color: ThemeColors.surfaceSubtle(context),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      showUpNextSheet(context);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 7,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            leadingIcon,
+                            size: 15,
+                            color: colorScheme.primary,
                           ),
-                          Flexible(
-                            child: Text(
-                              nextTitle,
+                          const SizedBox(width: 6),
+                          if (nextTitle != null) ...[
+                            Text(
+                              '${l10n.tr('next')}: ',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: ThemeColors.onSurfaceMuted(context),
+                              ),
+                            ),
+                            Flexible(
+                              child: Text(
+                                nextTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: colorScheme.onSurface.withValues(
+                                    alpha: 0.88,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ] else
+                            Text(
+                              l10n.tr('upNext'),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: colorScheme.onSurface.withValues(
-                                  alpha: 0.88,
-                                ),
+                                color: ThemeColors.onSurfaceMuted(context),
                               ),
                             ),
-                          ),
-                        ] else
-                          Text(
-                            l10n.tr('upNext'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: ThemeColors.onSurfaceMuted(context),
-                            ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

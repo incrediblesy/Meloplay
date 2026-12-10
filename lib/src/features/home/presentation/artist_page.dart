@@ -51,7 +51,10 @@ class _ArtistPageState extends State<ArtistPage> {
   Future<void> _loadSongs() async {
     try {
       final repo = widget.repository ?? sl<HomeRepository>();
-      final songs = await repo.getSongsByArtist(widget.artist.id);
+      final songs = await repo.getSongsByArtist(
+        widget.artist.id,
+        artistName: widget.artist.artist,
+      );
       if (!mounted) return;
       setState(() {
         _songs = songs;
@@ -96,7 +99,7 @@ class _ArtistPageState extends State<ArtistPage> {
       customHeader: MediaCollectionHeader(
         id: widget.artist.id,
         artworkKind: ArtworkKind.artist,
-        heroTag: 'artist_art_${widget.artist.id}',
+        heroTag: 'artist_art_${widget.artist.id}_${widget.artist.artist}',
         title: widget.artist.artist,
         subtitle: subtitleParts.join(' • '),
         songs: _songs,

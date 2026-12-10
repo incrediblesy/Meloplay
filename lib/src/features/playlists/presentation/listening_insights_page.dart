@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/helpers/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/media/album_grouper.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
+import 'package:meloplay/src/core/router/app_router.dart';
 import 'package:meloplay/src/core/services/audio/listening_stats.dart';
 import 'package:meloplay/src/core/shared/layout/app_segmented_button.dart';
 import 'package:meloplay/src/core/shared/layout/themed_scaffold.dart';
@@ -33,8 +35,16 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
     listeningDuration: Duration.zero,
     plays: 0,
   );
+  ListeningStatsSummary _previousSummary = const ListeningStatsSummary(
+    period: ListeningStatsPeriod.week,
+    listeningDuration: Duration.zero,
+    plays: 0,
+  );
   List<DailyListeningEntry> _series = const [];
   List<SongModel> _mostPlayed = const [];
+  List<({String label, int plays, ArtistModel artist})> _topArtists = const [];
+  List<({String label, String subtitle, int plays, AlbumModel album})>
+  _topAlbums = const [];
   Map<String, int> _playCounts = const {};
   int _totalPlays = 0;
   int? _selectedBarIndex;
@@ -69,18 +79,78 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
     }
     try {
       final summary = repo.getListeningStats(_period);
+      final previousSummary = repo.getPreviousPeriodListeningStats(_period);
       final series = repo.getListeningDailySeries(_period);
-      final mostPlayed = await repo.getMostPlayedSongs(limit: 10);
-      final totalPlays = repo.getTotalPlaysForSongs(mostPlayed);
+      final periodCounts = repo.getSongPlayCountsForPeriod(_period);
+      final allPlayed = await repo.getMostPlayedSongsForPeriod(
+        _period,
+        limit: 50,
+      );
+      final mostPlayed = allPlayed.take(10).toList();
+      final totalPlays = mostPlayed.fold<int>(
+        0,
+        (sum, s) => sum + (periodCounts[s.id.toString()] ?? 0),
+      );
       final counts = <String, int>{
-        for (final s in mostPlayed)
-          s.id.toString(): repo.getPlayCount(s.id.toString()),
+        for (final s in allPlayed)
+          s.id.toString(): periodCounts[s.id.toString()] ?? 0,
       };
+
+      final artistPlays = <String, int>{};
+      final artistSongs = <String, List<SongModel>>{};
+      for (final s in allPlayed) {
+        final artist = (s.artist ?? '').trim();
+        if (artist.isEmpty || artist.toLowerCase() == '<unknown>') continue;
+        final c = counts[s.id.toString()] ?? 0;
+        if (c > 0) {
+          artistPlays[artist] = (artistPlays[artist] ?? 0) + c;
+          artistSongs.putIfAbsent(artist, () => []).add(s);
+        }
+      }
+      final topArtists = artistPlays.entries.map((e) {
+        final songsForArtist = artistSongs[e.key] ?? const <SongModel>[];
+        final rep = songsForArtist.first;
+        final albumIds = songsForArtist
+            .map((s) => s.albumId)
+            .whereType<int>()
+            .toSet();
+        final model = ArtistModel({
+          '_id': rep.artistId ?? 0,
+          'artist': e.key,
+          'number_of_tracks': songsForArtist.length,
+          'number_of_albums': albumIds.length,
+        });
+        return (label: e.key, plays: e.value, artist: model);
+      }).toList()..sort((a, b) => b.plays.compareTo(a.plays));
+
+      final groupedAlbums = AlbumGrouper.group(allPlayed);
+      final topAlbums =
+          <({String label, String subtitle, int plays, AlbumModel album})>[];
+      for (final g in groupedAlbums) {
+        if (g.album.album == AlbumGrouper.unknownAlbumLabel) continue;
+        final albumPlays = g.songs.fold<int>(
+          0,
+          (sum, s) => sum + (counts[s.id.toString()] ?? 0),
+        );
+        if (albumPlays > 0) {
+          topAlbums.add((
+            label: g.album.album,
+            subtitle: g.album.artist ?? '',
+            plays: albumPlays,
+            album: g.album,
+          ));
+        }
+      }
+      topAlbums.sort((a, b) => b.plays.compareTo(a.plays));
+
       if (!mounted) return;
       setState(() {
         _summary = summary;
+        _previousSummary = previousSummary;
         _series = series;
         _mostPlayed = mostPlayed;
+        _topArtists = topArtists.take(5).toList();
+        _topAlbums = topAlbums.take(5).toList();
         _playCounts = counts;
         _totalPlays = totalPlays;
         _selectedBarIndex = null;
@@ -129,6 +199,17 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
     return '${d.inSeconds} ${l10n.tr('unitSec')}';
   }
 
+  String? _formatDeltaPercent(
+    int current,
+    int previous,
+    AppLocalizations l10n,
+  ) {
+    if (previous <= 0) return null;
+    final pct = (((current - previous) / previous) * 100).round();
+    final sign = pct > 0 ? '+' : '';
+    return '$sign$pct% ${l10n.tr('vsPreviousPeriod')}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -166,15 +247,35 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
                         segments: [
                           ButtonSegment(
                             value: ListeningStatsPeriod.day,
-                            label: Text(l10n.tr('periodToday')),
+                            label: Text(
+                              l10n.tr('periodToday'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                           ButtonSegment(
                             value: ListeningStatsPeriod.week,
-                            label: Text(l10n.tr('period7Days')),
+                            label: Text(
+                              l10n.tr('period7Days'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                           ButtonSegment(
                             value: ListeningStatsPeriod.month,
-                            label: Text(l10n.tr('period30Days')),
+                            label: Text(
+                              l10n.tr('period30Days'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          ButtonSegment(
+                            value: ListeningStatsPeriod.allTime,
+                            label: Text(
+                              l10n.tr('periodAllTime'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ],
                         selected: {_period},
@@ -194,6 +295,19 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
                                 l10n,
                                 _summary.listeningDuration,
                               ),
+                              deltaLabel:
+                                  _period == ListeningStatsPeriod.allTime
+                                  ? null
+                                  : _formatDeltaPercent(
+                                      _summary.listeningDuration.inSeconds,
+                                      _previousSummary
+                                          .listeningDuration
+                                          .inSeconds,
+                                      l10n,
+                                    ),
+                              isPositiveDelta:
+                                  _summary.listeningDuration.inSeconds >=
+                                  _previousSummary.listeningDuration.inSeconds,
                             ),
                           ),
                           const SizedBox(width: AppSpacing.smMd),
@@ -202,6 +316,16 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
                               icon: Icons.play_circle_outline_rounded,
                               label: l10n.tr('totalPlays'),
                               value: '${_summary.plays}',
+                              deltaLabel:
+                                  _period == ListeningStatsPeriod.allTime
+                                  ? null
+                                  : _formatDeltaPercent(
+                                      _summary.plays,
+                                      _previousSummary.plays,
+                                      l10n,
+                                    ),
+                              isPositiveDelta:
+                                  _summary.plays >= _previousSummary.plays,
                             ),
                           ),
                         ],
@@ -311,6 +435,49 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
                           playCounts: _playCounts,
                           totalPlays: _totalPlays,
                         ),
+                        if (_topArtists.isNotEmpty) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          _RankedBreakdownCard(
+                            title: l10n.tr('topArtists'),
+                            badge: l10n.tr('allTimeLabel'),
+                            items: _topArtists
+                                .map(
+                                  (e) => (
+                                    label: e.label,
+                                    subtitle: '',
+                                    plays: e.plays,
+                                    onTap: e.artist.id > 0
+                                        ? () => Navigator.of(context).pushNamed(
+                                            AppRouter.artistRoute,
+                                            arguments: e.artist,
+                                          )
+                                        : null,
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                        ],
+                        if (_topAlbums.isNotEmpty) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          _RankedBreakdownCard(
+                            title: l10n.tr('topAlbums'),
+                            badge: l10n.tr('allTimeLabel'),
+                            items: _topAlbums
+                                .map(
+                                  (e) => (
+                                    label: e.label,
+                                    subtitle: e.subtitle,
+                                    plays: e.plays,
+                                    onTap: () => Navigator.of(context)
+                                        .pushNamed(
+                                          AppRouter.albumRoute,
+                                          arguments: e.album,
+                                        ),
+                                  ),
+                                )
+                                .toList(),
+                          ),
+                        ],
                       ],
                     ],
                   ),
@@ -336,11 +503,15 @@ class _SummaryTile extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.value,
+    this.deltaLabel,
+    this.isPositiveDelta = true,
   });
 
   final IconData icon;
   final String label;
   final String value;
+  final String? deltaLabel;
+  final bool isPositiveDelta;
 
   @override
   Widget build(BuildContext context) {
@@ -376,6 +547,180 @@ class _SummaryTile extends StatelessWidget {
               color: ThemeColors.onSurfaceMuted(context),
             ),
           ),
+          if (deltaLabel != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              deltaLabel!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: isPositiveDelta
+                    ? colorScheme.primary
+                    : colorScheme.error,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _RankedBreakdownCard extends StatelessWidget {
+  const _RankedBreakdownCard({
+    required this.title,
+    required this.badge,
+    required this.items,
+  });
+
+  final String title;
+  final String badge;
+  final List<({String label, String subtitle, int plays, VoidCallback? onTap})>
+  items;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final maxPlays = items.fold<int>(1, (m, e) => math.max(m, e.plays));
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: ThemeColors.surfaceSubtle(context),
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: AppSizing.sectionTitle,
+                    fontWeight: FontWeight.w600,
+                    color: colorScheme.onSurface,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: ThemeColors.surfaceRaised(context),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+                child: Text(
+                  badge,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: ThemeColors.onSurfaceMuted(context),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const SizedBox(height: 4),
+            Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: items[i].onTap,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 22,
+                        child: Text(
+                          '${i + 1}.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: ThemeColors.onSurfaceMuted(context),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              items[i].label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: colorScheme.onSurface,
+                              ),
+                            ),
+                            if (items[i].subtitle.isNotEmpty)
+                              Text(
+                                items[i].subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: ThemeColors.onSurfaceMuted(context),
+                                ),
+                              ),
+                            const SizedBox(height: 4),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(3),
+                              child: LinearProgressIndicator(
+                                value: (items[i].plays / maxPlays).clamp(
+                                  0.0,
+                                  1.0,
+                                ),
+                                minHeight: 4,
+                                backgroundColor: ThemeColors.dividerSubtle(
+                                  context,
+                                ),
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  colorScheme.primary.withValues(alpha: 0.8),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        '${items[i].plays}×',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: colorScheme.primary,
+                        ),
+                      ),
+                      if (items[i].onTap != null) ...[
+                        const SizedBox(width: 2),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: ThemeColors.onSurfaceMuted(context),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

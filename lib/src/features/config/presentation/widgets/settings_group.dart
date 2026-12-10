@@ -60,6 +60,7 @@ class SettingsRow extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.value,
+    this.searchKeywords = const [],
     this.onTap,
     this.showChevron = true,
     this.trailing,
@@ -69,6 +70,7 @@ class SettingsRow extends StatelessWidget {
   final String title;
   final String? subtitle;
   final String? value;
+  final List<String> searchKeywords;
   final VoidCallback? onTap;
   final bool showChevron;
   final Widget? trailing;

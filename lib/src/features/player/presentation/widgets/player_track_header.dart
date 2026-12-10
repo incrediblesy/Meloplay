@@ -16,25 +16,30 @@ void openArtistFromPlayer(
   SongModel? songModel,
 ) {
   final artistId = songModel?.artistId;
-  final artistName = songModel?.artist ?? mediaItem.artist;
-  if (artistId == null ||
-      artistId <= 0 ||
-      artistName == null ||
+  final artistName = (songModel?.artist ?? mediaItem.artist)?.trim();
+  if (artistName == null ||
       artistName.isEmpty ||
-      artistName == '<unknown>') {
+      artistName.toLowerCase() == '<unknown>') {
     return;
   }
   HapticFeedback.selectionClick();
   final homeArtists = context.read<HomeBloc>().state.artists;
+  final normName = artistName.toLowerCase();
   ArtistModel? matched;
-  for (final artist in homeArtists) {
-    if (artist.id == artistId) {
-      matched = artist;
-      break;
+  if (artistId != null && artistId != 0) {
+    for (final artist in homeArtists) {
+      if (artist.id == artistId) {
+        matched = artist;
+        break;
+      }
     }
   }
+  matched ??= homeArtists.cast<ArtistModel?>().firstWhere(
+    (artist) => artist!.artist.trim().toLowerCase() == normName,
+    orElse: () => null,
+  );
   final target =
-      matched ?? ArtistModel({'_id': artistId, 'artist': artistName});
+      matched ?? ArtistModel({'_id': artistId ?? 0, 'artist': artistName});
   Navigator.of(context).pushNamed(AppRouter.artistRoute, arguments: target);
 }
 

@@ -1,5 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
+import 'package:meloplay/src/core/services/audio/listening_stats.dart';
+import 'package:meloplay/src/core/services/storage/hive_box.dart';
 import 'package:meloplay/src/core/services/storage/playlist_db.dart';
+import 'package:meloplay/src/core/services/storage/storage_mutation_coordinator.dart';
 import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 
@@ -27,6 +33,11 @@ class _FakePlaylistDB implements PlaylistDB {
 
   @override
   Future<void> removeSongFromAllPlaylists(int songId) async {
+    removedSongIds.add(songId);
+  }
+
+  @override
+  Future<void> removeSongFromAllPlaylistsUnlocked(int songId) async {
     removedSongIds.add(songId);
   }
 
@@ -119,5 +130,137 @@ void main() {
       expect(repo.getTotalPlays(), 6);
       expect(repo.getTotalPlaysForSongs(mostPlayed), 4);
     });
+
+    test('deleteSong cleans up favorites, recents, play counts, and playlists under a real shared StorageMutationCoordinator without re-entrant StateError', () async {
+      final tempDir = await Directory.systemTemp.createTemp(
+        'meloplay_delete_song_',
+      );
+      Hive.init(tempDir.path);
+      final playlistsBox = await Hive.openBox<dynamic>(
+        'del_playlists_${DateTime.now().microsecondsSinceEpoch}',
+      );
+      final songsBox = await Hive.openBox<dynamic>(
+        'del_songs_${DateTime.now().microsecondsSinceEpoch}',
+      );
+      await playlistsBox.put(HiveBox.counterKey, 0);
+
+      final audioFile = File('${tempDir.path}/track_1.mp3');
+      await audioFile.writeAsBytes([0x49, 0x44, 0x33]);
+
+      final coordinator = StorageMutationCoordinator();
+      final realDb = PlaylistDB.forTesting(
+        playlistsBox: playlistsBox,
+        playlistSongsBox: songsBox,
+        coordinator: coordinator,
+      );
+      final track = SongModel({
+        '_id': 1,
+        'title': 'Track One',
+        'artist': 'Artist 1',
+        '_data': audioFile.path,
+        'duration': 180000,
+      });
+      final realRepo = SongRepository(
+        storage: storage,
+        audioQuery: _FakeAudioQuery([track]),
+        playlistDb: realDb,
+        coordinator: coordinator,
+      );
+
+      try {
+        await realRepo.addToFavorites('1');
+        await realRepo.addToRecentlyPlayed('1');
+        await realRepo.incrementPlayCount('1');
+        final pid = await realDb.createPlaylist('Mix');
+        await realDb.addToPlaylist(pid, track);
+
+        final deleted = await realRepo.deleteSong(track);
+        expect(deleted, isTrue);
+        expect(await audioFile.exists(), isFalse);
+        expect(realRepo.isFavorite('1'), isFalse);
+        expect(await realRepo.getRecentlyPlayedCount(), 0);
+        expect(realRepo.getPlayCount('1'), 0);
+        expect(realDb.getStoredSongIds(pid), isEmpty);
+        expect(coordinator.isLocked, isFalse);
+      } finally {
+        await playlistsBox.close();
+        await songsBox.close();
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      }
+    });
+
+    test('recordQualifiedPlayAndActivity rolls back listeningStats on partial write failure and is idempotent by activityId', () async {
+      final flaky = _FlakyStorage(failOnceOnKey: HiveBox.playCountsKey);
+      final flakyRepo = SongRepository(
+        storage: flaky,
+        audioQuery: _FakeAudioQuery(librarySongs),
+        playlistDb: playlistDb,
+      );
+      final now = DateTime(2026, 12, 10, 14, 0, 0);
+
+      // First attempt fails on playCountsKey AFTER writing listeningStatsKey.
+      await expectLater(
+        flakyRepo.recordQualifiedPlayAndActivity(
+          songId: '1',
+          addedSeconds: 30,
+          addedPlays: 1,
+          now: now,
+          activityId: 'act_42',
+        ),
+        throwsStateError,
+      );
+
+      // listeningStatsKey must have been rolled back to 0!
+      final afterFail = flakyRepo.getListeningStats(
+        ListeningStatsPeriod.day,
+        now: now,
+      );
+      expect(afterFail.listeningDuration, Duration.zero);
+      expect(afterFail.plays, 0);
+      expect(flakyRepo.getPlayCount('1'), 0);
+
+      // Retry succeeds cleanly with exact values (no duplication).
+      await flakyRepo.recordQualifiedPlayAndActivity(
+        songId: '1',
+        addedSeconds: 30,
+        addedPlays: 1,
+        now: now,
+        activityId: 'act_42',
+      );
+      // Duplicate retry with same activityId is a strict no-op.
+      await flakyRepo.recordQualifiedPlayAndActivity(
+        songId: '1',
+        addedSeconds: 30,
+        addedPlays: 1,
+        now: now,
+        activityId: 'act_42',
+      );
+
+      final afterRetry = flakyRepo.getListeningStats(
+        ListeningStatsPeriod.day,
+        now: now,
+      );
+      expect(afterRetry.listeningDuration, const Duration(seconds: 30));
+      expect(afterRetry.plays, 1);
+      expect(flakyRepo.getPlayCount('1'), 1);
+    });
   });
+}
+
+class _FlakyStorage extends FakeAppStorage {
+  _FlakyStorage({required this.failOnceOnKey});
+
+  final String failOnceOnKey;
+  bool _failed = false;
+
+  @override
+  Future<void> setValue(String key, dynamic value) async {
+    if (!_failed && key == failOnceOnKey) {
+      _failed = true;
+      throw StateError('Simulated partial write failure on $key');
+    }
+    await super.setValue(key, value);
+  }
 }

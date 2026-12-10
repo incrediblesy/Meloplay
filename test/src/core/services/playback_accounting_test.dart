@@ -533,5 +533,56 @@ void main() {
       expect(persisted.fold<int>(0, (s, e) => s + e.seconds), 20);
       expect(persisted.fold<int>(0, (s, e) => s + e.plays), 2);
     });
+
+    test('failed activity for Song A is retried independently when Song B plays and during shutdown flushAndDrain', () async {
+      var monotonic = Duration.zero;
+      final calendar = DateTime(2026, 12, 10, 12, 0, 0);
+      var failNext = true;
+      final persisted = <({String songId, int seconds, int plays})>[];
+
+      final coordinator = PlaybackAccountingCoordinator(
+        monotonicNow: () => monotonic,
+        calendarNow: () => calendar,
+        onPersist:
+            ({
+              required songId,
+              required addedSeconds,
+              required addedPlays,
+              required now,
+            }) async {
+              if (failNext) {
+                failNext = false;
+                throw StateError('Transient storage error');
+              }
+              persisted.add((
+                songId: songId,
+                seconds: addedSeconds,
+                plays: addedPlays,
+              ));
+            },
+      );
+
+      // Play Song A for 4s, then flush -> fails and buffers Song A.
+      coordinator.onPlaybackState(
+        songId: 'A',
+        isPlaying: true,
+        processingState: ProcessingState.ready,
+        isLoadingSequence: false,
+        position: Duration.zero,
+        trackDuration: const Duration(minutes: 3),
+      );
+      monotonic += const Duration(seconds: 4);
+      coordinator.flush(resetPlayCount: true);
+      await Future<void>.delayed(Duration.zero);
+      expect(persisted, isEmpty);
+      expect(coordinator.hasPendingActivity, isTrue);
+
+      // Shutdown flushAndDrain retries Song A even with no active song!
+      await coordinator.flushAndDrain(resetPlayCount: true);
+      expect(coordinator.hasPendingActivity, isFalse);
+      expect(persisted.length, 1);
+      expect(persisted.single.songId, 'A');
+      expect(persisted.single.seconds, 4);
+    });
   });
 }

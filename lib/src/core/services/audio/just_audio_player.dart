@@ -1144,7 +1144,7 @@ class JustAudioPlayer implements MusicPlayer {
 
   @override
   Future<void> dispose() async {
-    _accounting.flush(resetPlayCount: true);
+    await _accounting.flushAndDrain(resetPlayCount: true);
     _initFuture = null;
     await _recentTrackSub?.cancel();
     await _playingCountSub?.cancel();

@@ -164,6 +164,50 @@ Future<void> showCustomizeLibraryTabsSheet(
                               ),
                             ),
                           ),
+                          IconButton(
+                            onPressed: index > 0
+                                ? () {
+                                    setModalState(() {
+                                      final moved = order.removeAt(index);
+                                      order.insert(index - 1, moved);
+                                    });
+                                    unawaited(persist());
+                                  }
+                                : null,
+                            icon: const Icon(
+                              Icons.keyboard_arrow_up_rounded,
+                              size: 20,
+                            ),
+                            tooltip: l10n.tr('moveUp'),
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 32,
+                              height: 32,
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: index < order.length - 1
+                                ? () {
+                                    setModalState(() {
+                                      final moved = order.removeAt(index);
+                                      order.insert(index + 1, moved);
+                                    });
+                                    unawaited(persist());
+                                  }
+                                : null,
+                            icon: const Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: 20,
+                            ),
+                            tooltip: l10n.tr('moveDown'),
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints.tightFor(
+                              width: 32,
+                              height: 32,
+                            ),
+                          ),
                           Switch(
                             value: isVisible,
                             onChanged: (value) {

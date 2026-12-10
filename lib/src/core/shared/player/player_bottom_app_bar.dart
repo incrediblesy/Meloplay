@@ -81,12 +81,17 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar>
       baseBarColor,
     );
     var isFloating = false;
+    var showQueueButton = true;
     try {
       isFloating = context.select<ThemeBloc, bool>(
         (bloc) => bloc.state.floatingMiniPlayer,
       );
+      showQueueButton = context.select<ThemeBloc, bool>(
+        (bloc) => bloc.state.showMiniPlayerQueue,
+      );
     } catch (_) {
       isFloating = false;
+      showQueueButton = true;
     }
     final barRadius = isFloating ? 26.0 : 16.0;
     final barPadding = isFloating
@@ -332,8 +337,9 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar>
                                   minHeight: 32,
                                 ),
                               ),
-                              if (ModalRoute.of(context)?.settings.name !=
-                                  AppRouter.queueRoute)
+                              if (showQueueButton &&
+                                  ModalRoute.of(context)?.settings.name !=
+                                      AppRouter.queueRoute)
                                 IconButton(
                                   onPressed: () {
                                     HapticFeedback.selectionClick();

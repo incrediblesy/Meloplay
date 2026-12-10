@@ -23,6 +23,7 @@ class PlayerUtilityDock extends StatelessWidget {
     required this.showLyrics,
     required this.speedOptions,
     required this.onToggleLyrics,
+    this.minimal = false,
   });
 
   final MediaItem mediaItem;
@@ -30,6 +31,7 @@ class PlayerUtilityDock extends StatelessWidget {
   final bool showLyrics;
   final List<double> speedOptions;
   final VoidCallback onToggleLyrics;
+  final bool minimal;
 
   bool _isEqEnabled(EqualizerState eqState) {
     if (eqState.status == EqualizerStatus.loaded) return eqState.enabled;
@@ -46,9 +48,14 @@ class PlayerUtilityDock extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+      padding: EdgeInsets.symmetric(
+        horizontal: minimal ? 0 : 4,
+        vertical: minimal ? 2 : 4,
+      ),
       decoration: BoxDecoration(
-        color: ThemeColors.surfaceSubtle(context),
+        color: minimal
+            ? Colors.transparent
+            : ThemeColors.surfaceSubtle(context),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(

@@ -165,30 +165,121 @@ class SongRepository {
     _statsController.add(null);
   });
 
+  final Set<String> _committedActivityIds = <String>{};
+  static const int _maxCommittedActivityIds = 256;
+
   /// Atomically (under the shared mutation coordinator) updates both the
   /// daily listening stats bucket and, when [addedPlays] > 0, the per-song
   /// play count so counted plays and period totals stay consistent.
+  ///
+  /// Idempotent when [activityId] is supplied: duplicate retries after a
+  /// completed commit are ignored, and if the second write (`playCountsKey`)
+  /// fails after the first write (`listeningStatsKey`) succeeds, the first
+  /// write is rolled back before rethrowing so retries never duplicate stats.
   Future<void> recordQualifiedPlayAndActivity({
     required String songId,
     int addedSeconds = 0,
     int addedPlays = 0,
     DateTime? now,
+    String? activityId,
   }) => _runSerializedMutation(() async {
     if (addedSeconds <= 0 && addedPlays <= 0) return;
-    if (addedSeconds > 0 || addedPlays > 0) {
-      await _recordListeningActivityUnlocked(
-        addedSeconds: addedSeconds,
-        addedPlays: addedPlays,
-        now: now,
-      );
+    if (activityId != null && _committedActivityIds.contains(activityId)) {
+      return;
     }
+
+    final previousStatsRaw = _storage.getNullable<dynamic>(
+      HiveBox.listeningStatsKey,
+    );
+    final previousStatsSnapshot = previousStatsRaw is Map
+        ? _deepCopyStatsMap(previousStatsRaw)
+        : previousStatsRaw;
+    final previousPlayCountsRaw = _storage.getNullable<dynamic>(
+      HiveBox.playCountsKey,
+    );
+    final previousPlayCountsSnapshot = previousPlayCountsRaw is Map
+        ? _deepCopyStatsMap(previousPlayCountsRaw)
+        : previousPlayCountsRaw;
+    final previousDailySongPlaysRaw = _storage.getNullable<dynamic>(
+      HiveBox.dailySongPlaysKey,
+    );
+    final previousDailySongPlaysSnapshot = previousDailySongPlaysRaw is Map
+        ? _deepCopyStatsMap(previousDailySongPlaysRaw)
+        : previousDailySongPlaysRaw;
+
+    await _recordListeningActivityUnlocked(
+      addedSeconds: addedSeconds,
+      addedPlays: addedPlays,
+      now: now,
+    );
+
     if (addedPlays > 0) {
-      final counts = _getPlayCountsMap();
-      counts[songId] = (counts[songId] ?? 0) + addedPlays;
-      await _storage.setValue(HiveBox.playCountsKey, counts);
+      try {
+        final counts = _getPlayCountsMap();
+        counts[songId] = (counts[songId] ?? 0) + addedPlays;
+        await _storage.setValue(HiveBox.playCountsKey, counts);
+
+        final rawDailySongPlays = _storage.getNullable<Map<dynamic, dynamic>>(
+          HiveBox.dailySongPlaysKey,
+        );
+        final updatedDailySongPlays =
+            ListeningStatsTracker.recordSongPlaysIntoDailyBuckets(
+              rawDailySongPlays,
+              songId: songId,
+              addedPlays: addedPlays,
+              now: now,
+            );
+        await _storage.setValue(
+          HiveBox.dailySongPlaysKey,
+          updatedDailySongPlays,
+        );
+      } catch (_) {
+        // Roll back all partially written stats keys so a subsequent retry
+        // never duplicates seconds or plays.
+        if (previousStatsSnapshot == null) {
+          await _storage.deleteValue(HiveBox.listeningStatsKey);
+        } else {
+          await _storage.setValue(
+            HiveBox.listeningStatsKey,
+            previousStatsSnapshot,
+          );
+        }
+        if (previousPlayCountsSnapshot == null) {
+          await _storage.deleteValue(HiveBox.playCountsKey);
+        } else {
+          await _storage.setValue(
+            HiveBox.playCountsKey,
+            previousPlayCountsSnapshot,
+          );
+        }
+        if (previousDailySongPlaysSnapshot == null) {
+          await _storage.deleteValue(HiveBox.dailySongPlaysKey);
+        } else {
+          await _storage.setValue(
+            HiveBox.dailySongPlaysKey,
+            previousDailySongPlaysSnapshot,
+          );
+        }
+        rethrow;
+      }
+    }
+
+    if (activityId != null) {
+      if (_committedActivityIds.length >= _maxCommittedActivityIds) {
+        _committedActivityIds.remove(_committedActivityIds.first);
+      }
+      _committedActivityIds.add(activityId);
     }
     _statsController.add(null);
   });
+
+  static Map<String, dynamic> _deepCopyStatsMap(Map<dynamic, dynamic> raw) {
+    final copy = <String, dynamic>{};
+    raw.forEach((k, v) {
+      copy[k.toString()] = v is Map ? _deepCopyStatsMap(v) : v;
+    });
+    return copy;
+  }
 
   Future<void> _recordListeningActivityUnlocked({
     required int addedSeconds,
@@ -214,7 +305,28 @@ class SongRepository {
     final raw = _storage.getNullable<Map<dynamic, dynamic>>(
       HiveBox.listeningStatsKey,
     );
-    return ListeningStatsTracker.summarize(raw, period, now: now);
+    final summary = ListeningStatsTracker.summarize(raw, period, now: now);
+    if (period == ListeningStatsPeriod.allTime) {
+      final lifetimePlays = getTotalPlays();
+      if (lifetimePlays > summary.plays) {
+        return ListeningStatsSummary(
+          period: period,
+          listeningDuration: summary.listeningDuration,
+          plays: lifetimePlays,
+        );
+      }
+    }
+    return summary;
+  }
+
+  ListeningStatsSummary getPreviousPeriodListeningStats(
+    ListeningStatsPeriod period, {
+    DateTime? now,
+  }) {
+    final raw = _storage.getNullable<Map<dynamic, dynamic>>(
+      HiveBox.listeningStatsKey,
+    );
+    return ListeningStatsTracker.summarizePreviousPeriod(raw, period, now: now);
   }
 
   List<DailyListeningEntry> getListeningDailySeries(
@@ -232,6 +344,7 @@ class SongRepository {
     bool clearRecentlyPlayed = false,
   }) => _runSerializedMutation(() async {
     await _storage.deleteValue(HiveBox.listeningStatsKey);
+    await _storage.deleteValue(HiveBox.dailySongPlaysKey);
     if (clearLifetimePlayCounts) {
       await _storage.setValue(HiveBox.playCountsKey, <String, int>{});
     }
@@ -275,6 +388,45 @@ class SongRepository {
       0,
       (sum, song) => sum + (counts[song.id.toString()] ?? 0),
     );
+  }
+
+  Map<String, int> getSongPlayCountsForPeriod(
+    ListeningStatsPeriod period, {
+    DateTime? now,
+  }) {
+    final rawDaily = _storage.getNullable<Map<dynamic, dynamic>>(
+      HiveBox.dailySongPlaysKey,
+    );
+    return ListeningStatsTracker.summarizeSongPlaysForPeriod(
+      rawDaily,
+      period,
+      lifetimePlayCounts: period == ListeningStatsPeriod.allTime
+          ? _getPlayCountsMap()
+          : null,
+      now: now,
+    );
+  }
+
+  Future<List<SongModel>> getMostPlayedSongsForPeriod(
+    ListeningStatsPeriod period, {
+    int limit = 50,
+    DateTime? now,
+  }) async {
+    final counts = getSongPlayCountsForPeriod(period, now: now);
+    if (counts.isEmpty) return [];
+
+    final allSongs = await _getAllSongs();
+    final songsWithCount = <MapEntry<SongModel, int>>[];
+
+    for (final song in allSongs) {
+      final count = counts[song.id.toString()] ?? 0;
+      if (count > 0) {
+        songsWithCount.add(MapEntry(song, count));
+      }
+    }
+
+    songsWithCount.sort((a, b) => b.value.compareTo(a.value));
+    return songsWithCount.take(limit).map((e) => e.key).toList();
   }
 
   Future<List<SongModel>> getMostPlayedSongs({int limit = 50}) async {
@@ -337,7 +489,18 @@ class SongRepository {
         await _storage.setValue(HiveBox.playCountsKey, counts);
       }
 
-      await _playlistDb.removeSongFromAllPlaylists(song.id);
+      final rawDailySongPlays = _storage.getNullable<Map<dynamic, dynamic>>(
+        HiveBox.dailySongPlaysKey,
+      );
+      if (rawDailySongPlays != null) {
+        final cleanedDaily = ListeningStatsTracker.removeSongFromDailyBuckets(
+          rawDailySongPlays,
+          songIdStr,
+        );
+        await _storage.setValue(HiveBox.dailySongPlaysKey, cleanedDaily);
+      }
+
+      await _playlistDb.removeSongFromAllPlaylistsUnlocked(song.id);
       _statsController.add(null);
     });
     return true;
@@ -379,6 +542,7 @@ class SongRepository {
     await _storage.setValue(HiveBox.favoriteSongsKey, <String>[]);
     await _storage.setValue(HiveBox.recentlyPlayedSongsKey, <String>[]);
     await _storage.setValue(HiveBox.playCountsKey, <String, int>{});
+    await _storage.deleteValue(HiveBox.dailySongPlaysKey);
     _favoritesController.add(<String>{});
     _statsController.add(null);
   });

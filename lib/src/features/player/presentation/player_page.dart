@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/helpers/artwork_color_extractor.dart';
@@ -151,16 +152,21 @@ class _PlayerPageState extends State<PlayerPage> {
                 playerStyle == PlayerStyle.immersive &&
                 !_showLyrics &&
                 !isWideLandscape;
+            final isMinimal = playerStyle == PlayerStyle.minimal;
+            final isDark = Theme.of(context).brightness == Brightness.dark;
             final reduceMotion = MediaQuery.disableAnimationsOf(context);
             final scaffoldBg = Theme.of(context).scaffoldBackgroundColor;
+            final effectiveBg = (isMinimal && isDark)
+                ? Colors.black
+                : scaffoldBg;
             final content = AnimatedContainer(
               duration: reduceMotion
                   ? Duration.zero
                   : const Duration(milliseconds: 420),
               curve: Curves.easeOut,
               decoration: BoxDecoration(
-                color: scaffoldBg,
-                gradient: solidBackground || showImmersiveBackdrop
+                color: effectiveBg,
+                gradient: solidBackground || showImmersiveBackdrop || isMinimal
                     ? null
                     : _buildBackgroundGradient(context),
               ),
@@ -182,8 +188,8 @@ class _PlayerPageState extends State<PlayerPage> {
                           child: CachedArtwork(
                             id: int.tryParse(mediaItem.id) ?? 0,
                             type: ArtworkKind.audio,
-                            size: screenHeight * 0.68,
-                            decodeSize: 1080,
+                            size: null,
+                            decodeSize: 1440,
                             borderRadius: 0,
                           ),
                         ),
@@ -194,18 +200,27 @@ class _PlayerPageState extends State<PlayerPage> {
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          stops: const [0.0, 0.16, 0.42, 0.64, 1.0],
+                          stops: const [0.0, 0.13, 0.28, 0.44, 0.60, 0.68, 1.0],
                           colors: [
-                            Colors.black.withValues(alpha: 0.48),
+                            Colors.black.withValues(alpha: 0.72),
+                            Colors.black.withValues(alpha: 0.40),
                             Colors.transparent,
-                            scaffoldBg.withValues(alpha: 0.22),
-                            scaffoldBg.withValues(alpha: 0.92),
+                            Color.alphaBlend(
+                              (_ambientColor ??
+                                      Theme.of(context).colorScheme.primary)
+                                  .withValues(alpha: 0.14),
+                              scaffoldBg,
+                            ).withValues(alpha: 0.22),
+                            scaffoldBg.withValues(alpha: 0.80),
+                            scaffoldBg.withValues(alpha: 0.98),
                             scaffoldBg,
                           ],
                         ),
                       ),
                     ),
-                  ] else if (!solidBackground && bgIntensity > 0.01)
+                  ] else if (!solidBackground &&
+                      !isMinimal &&
+                      bgIntensity > 0.01)
                     Opacity(
                       opacity: bgIntensity.clamp(0.0, 1.0),
                       child: BlocSelector<PlayerBloc, PlayerState, bool>(
@@ -240,12 +255,15 @@ class _PlayerPageState extends State<PlayerPage> {
                                     mediaItem,
                                     songModel,
                                     screenHeight,
+                                    minimal: isMinimal,
                                   );
                                 }
                                 return _buildPortraitLayout(
                                   mediaItem,
                                   songModel,
                                   screenHeight,
+                                  overArtwork: showImmersiveBackdrop,
+                                  minimal: isMinimal,
                                 );
                               },
                             ),
@@ -256,25 +274,31 @@ class _PlayerPageState extends State<PlayerPage> {
             );
 
             final enableFullScreenDrag = !_showLyrics && !isWideLandscape;
+            final overlayStyle = (showImmersiveBackdrop || isDark)
+                ? SystemUiOverlayStyle.light
+                : SystemUiOverlayStyle.dark;
 
-            return GestureDetector(
-              // Disable full-screen vertical dismiss while lyrics are scrolling
-              // or in landscape (where the right column scrolls independently).
-              // Dragging down on PlayerTopHeader always works.
-              onVerticalDragStart: enableFullScreenDrag
-                  ? _handleVerticalDragStart
-                  : null,
-              onVerticalDragUpdate: enableFullScreenDrag
-                  ? (details) =>
-                        _handleVerticalDragUpdate(details, screenHeight)
-                  : null,
-              onVerticalDragEnd: enableFullScreenDrag
-                  ? (details) => _handleVerticalDragEnd(details, screenHeight)
-                  : null,
-              onVerticalDragCancel: enableFullScreenDrag
-                  ? _handleVerticalDragCancel
-                  : null,
-              child: content,
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: overlayStyle,
+              child: GestureDetector(
+                // Disable full-screen vertical dismiss while lyrics are scrolling
+                // or in landscape (where the right column scrolls independently).
+                // Dragging down on PlayerTopHeader always works.
+                onVerticalDragStart: enableFullScreenDrag
+                    ? _handleVerticalDragStart
+                    : null,
+                onVerticalDragUpdate: enableFullScreenDrag
+                    ? (details) =>
+                          _handleVerticalDragUpdate(details, screenHeight)
+                    : null,
+                onVerticalDragEnd: enableFullScreenDrag
+                    ? (details) => _handleVerticalDragEnd(details, screenHeight)
+                    : null,
+                onVerticalDragCancel: enableFullScreenDrag
+                    ? _handleVerticalDragCancel
+                    : null,
+                child: content,
+              ),
             );
           },
         ),
@@ -285,8 +309,10 @@ class _PlayerPageState extends State<PlayerPage> {
   Widget _buildPortraitLayout(
     MediaItem mediaItem,
     SongModel? songModel,
-    double screenHeight,
-  ) {
+    double screenHeight, {
+    bool overArtwork = false,
+    bool minimal = false,
+  }) {
     return Column(
       children: [
         GestureDetector(
@@ -300,6 +326,7 @@ class _PlayerPageState extends State<PlayerPage> {
             mediaItem: mediaItem,
             songModel: songModel,
             showLyrics: _showLyrics,
+            overArtwork: overArtwork,
           ),
         ),
         Expanded(
@@ -356,6 +383,7 @@ class _PlayerPageState extends State<PlayerPage> {
                     speedOptions: PlayerPage._speedOptions,
                     onToggleLyrics: () =>
                         setState(() => _showLyrics = !_showLyrics),
+                    minimal: minimal,
                   ),
                   const PlayerUpNextPill(),
                 ],
@@ -370,8 +398,9 @@ class _PlayerPageState extends State<PlayerPage> {
   Widget _buildLandscapeLayout(
     MediaItem mediaItem,
     SongModel? songModel,
-    double screenHeight,
-  ) {
+    double screenHeight, {
+    bool minimal = false,
+  }) {
     return Column(
       children: [
         GestureDetector(
@@ -433,6 +462,7 @@ class _PlayerPageState extends State<PlayerPage> {
                             speedOptions: PlayerPage._speedOptions,
                             onToggleLyrics: () =>
                                 setState(() => _showLyrics = !_showLyrics),
+                            minimal: minimal,
                           ),
                           const PlayerUpNextPill(),
                         ],

@@ -6,7 +6,7 @@ final Stopwatch _defaultStatsStopwatch = Stopwatch()..start();
 Duration _defaultStatsMonotonicNow() => _defaultStatsStopwatch.elapsed;
 
 /// Supported summary periods for local listening statistics.
-enum ListeningStatsPeriod { day, week, month }
+enum ListeningStatsPeriod { day, week, month, allTime }
 
 /// Aggregated local listening statistics for a given [ListeningStatsPeriod].
 class ListeningStatsSummary {
@@ -43,12 +43,14 @@ class RecentAlbumEntry {
     required this.albumName,
     required this.artistName,
     required this.representativeSong,
+    this.groupKey = '',
   });
 
   final int albumId;
   final String albumName;
   final String artistName;
   final SongModel representativeSong;
+  final String groupKey;
 }
 
 /// Tracks real active listening monotonic seconds without fabricating time
@@ -251,19 +253,20 @@ class ListeningStatsTracker {
 
     final ts = (now ?? DateTime.now()).toLocal();
     final today = DateTime(ts.year, ts.month, ts.day);
-    final windowDays = switch (period) {
-      ListeningStatsPeriod.day => 1,
-      ListeningStatsPeriod.week => 7,
-      ListeningStatsPeriod.month => 30,
+    final DateTime? startDay = switch (period) {
+      ListeningStatsPeriod.day => today,
+      ListeningStatsPeriod.week => subtractCalendarDays(today, 6),
+      ListeningStatsPeriod.month => subtractCalendarDays(today, 29),
+      ListeningStatsPeriod.allTime => null,
     };
-    final startDay = subtractCalendarDays(today, windowDays - 1);
 
     var totalSeconds = 0;
     var totalPlays = 0;
     for (final entry in rawBuckets.entries) {
       final parsedDate = parseDayKey(entry.key.toString());
       if (parsedDate == null) continue;
-      if (parsedDate.isBefore(startDay) || parsedDate.isAfter(today)) continue;
+      if (parsedDate.isAfter(today)) continue;
+      if (startDay != null && parsedDate.isBefore(startDay)) continue;
       final val = entry.value;
       if (val is Map) {
         final rawSec = val['seconds'];
@@ -284,8 +287,38 @@ class ListeningStatsTracker {
     );
   }
 
+  /// Summarizes the immediately preceding calendar window of the same length
+  /// (yesterday for `day`, days -13..-7 for `week`, days -59..-30 for `month`)
+  /// using only real stored daily buckets so period comparisons are genuine.
+  /// Returns zero for [ListeningStatsPeriod.allTime].
+  static ListeningStatsSummary summarizePreviousPeriod(
+    Map<dynamic, dynamic>? rawBuckets,
+    ListeningStatsPeriod period, {
+    DateTime? now,
+  }) {
+    if (period == ListeningStatsPeriod.allTime) {
+      return const ListeningStatsSummary(
+        period: ListeningStatsPeriod.allTime,
+        listeningDuration: Duration.zero,
+        plays: 0,
+      );
+    }
+    final ts = now ?? DateTime.now();
+    final today = DateTime(ts.year, ts.month, ts.day);
+    final windowDays = switch (period) {
+      ListeningStatsPeriod.day => 1,
+      ListeningStatsPeriod.week => 7,
+      ListeningStatsPeriod.month => 30,
+      ListeningStatsPeriod.allTime => 0,
+    };
+    final prevEnd = DateTime(today.year, today.month, today.day - windowDays);
+    return summarize(rawBuckets, period, now: prevEnd);
+  }
+
   /// Returns a chronological, zero-filled daily series for [period] ending on
-  /// [now]'s local calendar day.
+  /// [now]'s local calendar day. For [ListeningStatsPeriod.allTime], spans from
+  /// the earliest valid stored bucket (clamped to [maxRetainedDays]) through
+  /// [now], defaulting to 30 days when empty.
   static List<DailyListeningEntry> dailySeries(
     Map<dynamic, dynamic>? rawBuckets,
     ListeningStatsPeriod period, {
@@ -293,11 +326,37 @@ class ListeningStatsTracker {
   }) {
     final ts = (now ?? DateTime.now()).toLocal();
     final today = DateTime(ts.year, ts.month, ts.day);
-    final windowDays = switch (period) {
-      ListeningStatsPeriod.day => 1,
-      ListeningStatsPeriod.week => 7,
-      ListeningStatsPeriod.month => 30,
-    };
+    final int windowDays;
+    if (period == ListeningStatsPeriod.allTime) {
+      DateTime? earliest;
+      final cutoff = subtractCalendarDays(today, maxRetainedDays - 1);
+      if (rawBuckets != null) {
+        for (final key in rawBuckets.keys) {
+          final parsed = parseDayKey(key.toString());
+          if (parsed == null ||
+              parsed.isBefore(cutoff) ||
+              parsed.isAfter(today)) {
+            continue;
+          }
+          if (earliest == null || parsed.isBefore(earliest)) {
+            earliest = parsed;
+          }
+        }
+      }
+      if (earliest == null) {
+        windowDays = 30;
+      } else {
+        final span = today.difference(earliest).inDays + 1;
+        windowDays = span.clamp(7, maxRetainedDays);
+      }
+    } else {
+      windowDays = switch (period) {
+        ListeningStatsPeriod.day => 1,
+        ListeningStatsPeriod.week => 7,
+        ListeningStatsPeriod.month => 30,
+        ListeningStatsPeriod.allTime => 30,
+      };
+    }
     final startDay = subtractCalendarDays(today, windowDays - 1);
 
     final validByKey = <String, ({int seconds, int plays})>{};
@@ -373,10 +432,146 @@ class ListeningStatsTracker {
           albumName: group?.album.album ?? albumName,
           artistName: group?.album.artist ?? (song.artist ?? ''),
           representativeSong: song,
+          groupKey: key,
         ),
       );
       if (albums.length >= limit) break;
     }
     return albums;
+  }
+
+  /// Records [addedPlays] for [songId] into daily per-song buckets
+  /// (`YYYY-MM-DD -> {songId: count}`), pruning days older than
+  /// [maxRetainedDays] and rejecting malformed or future day keys.
+  static Map<String, Map<String, int>> recordSongPlaysIntoDailyBuckets(
+    Map<dynamic, dynamic>? rawBuckets, {
+    required String songId,
+    int addedPlays = 1,
+    DateTime? now,
+  }) {
+    final ts = (now ?? DateTime.now()).toLocal();
+    final today = DateTime(ts.year, ts.month, ts.day);
+    final cutoff = subtractCalendarDays(today, maxRetainedDays - 1);
+
+    final result = <String, Map<String, int>>{};
+    if (rawBuckets != null) {
+      for (final entry in rawBuckets.entries) {
+        final key = entry.key.toString();
+        final parsedDate = parseDayKey(key);
+        if (parsedDate == null ||
+            parsedDate.isBefore(cutoff) ||
+            parsedDate.isAfter(today)) {
+          continue;
+        }
+        final val = entry.value;
+        if (val is Map) {
+          final dayMap = <String, int>{};
+          for (final songEntry in val.entries) {
+            final id = songEntry.key.toString();
+            final rawCount = songEntry.value;
+            if (id.isEmpty) continue;
+            if (rawCount is num && rawCount.isFinite && rawCount > 0) {
+              dayMap[id] = rawCount.toInt().clamp(0, maxPlaysPerDay);
+            }
+          }
+          if (dayMap.isNotEmpty) {
+            result[key] = dayMap;
+          }
+        }
+      }
+    }
+
+    final clampedPlays = addedPlays.clamp(0, maxPlaysPerDay);
+    if (songId.isNotEmpty && clampedPlays > 0) {
+      final todayKey = dayKey(today);
+      final dayMap = result.putIfAbsent(todayKey, () => <String, int>{});
+      dayMap[songId] = ((dayMap[songId] ?? 0) + clampedPlays).clamp(
+        0,
+        maxPlaysPerDay,
+      );
+    }
+    return result;
+  }
+
+  /// Removes [songId] from all stored daily per-song play buckets and drops
+  /// any day buckets that become empty.
+  static Map<String, Map<String, int>> removeSongFromDailyBuckets(
+    Map<dynamic, dynamic>? rawBuckets,
+    String songId,
+  ) {
+    final result = <String, Map<String, int>>{};
+    if (rawBuckets == null || rawBuckets.isEmpty) return result;
+    for (final entry in rawBuckets.entries) {
+      final key = entry.key.toString();
+      if (parseDayKey(key) == null) continue;
+      final val = entry.value;
+      if (val is! Map) continue;
+      final dayMap = <String, int>{};
+      for (final songEntry in val.entries) {
+        final id = songEntry.key.toString();
+        if (id.isEmpty || id == songId) continue;
+        final rawCount = songEntry.value;
+        if (rawCount is num && rawCount.isFinite && rawCount > 0) {
+          dayMap[id] = rawCount.toInt().clamp(0, maxPlaysPerDay);
+        }
+      }
+      if (dayMap.isNotEmpty) {
+        result[key] = dayMap;
+      }
+    }
+    return result;
+  }
+
+  /// Aggregates per-song play counts for [period].
+  ///
+  /// For [ListeningStatsPeriod.allTime], returns positive entries from
+  /// [lifetimePlayCounts] (falling back to summing all retained daily buckets
+  /// when [lifetimePlayCounts] is omitted). For [ListeningStatsPeriod.day],
+  /// [ListeningStatsPeriod.week], and [ListeningStatsPeriod.month], sums only
+  /// the daily buckets inside the selected calendar window.
+  static Map<String, int> summarizeSongPlaysForPeriod(
+    Map<dynamic, dynamic>? rawDailyBuckets,
+    ListeningStatsPeriod period, {
+    Map<String, int>? lifetimePlayCounts,
+    DateTime? now,
+  }) {
+    if (period == ListeningStatsPeriod.allTime && lifetimePlayCounts != null) {
+      return {
+        for (final entry in lifetimePlayCounts.entries)
+          if (entry.value > 0) entry.key: entry.value,
+      };
+    }
+
+    if (rawDailyBuckets == null || rawDailyBuckets.isEmpty) {
+      return const {};
+    }
+
+    final ts = (now ?? DateTime.now()).toLocal();
+    final today = DateTime(ts.year, ts.month, ts.day);
+    final DateTime? startDay = switch (period) {
+      ListeningStatsPeriod.day => today,
+      ListeningStatsPeriod.week => subtractCalendarDays(today, 6),
+      ListeningStatsPeriod.month => subtractCalendarDays(today, 29),
+      ListeningStatsPeriod.allTime => null,
+    };
+
+    final totals = <String, int>{};
+    for (final entry in rawDailyBuckets.entries) {
+      final parsedDate = parseDayKey(entry.key.toString());
+      if (parsedDate == null || parsedDate.isAfter(today)) continue;
+      if (startDay != null && parsedDate.isBefore(startDay)) continue;
+      final val = entry.value;
+      if (val is! Map) continue;
+      for (final songEntry in val.entries) {
+        final id = songEntry.key.toString();
+        final rawCount = songEntry.value;
+        if (id.isEmpty) continue;
+        if (rawCount is num && rawCount.isFinite && rawCount > 0) {
+          totals[id] =
+              (totals[id] ?? 0) + rawCount.toInt().clamp(0, maxPlaysPerDay);
+        }
+      }
+    }
+    return totals;
   }
 }

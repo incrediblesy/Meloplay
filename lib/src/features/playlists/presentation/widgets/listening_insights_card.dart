@@ -179,6 +179,7 @@ class ListeningInsightsCard extends StatelessWidget {
                                 ListeningStatsPeriod.day => 'periodToday',
                                 ListeningStatsPeriod.week => 'periodWeek',
                                 ListeningStatsPeriod.month => 'periodMonth',
+                                ListeningStatsPeriod.allTime => 'periodAllTime',
                               }),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,

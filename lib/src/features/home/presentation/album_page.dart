@@ -57,6 +57,7 @@ class _AlbumPageState extends State<AlbumPage> {
       final songs = await repo.getSongsByAlbum(
         widget.album.id,
         groupKey: groupKey,
+        albumName: widget.album.album,
       );
       final sorted = sortAlbumTracks(songs);
       if (!mounted) return;
@@ -122,7 +123,8 @@ class _AlbumPageState extends State<AlbumPage> {
       customHeader: MediaCollectionHeader(
         id: widget.album.id,
         artworkKind: ArtworkKind.album,
-        heroTag: 'album_art_${widget.album.id}',
+        heroTag:
+            'album_art_${widget.album.getMap['group_key'] ?? '${widget.album.id}_${widget.album.album}_${widget.album.artist ?? ''}'}',
         title: widget.album.album,
         subtitle: subtitleParts.join(' • '),
         songs: _songs,

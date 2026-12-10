@@ -126,6 +126,7 @@ const Map<String, String> esTranslations = {
   'active': 'Activo',
   'bypassed': 'Desactivado',
   'retry': 'Reintentar',
+  'storageRecoveryRequired': 'Meloplay no pudo terminar de recuperar los datos guardados. Tu almacenamiento está protegido. Reintenta la recuperación para continuar.',
   'equalizerUnavailable': 'Ecualizador no disponible',
   'equalizerUnavailableSub':
       'Reproduce una pista en Android para activar el ecualizador.',

@@ -127,6 +127,7 @@ const Map<String, String> ruTranslations = {
   'active': 'Активен',
   'bypassed': 'Отключён',
   'retry': 'Повторить',
+  'storageRecoveryRequired': 'Meloplay не удалось завершить восстановление сохранённых данных. Хранилище защищено. Повторите восстановление, чтобы продолжить.',
   'equalizerUnavailable': 'Эквалайзер недоступен',
   'equalizerUnavailableSub':
       'Запустите трек на Android, чтобы включить эквалайзер.',

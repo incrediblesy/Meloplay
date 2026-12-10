@@ -302,7 +302,8 @@ void main() {
             expect(box.get(HiveBox.pendingPlaybackJournalKey), isNotNull);
             expect(box.get(HiveBox.playCountsKey), {'1': 1});
             expect(box.get(HiveBox.dailySongPlaysKey), isNull);
-            await player.dispose();
+            await expectLater(player.dispose(), throwsStateError);
+            await stub.dispose();
             await box.close();
             box = await Hive.openBox<dynamic>(boxName);
             final reopened = HiveAppStorage(box);

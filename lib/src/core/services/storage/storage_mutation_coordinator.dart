@@ -10,8 +10,10 @@ import 'dart:async';
 /// transaction on this coordinator) throw [StateError] to prevent self-deadlock.
 class StorageMutationCoordinator {
   final Object _zoneToken = Object();
+  final Object _recoveryZoneToken = Object();
   Future<void> _tail = Future<void>.value();
   Object? _activeTransaction;
+  bool _recoveryBlocked = false;
 
   /// Whether an exclusive transaction is currently executing on this
   /// coordinator.
@@ -22,12 +24,38 @@ class StorageMutationCoordinator {
   bool get isInCurrentZone =>
       isLocked && identical(Zone.current[_zoneToken], _activeTransaction);
 
+  bool get isRecoveryBlocked => _recoveryBlocked;
+
+  void blockMutationsForRecovery() {
+    _recoveryBlocked = true;
+  }
+
+  Future<T> runRecovery<T>(Future<T> Function() action) async {
+    final wasBlocked = _recoveryBlocked;
+    try {
+      final result = await runZoned<Future<T>>(
+        () => runExclusive(action),
+        zoneValues: <Object, Object?>{_recoveryZoneToken: true},
+      );
+      _recoveryBlocked = false;
+      return result;
+    } catch (_) {
+      _recoveryBlocked = wasBlocked || _recoveryBlocked;
+      rethrow;
+    }
+  }
+
   /// Runs [action] exclusively in FIFO order.
   ///
   /// Independent concurrent callers wait for earlier transactions to finish.
   /// Re-entrant calls from inside an active transaction on this coordinator
   /// throw [StateError] to prevent deadlocks.
   Future<T> runExclusive<T>(Future<T> Function() action) {
+    if (_recoveryBlocked && Zone.current[_recoveryZoneToken] != true) {
+      return Future<T>.error(
+        StateError('Storage mutations are blocked until recovery succeeds.'),
+      );
+    }
     if (isInCurrentZone) {
       throw StateError(
         'Re-entrant StorageMutationCoordinator.runExclusive call detected; '

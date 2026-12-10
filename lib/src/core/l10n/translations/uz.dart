@@ -129,6 +129,7 @@ const Map<String, String> uzTranslations = {
   'active': 'Faol',
   'bypassed': 'O‘chirilgan',
   'retry': 'Qayta urinish',
+  'storageRecoveryRequired': 'Meloplay saqlangan ma’lumotlarni tiklashni yakunlay olmadi. Xotiradagi ma’lumotlar himoyalangan. Davom etish uchun tiklashni qayta urinib ko‘ring.',
   'equalizerUnavailable': 'Ekvalayzer mavjud emas',
   'equalizerUnavailableSub':
       'Ekvalayzerni yoqish uchun Android’da trekni ijro eting.',

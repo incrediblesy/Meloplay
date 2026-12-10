@@ -8,6 +8,8 @@ import 'package:meloplay/src/core/services/storage/app_storage.dart';
 import 'package:meloplay/src/core/services/storage/backup_service.dart';
 import 'package:meloplay/src/core/services/error_logger.dart';
 import 'package:meloplay/src/core/services/storage/playlist_db.dart';
+import 'package:meloplay/src/core/services/storage/storage_mutation_coordinator.dart';
+import 'package:meloplay/src/core/services/storage/startup_storage_recovery.dart';
 import 'package:meloplay/src/features/config/bloc/equalizer/equalizer_cubit.dart';
 import 'package:meloplay/src/features/config/bloc/locale/locale_cubit.dart';
 import 'package:meloplay/src/features/config/bloc/scan/scan_cubit.dart';
@@ -39,10 +41,13 @@ Future<void> main() async {
   // Initialize dependency injection
   init(storage: storage, playlistDb: playlistDb);
 
-  // Recover interrupted restore and playback writes before the UI reads state.
+  // Keep all storage mutations locked until both durable journals recover.
+  final recovery = StartupStorageRecovery(sl<BackupService>());
+  sl<StorageMutationCoordinator>().blockMutationsForRecovery();
   try {
     await sl<BackupService>().recoverPendingRestore();
   } catch (e, st) {
+    recovery.requireRecovery();
     unawaited(
       ErrorLogger.instance.recordError(
         e,
@@ -70,7 +75,7 @@ Future<void> main() async {
         BlocProvider(create: (_) => sl<PlaylistsCubit>()),
         BlocProvider(create: (_) => sl<EqualizerCubit>()),
       ],
-      child: const MyApp(),
+      child: MyApp(storageRecovery: recovery),
     ),
   );
 }

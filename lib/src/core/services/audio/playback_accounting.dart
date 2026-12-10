@@ -296,8 +296,26 @@ class PlaybackAccountingCoordinator {
   /// persistence retries (intended for graceful shutdown / disposal).
   Future<void> flushAndDrain({bool resetPlayCount = false}) async {
     flush(resetPlayCount: resetPlayCount);
-    if (_inFlightPersists.isNotEmpty) {
-      await Future.wait(List<Future<void>>.from(_inFlightPersists));
+    const maxDrainRetries = 3;
+    for (var attempt = 0; attempt <= maxDrainRetries; attempt++) {
+      await _waitForInFlightPersists();
+      if (_pending.isEmpty) return;
+      if (attempt == maxDrainRetries) {
+        throw StateError(
+          'Playback activity remains buffered after bounded shutdown retries.',
+        );
+      }
+      final retry = List<_PendingActivity>.of(_pending);
+      _pending.clear();
+      for (final entry in retry) {
+        _submitPersist(entry);
+      }
+    }
+  }
+
+  Future<void> _waitForInFlightPersists() async {
+    while (_inFlightPersists.isNotEmpty) {
+      await Future.wait(List<Future<void>>.of(_inFlightPersists));
     }
   }
 

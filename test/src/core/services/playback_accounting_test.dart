@@ -592,5 +592,44 @@ void main() {
       expect(persisted.single.songId, 'A');
       expect(persisted.single.seconds, 4);
     });
+
+    test(
+      'shutdown drain retries boundedly and retains failed activity',
+      () async {
+        var monotonic = Duration.zero;
+        var attempts = 0;
+        final coordinator = PlaybackAccountingCoordinator(
+          monotonicNow: () => monotonic,
+          onPersist:
+              ({
+                required activityId,
+                required songId,
+                required addedSeconds,
+                required addedPlays,
+                required now,
+              }) async {
+                attempts++;
+                throw StateError('Storage unavailable');
+              },
+        );
+
+        coordinator.onPlaybackState(
+          songId: 'A',
+          isPlaying: true,
+          processingState: ProcessingState.ready,
+          isLoadingSequence: false,
+          position: Duration.zero,
+          trackDuration: const Duration(minutes: 3),
+        );
+        monotonic += const Duration(seconds: 4);
+        await expectLater(
+          coordinator.flushAndDrain(resetPlayCount: true),
+          throwsStateError,
+        );
+
+        expect(attempts, lessThanOrEqualTo(5));
+        expect(coordinator.hasPendingActivity, isTrue);
+      },
+    );
   });
 }

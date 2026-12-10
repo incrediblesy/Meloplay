@@ -135,6 +135,38 @@ void main() {
     );
   });
 
+  test(
+    'unresolved startup journal blocks mutations until recovery retry succeeds',
+    () async {
+      await target.storage.setValue(HiveBox.pendingPlaybackJournalKey, {
+        'recoveredValue': 'complete',
+      });
+      target.storage.failKey = 'recoveredValue';
+      target.coordinator.blockMutationsForRecovery();
+
+      await expectLater(
+        target.service.recoverPendingRestore(),
+        throwsStateError,
+      );
+      await expectLater(
+        target.storage.setValue(HiveBox.localeKey, 'es'),
+        throwsStateError,
+      );
+      expect(
+        target.storage.getNullable<Object>(HiveBox.pendingPlaybackJournalKey),
+        isNotNull,
+      );
+
+      expect(await target.service.recoverPendingRestore(), isTrue);
+      expect(target.storage.getNullable<String>('recoveredValue'), 'complete');
+      expect(
+        target.storage.getNullable<Object>(HiveBox.pendingPlaybackJournalKey),
+        isNull,
+      );
+      await target.storage.setValue(HiveBox.localeKey, 'es');
+    },
+  );
+
   test('every persistent Hive preference has a canonical representation', () {
     final settings = <String, Object>{
       HiveBox.themeKey: 'violet',

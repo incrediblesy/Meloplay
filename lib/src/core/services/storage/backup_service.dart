@@ -261,7 +261,7 @@ class BackupService {
   }
 
   /// Recovers interrupted local restore and playback writes before startup reads.
-  Future<bool> recoverPendingRestore() => _coordinator.runExclusive(() async {
+  Future<bool> recoverPendingRestore() => _coordinator.runRecovery(() async {
     final recovered = await _recoverStorageUnlocked();
     if (recovered) _onDataChanged?.call();
     return recovered;

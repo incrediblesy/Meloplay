@@ -10,7 +10,7 @@ description: >-
 # Meloplay Audio & Storage Conventions
 
 ## 1. Audio Playback, Coordinator & Notifications
-- Keep a single `AudioPlayer` instance managed through the `MusicPlayer` abstraction (`services/audio/music_player.dart`), `JustAudioPlayer`, `JustAudioEqualizerController`, `PlayCountTracker`, and `MeloplayAudioHandler` (`audio_service`) in `get_it`.
+- Keep a single `AudioPlayer` instance managed through `MusicPlayer` (`lib/src/features/playback/engine/music_player.dart`), `JustAudioPlayer`, `JustAudioEqualizerController`, `PlayCountTracker`, and `MeloplayAudioHandler` (`audio_service`) in `get_it`.
 - **Single command owner**: `MeloplayAudioHandler` delegates `play`, `pause`, `stop`, `seek`, `skipToNext`, `skipToPrevious`, `skipToQueueItem`, repeat, and shuffle commands through `JustAudioPlayer` so fades, interruption flags, and persistence stay consistent across UI, notification, lock screen, headset, and Home Widget.
 - **Focus, ducking & checkpointing**: Ducking must be relative (`(_targetVolume * 0.3).clamp(0.0, _targetVolume)`) so quiet volume is never raised. Becoming-noisy (headphone disconnect) and manual pause must clear `_resumeAfterInterruption`. Checkpoint playback position + `lastPlayedTrackIdKey` on track transitions, pause, stop, and every 30s during active playback (clamped and validated by track ID on restore).
 - **Notification Artwork & R8**: Cache artwork bytes via `ArtworkMemoryCache` (generation-guarded, 24 MiB byte budget, 30s expiring negative cache) to bounded temp `Uri.file(...)` files (`<= 20` files) in `MeloplayAudioHandler`, and protect notification/widget drawables in `android/app/src/main/res/raw/keep.xml`.

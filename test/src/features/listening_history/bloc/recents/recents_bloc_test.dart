@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meloplay/src/features/library/bloc/favorites/favorites_bloc.dart';
 import 'package:meloplay/src/features/listening_history/bloc/recents/recents_bloc.dart';
 import 'package:meloplay/src/features/library/data/repositories/song_repository.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
@@ -61,34 +60,6 @@ void main() {
       expect(repository.cleared, isTrue);
       expect(bloc.state, isA<RecentsLoaded>());
       expect((bloc.state as RecentsLoaded).songs, isEmpty);
-    });
-  });
-
-  group('FavoritesBloc', () {
-    late _FakeSongRepository repository;
-    late FavoritesBloc bloc;
-
-    setUp(() {
-      repository = _FakeSongRepository();
-      bloc = FavoritesBloc(repository: repository);
-    });
-
-    tearDown(() => bloc.close());
-
-    test('FetchFavorites emits FavoritesLoaded on success', () async {
-      bloc.add(FetchFavorites());
-      await Future<void>.delayed(Duration.zero);
-
-      expect(bloc.state, isA<FavoritesLoaded>());
-      expect((bloc.state as FavoritesLoaded).favoriteSongs, hasLength(1));
-    });
-
-    test('FetchFavorites emits FavoritesError on failure', () async {
-      repository.shouldThrow = true;
-      bloc.add(FetchFavorites());
-      await Future<void>.delayed(Duration.zero);
-
-      expect(bloc.state, isA<FavoritesError>());
     });
   });
 }

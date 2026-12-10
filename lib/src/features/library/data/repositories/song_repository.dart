@@ -1,7 +1,8 @@
 import 'dart:async';
-import 'dart:io';
 
-import 'package:flutter/services.dart';
+import 'package:meloplay/src/features/library/data/repositories/favorite_tracks.dart';
+import 'package:meloplay/src/features/library/data/repositories/song_file_deletion.dart';
+import 'package:meloplay/src/features/listening_history/data/recent_tracks.dart';
 import 'package:meloplay/src/features/listening_history/data/listening_stats.dart';
 import 'package:meloplay/src/features/listening_history/data/listening_history_queries.dart';
 import 'package:meloplay/src/features/playback/engine/playback_accounting.dart';
@@ -25,6 +26,8 @@ class SongRepository {
          protectedActivityIds: protectedActivityIds,
        ),
        _history = ListeningHistoryStorage(_storage),
+       _favorites = FavoriteTracks(_storage, _audioQuery),
+       _recents = RecentTracks(_storage, _audioQuery),
        _listeningQueries = ListeningHistoryQueries(
          storage: _storage,
          mediaLibrary: _audioQuery,
@@ -32,9 +35,11 @@ class SongRepository {
        ),
        _coordinator = coordinator ?? StorageMutationCoordinator();
 
-  static const int maxRecentlyPlayed = 50;
+  static const int maxRecentlyPlayed = RecentTracks.maxEntries;
 
   final AppStorage _storage;
+  final FavoriteTracks _favorites;
+  final RecentTracks _recents;
   final MediaLibrary _audioQuery;
   final PlaylistDB _playlistDb;
   final StorageMutationCoordinator _coordinator;
@@ -59,7 +64,7 @@ class SongRepository {
   /// restore or startup recovery) commits or rolls back.
   void notifyExternalDataChanged() {
     if (!_favoritesController.isClosed) {
-      _favoritesController.add(_getFavoriteIds().toSet());
+      _favoritesController.add(_favorites.readIds().toSet());
     }
     if (!_statsController.isClosed) {
       _statsController.add(null);
@@ -70,7 +75,7 @@ class SongRepository {
 
   Future<void> toggleFavorite(String songId) =>
       _runSerializedMutation(() async {
-        final favorites = _getFavoriteIds();
+        final favorites = _favorites.readIds();
 
         if (favorites.contains(songId)) {
           favorites.remove(songId);
@@ -78,76 +83,41 @@ class SongRepository {
           favorites.add(songId);
         }
 
-        await _storage.setValue(HiveBox.favoriteSongsKey, favorites);
+        await _favorites.save(favorites);
         _favoritesController.add(favorites.toSet());
       });
 
   Future<void> addToFavorites(String songId) =>
       _runSerializedMutation(() async {
-        final favorites = _getFavoriteIds();
+        final favorites = _favorites.readIds();
         if (!favorites.contains(songId)) {
           favorites.add(songId);
-          await _storage.setValue(HiveBox.favoriteSongsKey, favorites);
+          await _favorites.save(favorites);
           _favoritesController.add(favorites.toSet());
         }
       });
 
   Future<void> removeFromFavorites(String songId) =>
       _runSerializedMutation(() async {
-        final favorites = _getFavoriteIds();
+        final favorites = _favorites.readIds();
         if (favorites.remove(songId)) {
-          await _storage.setValue(HiveBox.favoriteSongsKey, favorites);
+          await _favorites.save(favorites);
           _favoritesController.add(favorites.toSet());
         }
       });
 
   bool isFavorite(String songId) {
-    return _getFavoriteIds().contains(songId);
+    return _favorites.readIds().contains(songId);
   }
 
-  Future<List<SongModel>> getFavoriteSongs() async {
-    final favoriteIds = _getFavoriteIds();
-    if (favoriteIds.isEmpty) return [];
-
-    final allSongs = await getLibrarySongs();
-    return allSongs
-        .where((song) => favoriteIds.contains(song.id.toString()))
-        .toList();
-  }
+  Future<List<SongModel>> getFavoriteSongs() => _favorites.readSongs();
 
   // ==================== RECENTLY PLAYED ====================
 
   Future<void> addToRecentlyPlayed(String songId) =>
-      _runSerializedMutation(() async {
-        final recents = _getRecentIds();
+      _runSerializedMutation(() => _recents.record(songId));
 
-        recents.remove(songId);
-        recents.insert(0, songId);
-
-        if (recents.length > maxRecentlyPlayed) {
-          recents.removeRange(maxRecentlyPlayed, recents.length);
-        }
-
-        await _storage.setValue(HiveBox.recentlyPlayedSongsKey, recents);
-      });
-
-  Future<List<SongModel>> getRecentlyPlayedSongs() async {
-    final recentIds = _getRecentIds();
-    if (recentIds.isEmpty) return [];
-
-    final allSongs = await getLibrarySongs();
-    final songs = allSongs
-        .where((song) => recentIds.contains(song.id.toString()))
-        .toList();
-
-    songs.sort((a, b) {
-      final indexA = recentIds.indexOf(a.id.toString());
-      final indexB = recentIds.indexOf(b.id.toString());
-      return indexA.compareTo(indexB);
-    });
-
-    return songs;
-  }
+  Future<List<SongModel>> getRecentlyPlayedSongs() => _recents.readSongs();
 
   Future<SongModel?> getLastPlayedSong() async {
     final recents = await getRecentlyPlayedSongs();
@@ -162,7 +132,7 @@ class SongRepository {
   }
 
   Future<void> clearRecentlyPlayed() => _runSerializedMutation(() async {
-    await _storage.setValue(HiveBox.recentlyPlayedSongsKey, <String>[]);
+    await _recents.save(<String>[]);
   });
 
   // ==================== LISTENING STATISTICS ====================
@@ -321,33 +291,18 @@ class SongRepository {
   Future<bool> deleteSong(SongModel song) async {
     final songIdStr = song.id.toString();
 
-    if (Platform.isAndroid) {
-      try {
-        final deleted = await _audioQuery.deleteSong(song.id, path: song.data);
-        if (!deleted) {
-          return false;
-        }
-      } on MissingPluginException {
-        // Never bypass Android Scoped Storage authorization with raw File.delete().
-        return false;
-      }
-    } else if (song.data.isNotEmpty) {
-      final file = File(song.data);
-      if (await file.exists()) {
-        await file.delete();
-      }
-    }
+    if (!await deleteSongFile(_audioQuery, song)) return false;
 
     await _runSerializedMutation(() async {
-      final favorites = _getFavoriteIds();
+      final favorites = _favorites.readIds();
       if (favorites.remove(songIdStr)) {
-        await _storage.setValue(HiveBox.favoriteSongsKey, favorites);
+        await _favorites.save(favorites);
         _favoritesController.add(favorites.toSet());
       }
 
-      final recents = _getRecentIds();
+      final recents = _recents.readIds();
       if (recents.remove(songIdStr)) {
-        await _storage.setValue(HiveBox.recentlyPlayedSongsKey, recents);
+        await _recents.save(recents);
       }
 
       final counts = _getPlayCountsMap();
@@ -377,37 +332,21 @@ class SongRepository {
 
   // ==================== PRIVATE HELPERS ====================
 
-  List<String> _getFavoriteIds() {
-    final favorites = _storage.getNullable<List<dynamic>>(
-      HiveBox.favoriteSongsKey,
-    );
-    if (favorites == null) return [];
-    return favorites.map((e) => e.toString()).toList();
-  }
-
-  List<String> _getRecentIds() {
-    final recents = _storage.getNullable<List<dynamic>>(
-      HiveBox.recentlyPlayedSongsKey,
-    );
-    if (recents == null) return [];
-    return recents.map((e) => e.toString()).toList();
-  }
-
   Future<List<SongModel>> getLibrarySongs() => _audioQuery.querySongs();
 
   // ==================== UTILITY ====================
 
   Future<int> getFavoriteCount() async {
-    return _getFavoriteIds().length;
+    return _favorites.readIds().length;
   }
 
   Future<int> getRecentlyPlayedCount() async {
-    return _getRecentIds().length;
+    return _recents.readIds().length;
   }
 
   Future<void> clearAll() => _runSerializedMutation(() async {
-    await _storage.setValue(HiveBox.favoriteSongsKey, <String>[]);
-    await _storage.setValue(HiveBox.recentlyPlayedSongsKey, <String>[]);
+    await _favorites.save(<String>[]);
+    await _recents.save(<String>[]);
     await _activity.commit({
       HiveBox.playCountsKey: <String, int>{},
       HiveBox.dailySongPlaysKey: null,

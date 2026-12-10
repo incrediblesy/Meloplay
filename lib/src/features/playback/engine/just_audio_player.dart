@@ -1,8 +1,6 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
-import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:meloplay/src/features/metadata/data/audio_metadata_reader.dart';
@@ -13,6 +11,9 @@ import 'package:meloplay/src/core/storage/hive_box.dart';
 import 'package:meloplay/src/features/playback/engine/just_audio_equalizer.dart';
 import 'package:meloplay/src/features/playback/engine/music_player.dart';
 import 'package:meloplay/src/features/playback/engine/playback_accounting.dart';
+import 'package:meloplay/src/features/playback/engine/playback_checkpoint.dart';
+import 'package:meloplay/src/features/playback/engine/playback_focus.dart';
+import 'package:meloplay/src/features/playback/engine/playback_queue_operations.dart';
 import 'package:meloplay/src/core/services/storage/playback_activity_spool.dart';
 import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 import 'package:meloplay/src/features/playback/engine/audio_source_mapper.dart';
@@ -30,6 +31,7 @@ class JustAudioPlayer implements MusicPlayer {
     DateTime Function()? accountingCalendarNow,
     PlaybackActivitySpool? activitySpool,
   }) : _storage = storage,
+       _checkpoint = PlaybackCheckpoint(storage),
        _songRepository = songRepository,
        _equalizer = equalizer ?? AndroidEqualizer(),
        _readReplayGain =
@@ -81,6 +83,7 @@ class JustAudioPlayer implements MusicPlayer {
   }
 
   final AppStorage _storage;
+  final PlaybackCheckpoint _checkpoint;
   final SongRepository _songRepository;
   final AndroidEqualizer _equalizer;
   final Future<ReplayGainTags?> Function(String path) _readReplayGain;
@@ -99,8 +102,6 @@ class JustAudioPlayer implements MusicPlayer {
   StreamSubscription<int?>? _recentTrackSub;
   StreamSubscription<bool>? _playingCountSub;
   StreamSubscription<Duration>? _positionPersistSub;
-  StreamSubscription<void>? _becomingNoisySub;
-  StreamSubscription<AudioInterruptionEvent>? _interruptionSub;
   StreamSubscription<Set<String>>? _favoritesSub;
   StreamSubscription<ProcessingState>? _processingStateSub;
   DateTime _lastPositionSaveTime = DateTime.fromMillisecondsSinceEpoch(0);
@@ -114,22 +115,11 @@ class JustAudioPlayer implements MusicPlayer {
   int _loadGeneration = 0;
   double _targetVolume = 1.0;
   bool _isDucked = false;
-  bool _resumeAfterInterruption = false;
-  Future<void> _queueOpChain = Future<void>.value();
+  final _focus = PlaybackFocus();
+  final _queueOperations = PlaybackQueueOperations();
 
-  /// Serializes queue mutations and loads so concurrent calls cannot interleave
-  /// or leave observable queue state out of sync with ExoPlayer.
-  Future<T> _runSerializedQueueOp<T>(Future<T> Function() op) {
-    final completer = Completer<T>();
-    _queueOpChain = _queueOpChain.then((_) async {
-      try {
-        completer.complete(await op());
-      } catch (e, st) {
-        completer.completeError(e, st);
-      }
-    });
-    return completer.future;
-  }
+  Future<T> _runSerializedQueueOp<T>(Future<T> Function() op) =>
+      _queueOperations.run(op);
 
   double get _effectiveVolume {
     final normalized = (_targetVolume * _replayGainCoordinator.scale).clamp(
@@ -413,8 +403,7 @@ class JustAudioPlayer implements MusicPlayer {
     await _recentTrackSub?.cancel();
     await _playingCountSub?.cancel();
     await _positionPersistSub?.cancel();
-    await _becomingNoisySub?.cancel();
-    await _interruptionSub?.cancel();
+    await _focus.dispose();
     await _favoritesSub?.cancel();
     await _processingStateSub?.cancel();
 
@@ -500,9 +489,7 @@ class JustAudioPlayer implements MusicPlayer {
       if (sources.isEmpty) return;
 
       int initialIndex = 0;
-      final savedTrackId = _storage.getNullable<String>(
-        HiveBox.lastPlayedTrackIdKey,
-      );
+      final savedTrackId = _checkpoint.savedTrackId;
       if (savedTrackId != null && savedTrackId.isNotEmpty) {
         final idx = playableSongs.indexWhere(
           (song) => song.id.toString() == savedTrackId,
@@ -522,21 +509,10 @@ class JustAudioPlayer implements MusicPlayer {
           }
         }
       }
-      final matchedSong = playableSongs[initialIndex];
-      final trackIdMatches =
-          savedTrackId == null ||
-          savedTrackId.isEmpty ||
-          matchedSong.id.toString() == savedTrackId;
-      final rawSavedPosMs = trackIdMatches
-          ? _storage.getValue<int>(
-              HiveBox.lastPlayedPositionMsKey,
-              defaultValue: 0,
-            )
-          : 0;
-      final maxMs = (matchedSong.duration != null && matchedSong.duration! > 0)
-          ? matchedSong.duration!
-          : 86400000;
-      final savedPos = Duration(milliseconds: rawSavedPosMs.clamp(0, maxMs));
+      final savedPos = _checkpoint.resumePosition(
+        playableSongs[initialIndex],
+        savedTrackId,
+      );
 
       await _runSerializedQueueOp(() async {
         if (_hasUserLoaded) return;
@@ -571,45 +547,16 @@ class JustAudioPlayer implements MusicPlayer {
     }
   }
 
-  Future<void> _configureAudioSession() async {
-    try {
-      final session = await AudioSession.instance;
-      await session.configure(const AudioSessionConfiguration.music());
-      _becomingNoisySub = session.becomingNoisyEventStream.listen((_) {
-        _resumeAfterInterruption = false;
-        unawaited(pause());
-      });
-      _interruptionSub = session.interruptionEventStream.listen((event) {
-        if (event.begin) {
-          if (event.type == AudioInterruptionType.duck) {
-            _isDucked = true;
-            _volumeRampEpoch++;
-            unawaited(_player.setVolume(_effectiveVolume));
-          } else if (event.type == AudioInterruptionType.pause) {
-            _resumeAfterInterruption = _player.playing;
-            unawaited(_player.pause());
-          } else {
-            _resumeAfterInterruption = false;
-            unawaited(_player.pause());
-          }
-        } else {
-          if (event.type == AudioInterruptionType.duck) {
-            _isDucked = false;
-            _volumeRampEpoch++;
-            unawaited(_player.setVolume(_effectiveVolume));
-          } else if (event.type == AudioInterruptionType.pause &&
-              _resumeAfterInterruption) {
-            _resumeAfterInterruption = false;
-            unawaited(play());
-          }
-        }
-      });
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('AudioSession configure skipped: $e');
-      }
-    }
-  }
+  Future<void> _configureAudioSession() => _focus.start(
+    isPlaying: () => _player.playing,
+    pause: pause,
+    pauseForInterruption: _player.pause,
+    play: play,
+    setDucked: (ducked) {
+      _isDucked = ducked;
+      _applyEffectiveVolume();
+    },
+  );
 
   Future<void> _restoreEqualizerSettings() =>
       _equalizerController.restoreSettings();
@@ -767,28 +714,10 @@ class JustAudioPlayer implements MusicPlayer {
   }
 
   @override
-  Future<void> savePlaylist() async {
-    await _storage.setValue(
-      HiveBox.lastPlayedPlaylistKey,
-      _currentPlaylist.map((song) => song.getMap).toList(),
-    );
-  }
+  Future<void> savePlaylist() => _checkpoint.saveQueue(_currentPlaylist);
 
   @override
-  Future<List<SongModel>> loadPlaylist() async {
-    final playlist = _storage.getValue<List<dynamic>>(
-      HiveBox.lastPlayedPlaylistKey,
-      defaultValue: const <dynamic>[],
-    );
-    final songs = playlist
-        .whereType<Map<dynamic, dynamic>>()
-        .map(SongModel.new)
-        .toList();
-    if (!Platform.isAndroid) return songs;
-    return songs
-        .where((s) => s.data.isNotEmpty && File(s.data).existsSync())
-        .toList();
-  }
+  Future<List<SongModel>> loadPlaylist() async => _checkpoint.readQueue();
 
   // ==================== PLAYBACK CONTROL ====================
 
@@ -808,16 +737,9 @@ class JustAudioPlayer implements MusicPlayer {
   void _persistPlaybackPosition(Duration pos) {
     final idx = currentSongIndex;
     if (idx != null && idx >= 0 && idx < _currentPlaylist.length) {
-      unawaited(
-        _storage.setValue(
-          HiveBox.lastPlayedTrackIdKey,
-          _currentPlaylist[idx].id.toString(),
-        ),
-      );
+      unawaited(_checkpoint.saveTrack(_currentPlaylist[idx].id.toString()));
     }
-    unawaited(
-      _storage.setValue(HiveBox.lastPlayedPositionMsKey, pos.inMilliseconds),
-    );
+    unawaited(_checkpoint.savePosition(pos));
   }
 
   void _persistCurrentSongSnapshot() {
@@ -825,7 +747,7 @@ class JustAudioPlayer implements MusicPlayer {
     if (idx != null && idx >= 0 && idx < _currentPlaylist.length) {
       final songId = _currentPlaylist[idx].id.toString();
       unawaited(_songRepository.addToRecentlyPlayed(songId));
-      unawaited(_storage.setValue(HiveBox.lastPlayedTrackIdKey, songId));
+      unawaited(_checkpoint.saveTrack(songId));
     }
   }
 
@@ -847,13 +769,10 @@ class JustAudioPlayer implements MusicPlayer {
 
   @override
   Future<void> pause() async {
-    _resumeAfterInterruption = false;
+    _focus.cancelResume();
     _accounting.flush();
     _persistCurrentSongSnapshot();
-    await _storage.setValue(
-      HiveBox.lastPlayedPositionMsKey,
-      currentPosition.inMilliseconds,
-    );
+    await _checkpoint.savePosition(currentPosition);
     var completed = true;
     try {
       completed = await _rampVolume(_effectiveVolume, 0.0);
@@ -868,14 +787,11 @@ class JustAudioPlayer implements MusicPlayer {
 
   @override
   Future<void> stop() async {
-    _resumeAfterInterruption = false;
+    _focus.cancelResume();
     _accounting.flush(resetPlayCount: true);
     _volumeRampEpoch++;
     _persistCurrentSongSnapshot();
-    await _storage.setValue(
-      HiveBox.lastPlayedPositionMsKey,
-      currentPosition.inMilliseconds,
-    );
+    await _checkpoint.savePosition(currentPosition);
     // Pause rather than resetting ExoPlayer to idle so the current track
     // index and resume position are preserved.
     await _player.pause();
@@ -1100,8 +1016,7 @@ class JustAudioPlayer implements MusicPlayer {
     await finish(() => _recentTrackSub?.cancel());
     await finish(() => _playingCountSub?.cancel());
     await finish(() => _positionPersistSub?.cancel());
-    await finish(() => _becomingNoisySub?.cancel());
-    await finish(() => _interruptionSub?.cancel());
+    await finish(_focus.dispose);
     await finish(() => _favoritesSub?.cancel());
     await finish(() => _processingStateSub?.cancel());
     await finish(() => _accounting.flushAndDrain(resetPlayCount: true));

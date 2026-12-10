@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:meloplay/src/features/playback/bloc/player/player_queue_commands.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:just_audio/just_audio.dart';
@@ -8,22 +9,17 @@ import 'package:meloplay/src/features/playback/engine/playback_constants.dart';
 import 'package:meloplay/src/features/playback/engine/music_player.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 
+export 'player_queue_commands.dart' show QueueBatchResult;
+
 part 'player_event.dart';
 part 'player_state.dart';
-
-class QueueBatchResult {
-  const QueueBatchResult({required this.succeeded, required this.failed});
-
-  final int succeeded;
-  final int failed;
-}
 
 class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   final MusicPlayer _player;
   Timer? _sleepTimer;
   bool _isReorderingQueue = false;
   int _loadEpoch = 0;
-  Future<void> _confirmedQueueTail = Future<void>.value();
+  late final _queueCommands = PlayerQueueCommands(_player);
 
   StreamSubscription<dynamic>? _positionSub;
   StreamSubscription<dynamic>? _indexSub;
@@ -37,66 +33,26 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
   Future<void> clearQueueConfirmed() async {
     _loadEpoch++;
-    await _serializeQueueMutation(_player.clearQueue);
+    await _queueCommands.clear();
   }
 
   Future<QueueBatchResult> enqueueSongs(
     List<SongModel> songs, {
     required bool next,
-  }) => _serializeQueueMutation(() async {
-    var succeeded = 0;
-    var failed = 0;
-    for (final song in next ? songs.reversed : songs) {
-      try {
-        if (next) {
-          await _player.addToQueueNext(song);
-        } else {
-          await _player.addToQueue(song);
-        }
-        succeeded++;
-      } catch (_) {
-        failed++;
-      }
-    }
-    return QueueBatchResult(succeeded: succeeded, failed: failed);
-  });
+  }) => _queueCommands.enqueueSongs(songs, next: next);
 
   Future<void> removeQueueOccurrence(int index) =>
-      _serializeQueueMutation(() => _player.removeFromQueue(index));
+      _queueCommands.removeQueueOccurrence(index);
 
   Future<void> restoreQueueOccurrence({
     required SongModel song,
     required int originalIndex,
     required List<SongModel> expectedQueue,
-  }) => _serializeQueueMutation(() async {
-    final actual = _player.queue;
-    if (!_sameQueue(actual, expectedQueue) ||
-        actual.any((entry) => entry.id == song.id)) {
-      throw StateError(
-        'Queue changed; the removed occurrence cannot be restored safely.',
-      );
-    }
-    await _player.addToQueue(song);
-    final appendedIndex = _player.queue.length - 1;
-    final destination = originalIndex.clamp(0, _player.queue.length - 1);
-    if (appendedIndex != destination) {
-      await _player.moveInQueue(appendedIndex, destination);
-    }
-  });
-
-  Future<T> _serializeQueueMutation<T>(Future<T> Function() action) {
-    final result = _confirmedQueueTail.then((_) => action());
-    _confirmedQueueTail = result.then<void>((_) {}).catchError((Object _) {});
-    return result;
-  }
-
-  bool _sameQueue(List<SongModel> first, List<SongModel> second) {
-    if (first.length != second.length) return false;
-    for (var index = 0; index < first.length; index++) {
-      if (first[index].id != second[index].id) return false;
-    }
-    return true;
-  }
+  }) => _queueCommands.restoreQueueOccurrence(
+    song: song,
+    originalIndex: originalIndex,
+    expectedQueue: expectedQueue,
+  );
 
   PlayerBloc(this._player) : super(const PlayerState()) {
     on<PlayerInit>(_onInit);

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:meloplay/src/features/playback/presentation/widgets/player_layout.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -8,26 +9,15 @@ import 'package:meloplay/src/shared/media/artwork/artwork_color_extractor.dart';
 import 'package:meloplay/src/app/navigation/show_player_sheet.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/shared/media/presentation/collections/media_collection_header.dart';
-import 'package:meloplay/src/shared/presentation/player/seek_bar.dart';
 import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
-import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/features/appearance/bloc/theme/theme_bloc.dart';
 import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/features/playback/presentation/widgets/player_ambient_glow.dart';
-import 'package:meloplay/src/features/playback/presentation/widgets/player_artwork_stage.dart';
-import 'package:meloplay/src/features/playback/presentation/widgets/player_controls_row.dart';
-import 'package:meloplay/src/features/playback/presentation/widgets/player_top_header.dart';
-import 'package:meloplay/src/features/playback/presentation/widgets/player_track_header.dart';
-import 'package:meloplay/src/features/playback/presentation/widgets/player_up_next_pill.dart';
-import 'package:meloplay/src/features/playback/presentation/widgets/player_utility_dock.dart';
-import 'package:meloplay/src/features/playback/presentation/widgets/sleep_timer_indicator.dart';
 
 class PlayerPage extends StatefulWidget {
   const PlayerPage({super.key, this.scrollController});
 
   final ScrollController? scrollController;
-
-  static const List<double> _speedOptions = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
   @override
   State<PlayerPage> createState() => _PlayerPageState();
@@ -251,17 +241,53 @@ class _PlayerPageState extends State<PlayerPage> {
                                   mediaItem,
                                 );
                                 if (isLandscape) {
-                                  return _buildLandscapeLayout(
-                                    mediaItem,
-                                    songModel,
-                                    screenHeight,
+                                  return PlayerLayout(
+                                    mediaItem: mediaItem,
+                                    songModel: songModel,
+                                    screenHeight: screenHeight,
+                                    isLandscape: true,
+                                    ambientColor: _ambientColor,
+                                    showLyrics: _showLyrics,
+                                    onToggleLyrics: () => setState(
+                                      () => _showLyrics = !_showLyrics,
+                                    ),
+                                    onDragStart: _handleVerticalDragStart,
+                                    onDragUpdate: (details) =>
+                                        _handleVerticalDragUpdate(
+                                          details,
+                                          screenHeight,
+                                        ),
+                                    onDragEnd: (details) =>
+                                        _handleVerticalDragEnd(
+                                          details,
+                                          screenHeight,
+                                        ),
+                                    onDragCancel: _handleVerticalDragCancel,
                                     minimal: isMinimal,
                                   );
                                 }
-                                return _buildPortraitLayout(
-                                  mediaItem,
-                                  songModel,
-                                  screenHeight,
+                                return PlayerLayout(
+                                  mediaItem: mediaItem,
+                                  songModel: songModel,
+                                  screenHeight: screenHeight,
+                                  isLandscape: false,
+                                  ambientColor: _ambientColor,
+                                  showLyrics: _showLyrics,
+                                  onToggleLyrics: () => setState(
+                                    () => _showLyrics = !_showLyrics,
+                                  ),
+                                  onDragStart: _handleVerticalDragStart,
+                                  onDragUpdate: (details) =>
+                                      _handleVerticalDragUpdate(
+                                        details,
+                                        screenHeight,
+                                      ),
+                                  onDragEnd: (details) =>
+                                      _handleVerticalDragEnd(
+                                        details,
+                                        screenHeight,
+                                      ),
+                                  onDragCancel: _handleVerticalDragCancel,
                                   overArtwork: showImmersiveBackdrop,
                                   minimal: isMinimal,
                                 );
@@ -303,178 +329,6 @@ class _PlayerPageState extends State<PlayerPage> {
           },
         ),
       ),
-    );
-  }
-
-  Widget _buildPortraitLayout(
-    MediaItem mediaItem,
-    SongModel? songModel,
-    double screenHeight, {
-    bool overArtwork = false,
-    bool minimal = false,
-  }) {
-    return Column(
-      children: [
-        GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onVerticalDragStart: _handleVerticalDragStart,
-          onVerticalDragUpdate: (d) =>
-              _handleVerticalDragUpdate(d, screenHeight),
-          onVerticalDragEnd: (d) => _handleVerticalDragEnd(d, screenHeight),
-          onVerticalDragCancel: _handleVerticalDragCancel,
-          child: PlayerTopHeader(
-            mediaItem: mediaItem,
-            songModel: songModel,
-            showLyrics: _showLyrics,
-            overArtwork: overArtwork,
-          ),
-        ),
-        Expanded(
-          child: PlayerArtworkStage(
-            mediaItem: mediaItem,
-            songModel: songModel,
-            showLyrics: _showLyrics,
-            isLandscape: false,
-            ambientColor: _ambientColor,
-          ),
-        ),
-        Flexible(
-          flex: 0,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: screenHeight * 0.62),
-            child: SingleChildScrollView(
-              physics: const ClampingScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                0,
-                AppSpacing.lg,
-                14,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedSize(
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 220),
-                    curve: Curves.easeOutCubic,
-                    child: _showLyrics
-                        ? const SizedBox.shrink()
-                        : Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              PlayerTrackHeader(
-                                mediaItem: mediaItem,
-                                songModel: songModel,
-                              ),
-                              const SizedBox(height: AppSpacing.smMd),
-                            ],
-                          ),
-                  ),
-                  const SeekBar(),
-                  const SizedBox(height: 14),
-                  const PlayerControlsRow(),
-                  const SleepTimerIndicator(),
-                  const SizedBox(height: 14),
-                  PlayerUtilityDock(
-                    mediaItem: mediaItem,
-                    songModel: songModel,
-                    showLyrics: _showLyrics,
-                    speedOptions: PlayerPage._speedOptions,
-                    onToggleLyrics: () =>
-                        setState(() => _showLyrics = !_showLyrics),
-                    minimal: minimal,
-                  ),
-                  const PlayerUpNextPill(),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildLandscapeLayout(
-    MediaItem mediaItem,
-    SongModel? songModel,
-    double screenHeight, {
-    bool minimal = false,
-  }) {
-    return Column(
-      children: [
-        GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onVerticalDragStart: _handleVerticalDragStart,
-          onVerticalDragUpdate: (d) =>
-              _handleVerticalDragUpdate(d, screenHeight),
-          onVerticalDragEnd: (d) => _handleVerticalDragEnd(d, screenHeight),
-          onVerticalDragCancel: _handleVerticalDragCancel,
-          child: PlayerTopHeader(
-            mediaItem: mediaItem,
-            songModel: songModel,
-            showLyrics: _showLyrics,
-            compact: true,
-          ),
-        ),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.xs,
-              AppSpacing.lg,
-              AppSpacing.smMd,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  flex: _showLyrics ? 3 : 2,
-                  child: PlayerArtworkStage(
-                    mediaItem: mediaItem,
-                    songModel: songModel,
-                    showLyrics: _showLyrics,
-                    isLandscape: true,
-                    ambientColor: _ambientColor,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.lg),
-                Expanded(
-                  flex: 3,
-                  child: Center(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          PlayerTrackHeader(
-                            mediaItem: mediaItem,
-                            songModel: songModel,
-                          ),
-                          const SizedBox(height: 10),
-                          const SeekBar(),
-                          const SizedBox(height: 10),
-                          const PlayerControlsRow(),
-                          const SleepTimerIndicator(),
-                          const SizedBox(height: 10),
-                          PlayerUtilityDock(
-                            mediaItem: mediaItem,
-                            songModel: songModel,
-                            showLyrics: _showLyrics,
-                            speedOptions: PlayerPage._speedOptions,
-                            onToggleLyrics: () =>
-                                setState(() => _showLyrics = !_showLyrics),
-                            minimal: minimal,
-                          ),
-                          const PlayerUpNextPill(),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

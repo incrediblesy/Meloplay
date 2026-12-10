@@ -17,11 +17,11 @@ flowchart LR
     Streams --> Notif
 ```
 
-- Queue mutations (`load`, `addToQueue`, `addToQueueNext`, `removeFromQueue`, `removeSongById`, `moveInQueue`, `clearQueue`) are serialized via `_runSerializedQueueOp` and commit observable queue state only after `AudioPlayer` confirms success.
-- On engine failure during optimistic UI reorders, `PlayerBloc` reverts and resynchronizes from `_player.queue` and `_player.currentSongIndex`.
+- `PlaybackQueueOperations` serializes engine queue mutations; `JustAudioPlayer` publishes the resulting queue after `AudioPlayer` confirms success. `PlaybackCheckpoint` owns queue and resume-position persistence, and `PlaybackFocus` translates session events into requests to the command owner.
+- `PlayerQueueCommands` handles confirmed batches and guarded queue undo through `MusicPlayer`. On engine failure during optimistic reorders, `PlayerBloc` reverts and resynchronizes from the authoritative engine snapshot.
 
 ## 2. Crash-Safe MP3 Tag Recovery
-Embedded ID3v2.3/v2.4 tag writes in `android/app/src/main/kotlin/com/sy/meloplay/Id3TagEditor.kt` follow a persistent journaled protocol serialized via `ioLock`:
+Embedded ID3v2.3/v2.4 tag writes in [`Id3TagEditor.kt`](../android/app/src/main/kotlin/com/sy/meloplay/metadata/Id3TagEditor.kt) follow a persistent journaled protocol serialized via `ioLock`:
 
 ```mermaid
 flowchart TD
@@ -41,7 +41,7 @@ flowchart TD
 
 Hive storage uses Hive Community Edition (`hive_ce` / `hive_ce_flutter`), retaining the existing box names, keys, and value serialization. Compatibility is guarded by fixtures produced by the previous Hive engine and reopened after a Hive CE write.
 
-1. `BackupService` accepts only version 3 exported JSON. Legacy exported backups are unsupported. It validates every imported section, decodes artwork, and resolves file-local track references before starting restore mutations.
+1. `BackupService` accepts only version 3 exported JSON. Legacy exported backups are unsupported. It validates every imported section, decodes artwork, and resolves file-local track references before starting restore mutations. The export builder runs under the same coordinator.
 2. The local journal snapshots the affected Hive keys, the full playlist records and counter (including offline track IDs), and the previous launcher icon when it will change. It records new managed artwork paths before creating the files.
 3. Writes and rollback run under the shared coordinator. The affected Hive boxes are flushed before the journal is cleared. Old unreferenced cover files are deleted after commit.
 4. On failure or process restart, recovery restores the snapshot and removes uncommitted artwork. At startup only recovery dependencies are initialized until journal recovery succeeds; the localized retry screen keeps the normal app unmounted. The portable export schema is separate from Hive and from the local restore journal; changing it does not migrate or clear on-device data.
@@ -64,4 +64,4 @@ The composition root is `lib/src/app/`: `bootstrap/` sequences recovery before n
 
 `core/` contains design-system widgets/theme, localization, diagnostics, platform adapters, shared storage primitives, and update checks. It is not the owner of feature repositories. `shared/` is the cross-feature layer: neutral MediaStore models and the canonical media gateway/index/grouping live in `shared/media/`, while reusable app-wide presentation widgets live in `shared/presentation/`. There is no `core/shared/` tree.
 
-Feature owners include `library/` (the single LibraryBloc, LibraryRepository/filter policy, scan, favorites and collection views), `playback/` (the authoritative MusicPlayer/JustAudioPlayer and player UI), `playlists/` (playlist storage and UI), `listening_history/` (history aggregation and insights), `lyrics/`, `metadata/`, `appearance/`, `equalizer/`, `backup/`, `settings/`, `home/`, and `search/`. Cross-feature calls are intentionally composed at feature boundaries; backup/recovery remains gated by app bootstrap. `SongRepository` remains a compatibility façade under `features/library/data/repositories/` while mutation responsibilities are migrated without changing the shared coordinator contract.
+Feature owners include `library/` (LibraryBloc, filter policy, scan, favorites, and media deletion), `playback/` (the authoritative `MusicPlayer` and player UI), `playlists/` (playlist UI, record queries, and recovery snapshots), `listening_history/` (recents, history aggregation, and insights), `lyrics/`, `metadata/`, `appearance/`, `equalizer/`, `backup/`, `settings/`, `home/`, and `search/`. `SongRepository` coordinates mutations spanning these feature boundaries; backup/recovery remains gated by app bootstrap. See the [refactor ledger](ARCHITECTURE_REFACTOR_STATUS.md) for verification and remaining device coverage.

@@ -20,6 +20,7 @@ import 'package:meloplay/src/features/playlists/data/models/smart_playlist.dart'
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
 
 part 'backup_codec.dart';
+part 'backup_exporter.dart';
 part 'backup_settings.dart';
 part 'backup_song_matcher.dart';
 
@@ -102,113 +103,15 @@ class BackupService {
   Future<String> exportToJson() => _coordinator.runExclusive(() async {
     await _playlistDb.init();
     if (await _recoverStorageUnlocked()) _onDataChanged?.call();
-    final references = <String, String>{};
-
-    String reference(String id) => references.putIfAbsent(id, () {
-      if (references.length >= maxTrackMetadataEntries) {
-        throw const FormatException('Too many track references');
-      }
-      return '${references.length + 1}';
-    });
-
-    final favorites = _storedIds(HiveBox.favoriteSongsKey)
-        .map(reference)
-        .toList();
-    final playCounts = {
-      for (final entry in _storedCounts(HiveBox.playCountsKey).entries)
-        reference(entry.key): entry.value,
-    };
-    final history = ListeningHistoryStorage(_storage);
-    final lifetime = history.lifetime();
-    final daily = history.daily ?? const {};
-    final dailySongPlays = <String, Map<String, int>>{
-      for (final day in (history.dailySongPlays ?? const {}).entries)
-        day.key.toString(): {
-          for (final entry in _intMap(day.value).entries)
-            reference(entry.key): entry.value,
-        },
-    };
-    final recent = _storedIds(HiveBox.recentlyPlayedSongsKey)
-        .map(reference)
-        .toList();
-
-    final localLyrics = _readLyrics();
-    final lyrics = {
-      for (final entry in localLyrics.entries)
-        reference(entry.key): entry.value,
-    };
-    final playlists = <BackupPlaylist>[];
-    var artworkBytes = 0;
-    for (final playlist in await _playlistDb.getPlaylists()) {
-      final cover = await PlaylistCoverStorage.readManagedCover(
-        playlist.coverPath,
-      );
-      if (cover != null &&
-          !await PlaylistCoverStorage.validateCoverBytes(cover)) {
-        throw const FormatException('Invalid stored playlist artwork');
-      }
-      artworkBytes += cover?.length ?? 0;
-      if (artworkBytes > maxBackupBytes * 3 ~/ 4) {
-        throw const BackupTooLarge();
-      }
-      if (playlist.isSmart && playlist.smartDefinition == null) {
-        throw const FormatException('Missing stored smart playlist definition');
-      }
-      playlists.add(
-        BackupPlaylist(
-          name: playlist.playlist,
-          trackRefs: playlist.isSmart
-              ? const []
-              : _playlistDb
-                    .getStoredSongIds(playlist.id)
-                    .map((id) => reference('$id'))
-                    .toList(),
-          description: playlist.description,
-          isPinned: playlist.isPinned,
-          pinOrder: playlist.pinOrder,
-          smartDefinition: playlist.smartDefinition,
-          coverBytes: cover,
-        ),
-      );
-    }
-
-    final tracks = <String, BackupTrack?>{
-      for (final reference in references.values) reference: null,
-    };
-    if (references.isNotEmpty) {
-      for (final song in await _loadLibrarySongs()) {
-        if (references['${song.id}'] case final String ref) {
-          tracks[ref] = BackupTrack.fromSong(song);
-        }
-      }
-    }
-
-    final json = encodeBackup(
-      BackupPayload(
-        tracks: tracks,
-        favoriteIds: favorites,
-        playCounts: playCounts,
-        settings: {
-          for (final key in allowedSettingsKeys)
-            if (_storage.getNullable<Object>(key) case final Object value)
-              key: value
-            else if (key == HiveBox.customSeedColorKey)
-              key: null,
-        },
-        playlists: playlists,
-        listeningHistory: PortableListeningHistory.fromJson({
-          'lifetimeSeconds': lifetime.seconds,
-          'lifetimePlays': math.max(lifetime.plays, _totalPlays(playCounts)),
-          'daily': daily,
-          'dailySongPlays': dailySongPlays,
-          'recentIds': recent,
-        }),
-        lyrics: lyrics,
-        launcherIcon: await _readLauncherIcon(),
-      ),
-    );
-    decodeBackup(json); // Never export a file that cannot be imported.
-    return json;
+    return _BackupExporter(
+      _storage,
+      _playlistDb,
+      _loadLibrarySongs,
+      _readLauncherIcon,
+      readIds: _storedIds,
+      readCounts: _storedCounts,
+      readLocalLyrics: _readLyrics,
+    ).export();
   });
 
   Future<File> writeBackupTempFile() async {

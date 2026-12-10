@@ -1,4 +1,5 @@
-// lib/src/core/services/storage/playlist_db.dart
+import 'package:meloplay/src/features/playlists/data/storage/playlist_queries.dart';
+import 'package:meloplay/src/features/playlists/data/storage/playlist_snapshot_store.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
@@ -79,131 +80,30 @@ class PlaylistDB {
     return nextId;
   }
 
-  /// Exports a complete raw snapshot of playlist metadata, stable IDs,
-  /// counter, smart rules, descriptions, pin order, artwork paths, and raw
-  /// track membership IDs (including currently-unavailable/offline tracks).
-  ///
-  /// Must be called inside a [StorageMutationCoordinator] exclusive transaction.
-  Future<Map<String, dynamic>> exportRawSnapshotUnlocked() async {
-    final counter =
-        (_playlistsBoxInstance.get(HiveBox.counterKey) as num?)?.toInt() ?? 0;
-    final records = <Map<String, dynamic>>[];
-    for (final key in _playlistsBoxInstance.keys) {
-      if (key is! int) continue;
-      final raw = _playlistsBoxInstance.get(key);
-      if (raw is! Map) continue;
-      records.add({
-        'id': key,
-        'data': _deepCopyMap(raw),
-        'songIds': _readSongIds(key),
-      });
-    }
-    records.sort((a, b) => (a['id'] as int).compareTo(b['id'] as int));
-    return <String, dynamic>{'counter': counter, 'records': records};
-  }
+  PlaylistSnapshotStore get _snapshots => PlaylistSnapshotStore(
+    _playlistsBoxInstance,
+    _playlistSongsBoxInstance,
+    _readSongIds,
+  );
 
-  Future<void> flushRestoreWrites() async {
-    await _playlistsBoxInstance.flush();
-    await _playlistSongsBoxInstance.flush();
-  }
+  Future<Map<String, dynamic>> exportRawSnapshotUnlocked() async =>
+      _snapshots.exportRawSnapshotUnlocked();
 
-  /// Restores a local snapshot produced by [exportRawSnapshotUnlocked]
-  /// without deleting any cover artwork files on disk.
-  ///
-  /// Must be called inside a [StorageMutationCoordinator] exclusive transaction.
-  Future<void> restoreRawSnapshotUnlocked(Map<String, dynamic> snapshot) async {
-    // Clear all existing playlist records and song lists without touching files.
-    final intKeys = _playlistsBoxInstance.keys.whereType<int>().toList();
-    for (final key in intKeys) {
-      await _playlistsBoxInstance.delete(key);
-    }
-    await _playlistSongsBoxInstance.clear();
+  Future<void> flushRestoreWrites() async => _snapshots.flushRestoreWrites();
 
-    var maxId = 0;
-    final records = snapshot['records'];
-    if (records is List) {
-      for (final rec in records.whereType<Map<dynamic, dynamic>>()) {
-        final id = (rec['id'] as num?)?.toInt();
-        final rawData = rec['data'];
-        if (id == null || id <= 0 || rawData is! Map) continue;
-        if (id > maxId) maxId = id;
-        final data = _deepCopyMap(rawData);
-        final rawSongIds = rec['songIds'];
-        final songIds = rawSongIds is List
-            ? rawSongIds.whereType<num>().map((e) => e.toInt()).toList()
-            : <int>[];
-        await _playlistsBoxInstance.put(id, data);
-        if (songIds.isNotEmpty) {
-          await _playlistSongsBoxInstance.put(id.toString(), songIds);
-        }
-      }
-    }
+  Future<void> restoreRawSnapshotUnlocked(
+    Map<String, dynamic> snapshot,
+  ) async => _snapshots.restoreRawSnapshotUnlocked(snapshot);
 
-    final snapshotCounter = (snapshot['counter'] as num?)?.toInt() ?? maxId;
-    final restoredCounter = snapshotCounter > maxId ? snapshotCounter : maxId;
-    await _playlistsBoxInstance.put(HiveBox.counterKey, restoredCounter);
-  }
+  late final _queries = PlaylistQueries(
+    () => _playlistsBoxInstance,
+    _readSongIds,
+    _querySongs,
+  );
 
-  static Map<String, dynamic> _deepCopyMap(Map<dynamic, dynamic> source) {
-    final result = <String, dynamic>{};
-    source.forEach((k, v) {
-      result[k.toString()] = _deepCopyValue(v);
-    });
-    return result;
-  }
+  Future<List<Playlist>> getPlaylists() => _queries.getPlaylists();
 
-  static dynamic _deepCopyValue(dynamic value) {
-    if (value is Map) return _deepCopyMap(value);
-    if (value is List) return value.map(_deepCopyValue).toList();
-    return value;
-  }
-
-  // Playlist CRUD
-  Future<List<Playlist>> getPlaylists() async {
-    try {
-      final playlists = <Playlist>[];
-      for (final key in _playlistsBoxInstance.keys) {
-        if (key is! int) continue;
-        final data = _playlistsBoxInstance.get(key);
-        if (data is Map) {
-          final isSmart = data['isSmart'] == true;
-          final rawSmart = data['smartDefinition'];
-          final smartDef = (isSmart && rawSmart is Map)
-              ? SmartPlaylistDefinition.fromJson(rawSmart)
-              : null;
-          playlists.add(
-            Playlist(
-              id: key,
-              playlist: (data['name'] as String?) ?? 'Playlist',
-              numOfSongs: (data['songCount'] as int?) ?? 0,
-              description: (data['description'] as String?) ?? '',
-              coverPath: data['coverPath'] as String?,
-              isPinned: data['isPinned'] == true,
-              pinOrder: (data['pinOrder'] as num?)?.toInt() ?? 0,
-              isSmart: isSmart,
-              smartDefinition: smartDef,
-            ),
-          );
-        }
-      }
-
-      // Sort by creation date (newest first)
-      playlists.sort((a, b) => b.id.compareTo(a.id));
-      return playlists;
-    } catch (e) {
-      return [];
-    }
-  }
-
-  Future<List<Playlist>> getPinnedPlaylists() async {
-    final all = await getPlaylists();
-    final pinned = all.where((p) => p.isPinned).toList()
-      ..sort((a, b) {
-        final cmp = a.pinOrder.compareTo(b.pinOrder);
-        return cmp != 0 ? cmp : b.id.compareTo(a.id);
-      });
-    return pinned;
-  }
+  Future<List<Playlist>> getPinnedPlaylists() => _queries.getPinnedPlaylists();
 
   Future<int> createPlaylist(String name) => createPlaylistWithMetadata(name);
 
@@ -381,45 +281,12 @@ class PlaylistDB {
   /// querying MediaStore or mutating storage.
   List<int> getStoredSongIds(int playlistId) => _readSongIds(playlistId);
 
-  /// Resolves available songs in saved order alongside the count of currently
-  /// unavailable/offline track IDs. Side-effect free: never prunes references
-  /// on read.
   Future<({List<SongModel> songs, int missingCount, List<int> allIds})>
-  getPlaylistAvailability(int playlistId, {bool rethrowErrors = false}) async {
-    try {
-      final songIds = _readSongIds(playlistId);
-      if (songIds.isEmpty) {
-        return (
-          songs: const <SongModel>[],
-          missingCount: 0,
-          allIds: const <int>[],
-        );
-      }
-
-      final allSongs = await _querySongs();
-      final songsById = <int, SongModel>{
-        for (final song in allSongs) song.id: song,
-      };
-      final songs = <SongModel>[];
-      var missingCount = 0;
-      for (final rawId in songIds) {
-        final song = songsById[rawId];
-        if (song != null) {
-          songs.add(song);
-        } else {
-          missingCount++;
-        }
-      }
-      return (songs: songs, missingCount: missingCount, allIds: songIds);
-    } catch (e) {
-      if (rethrowErrors) rethrow;
-      return (
-        songs: const <SongModel>[],
-        missingCount: 0,
-        allIds: const <int>[],
+  getPlaylistAvailability(int playlistId, {bool rethrowErrors = false}) =>
+      _queries.getPlaylistAvailability(
+        playlistId,
+        rethrowErrors: rethrowErrors,
       );
-    }
-  }
 
   // Playlist Songs CRUD — strictly side-effect free (never prunes unavailable
   // tracks on read so unmounted SD cards, scan filters, or transient permission

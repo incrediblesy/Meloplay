@@ -23,8 +23,8 @@ refactor specification.
 | A14 Search and remaining large files | VERIFIED | Search uses `LibraryFilterPolicy` and has separate history and result renderers. Reviewed the remaining large coordinators and recorded their current responsibilities below. |
 | A15 Tests and boundaries | VERIFIED | Feature and app tests follow their owners; shared integration/regression tests cover multiple modules. Queue serialization has a failure-then-success regression test; existing architecture, playback, parser, backup, storage, and UI tests pass. |
 | A16 Documentation and governance | VERIFIED | Updated source ownership, playback and backup boundaries, native paths, and ledger. Relative Markdown links in README, AGENTS, architecture, and agent documentation were checked. |
-| A17 Final verification | PARTIAL | Formatting, analyzer, Flutter coverage (264 tests), native JVM tests and debug APK build passed. API 37 emulator replacement install, library scan, checkpoint restore, playback notification controls, and portrait/landscape player passed. Embedded tag edit did not succeed on the disposable MP3 fixtures; their files remained byte-identical. Older-version and physical-device upgrade were not verified. |
-| A18 Closeout | CODE VERIFIED; A17 FOLLOW-UP OPEN | Remaining code slices are covered by automated verification. The tag-write failure and older-version/physical-device upgrade remain open; see device evidence below. |
+| A17 Final verification | VERIFIED (upgrade checks pending) | Formatting, analyzer, Flutter coverage (264 tests), native JVM tests and debug APK build passed. API 37 emulator replacement install, library scan, checkpoint restore, playback notification controls, portrait/landscape player, and authorized ID3 title edit passed. Older-version and physical-device upgrades were not verified. |
+| A18 Closeout | CODE VERIFIED; A17 FOLLOW-UP OPEN | The architecture changes are complete and committed locally. Older-version and physical-device upgrade verification remain open; see device evidence below. |
 
 ## Large-file disposition (current checkout)
 
@@ -60,9 +60,10 @@ its play control resumed playback. Portrait and landscape player layouts
 were reviewed on the emulator. This was a same-version replacement install,
 so upgrading from an older app release and physical-device checks remain open.
 
-The tag editor did not write the title to either disposable MP3 (including
-the fixture with an ID3v2.3 title). Both files remained byte-identical; the
-successful authorized-write path remains unverified on this emulator.
+The first tag-edit attempts left both disposable MP3s byte-identical. With
+Android's write prompt explicitly approved, the ID3v2.3 fixture's title changed
+in the file and MediaStore. The SHA-256 of the audio payload was identical
+before and after the edit.
 
 The owner clarified that the deleted Equalizer files were empty; the recovered
 feature-owned copies therefore do not omit user content.

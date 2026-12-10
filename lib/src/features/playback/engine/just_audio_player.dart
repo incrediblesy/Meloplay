@@ -16,7 +16,7 @@ import 'package:meloplay/src/features/playback/engine/playback_accounting.dart';
 import 'package:meloplay/src/core/services/storage/playback_activity_spool.dart';
 import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 import 'package:meloplay/src/features/playback/engine/audio_source_mapper.dart';
-import 'package:meloplay/src/features/playback/engine/replay_gain_metadata_cache.dart';
+import 'package:meloplay/src/features/playback/engine/replay_gain_coordinator.dart';
 import 'package:meloplay/src/features/library/data/repositories/song_repository.dart';
 
 class JustAudioPlayer implements MusicPlayer {
@@ -42,6 +42,11 @@ class JustAudioPlayer implements MusicPlayer {
     _equalizerController = JustAudioEqualizerController(
       storage: _storage,
       equalizer: _equalizer,
+    );
+    _replayGainCoordinator = ReplayGainCoordinator(
+      readTags: _readReplayGain,
+      currentTrack: _currentReplayGainTrack,
+      onScaleChanged: _applyEffectiveVolume,
     );
     _accounting = PlaybackAccountingCoordinator(
       monotonicNow: accountingMonotonicNow,
@@ -79,7 +84,7 @@ class JustAudioPlayer implements MusicPlayer {
   final SongRepository _songRepository;
   final AndroidEqualizer _equalizer;
   final Future<ReplayGainTags?> Function(String path) _readReplayGain;
-  final ReplayGainMetadataCache _replayGainCache = ReplayGainMetadataCache();
+  late final ReplayGainCoordinator _replayGainCoordinator;
   late final JustAudioEqualizerController _equalizerController;
 
   late final AudioPlayer _player;
@@ -107,10 +112,7 @@ class JustAudioPlayer implements MusicPlayer {
   Duration? _restoredPosition;
   int _volumeRampEpoch = 0;
   int _loadGeneration = 0;
-  int _replayGainEpoch = 0;
   double _targetVolume = 1.0;
-  double _replayGainScale = 1.0;
-  ReplayGainMode _replayGainMode = ReplayGainMode.off;
   bool _isDucked = false;
   bool _resumeAfterInterruption = false;
   Future<void> _queueOpChain = Future<void>.value();
@@ -130,16 +132,11 @@ class JustAudioPlayer implements MusicPlayer {
   }
 
   double get _effectiveVolume {
-    final normalized = (_targetVolume * _replayGainScale).clamp(0.0, 1.0);
+    final normalized = (_targetVolume * _replayGainCoordinator.scale).clamp(
+      0.0,
+      1.0,
+    );
     return _isDucked ? (normalized * 0.3).clamp(0.0, normalized) : normalized;
-  }
-
-  static ReplayGainMode _parseReplayGainMode(String? raw) {
-    return switch (raw) {
-      'track' => ReplayGainMode.track,
-      'album' => ReplayGainMode.album,
-      _ => ReplayGainMode.off,
-    };
   }
 
   void _applyEffectiveVolume() {
@@ -149,67 +146,16 @@ class JustAudioPlayer implements MusicPlayer {
 
   /// Invalidates cached ReplayGain metadata (e.g. after tag editing or rescan).
   void invalidateReplayGainCache([String? filePath]) {
-    _replayGainCache.invalidate(filePath);
+    _replayGainCoordinator.invalidate(filePath);
   }
 
-  void _refreshReplayGainForCurrentTrack() {
-    final epoch = ++_replayGainEpoch;
-    if (_replayGainMode == ReplayGainMode.off) {
-      if (_replayGainScale != 1.0) {
-        _replayGainScale = 1.0;
-        _applyEffectiveVolume();
-      }
-      return;
-    }
-
+  ReplayGainTrack? _currentReplayGainTrack() {
     final idx = currentSongIndex;
     if (idx == null || idx < 0 || idx >= _currentPlaylist.length) {
-      if (_replayGainScale != 1.0) {
-        _replayGainScale = 1.0;
-        _applyEffectiveVolume();
-      }
-      return;
+      return null;
     }
     final song = _currentPlaylist[idx];
-    final songId = song.id;
-    final path = song.data;
-    final mode = _replayGainMode;
-
-    // Reset to neutral while async metadata is resolved so a previous track's
-    // attenuation cannot linger on a track without ReplayGain tags.
-    if (_replayGainScale != 1.0) {
-      _replayGainScale = 1.0;
-      _applyEffectiveVolume();
-    }
-
-    unawaited(() async {
-      final cacheKey = await _replayGainCache.keyForPath(path);
-      if (epoch != _replayGainEpoch) return;
-
-      final ReplayGainTags? tags;
-      final cached = _replayGainCache.get(cacheKey);
-      if (cached.found) {
-        tags = cached.tags;
-      } else {
-        tags = await _readReplayGain(path);
-        if (epoch != _replayGainEpoch) return;
-        _replayGainCache.put(cacheKey, tags);
-      }
-
-      final currentIdx = currentSongIndex;
-      if (epoch != _replayGainEpoch ||
-          currentIdx == null ||
-          currentIdx < 0 ||
-          currentIdx >= _currentPlaylist.length ||
-          _currentPlaylist[currentIdx].id != songId) {
-        return;
-      }
-      final nextScale = ReplayGainTags.computeScale(tags, mode);
-      if ((nextScale - _replayGainScale).abs() > 0.001) {
-        _replayGainScale = nextScale;
-        _applyEffectiveVolume();
-      }
-    }());
+    return (id: song.id, path: song.data);
   }
 
   // ==================== CONVERTER METHODS ====================
@@ -394,8 +340,7 @@ class JustAudioPlayer implements MusicPlayer {
   Future<void> _clearQueueUnlocked() async {
     _accounting.flush(resetPlayCount: true);
     _loadGeneration++;
-    _replayGainEpoch++;
-    _replayGainScale = 1.0;
+    _replayGainCoordinator.reset();
     _volumeRampEpoch++;
     await _player.stop();
     await _player.setAudioSources(const []);
@@ -476,7 +421,7 @@ class JustAudioPlayer implements MusicPlayer {
     _recentTrackSub = _player.currentIndexStream.listen((_) {
       _recordCurrentTrackIfPlaying();
       _syncPlaybackAccounting(_player.position);
-      _refreshReplayGainForCurrentTrack();
+      _replayGainCoordinator.refresh();
     });
     _playingCountSub = _player.playingStream.listen((_) {
       _recordCurrentTrackIfPlaying();
@@ -502,9 +447,14 @@ class JustAudioPlayer implements MusicPlayer {
       await _player.setShuffleModeEnabled(savedShuffle);
     }
 
-    _replayGainMode = _parseReplayGainMode(
-      _storage.getNullable<String>(HiveBox.replayGainModeKey),
+    final savedReplayGainMode = _storage.getNullable<String>(
+      HiveBox.replayGainModeKey,
     );
+    _replayGainCoordinator.setMode(switch (savedReplayGainMode) {
+      'track' => ReplayGainMode.track,
+      'album' => ReplayGainMode.album,
+      _ => ReplayGainMode.off,
+    });
 
     if (_storage.getValue<bool>(HiveBox.skipSilenceKey, defaultValue: false)) {
       await _storage.setValue(HiveBox.skipSilenceKey, false);
@@ -793,7 +743,7 @@ class JustAudioPlayer implements MusicPlayer {
           currentIndex: initialIndex >= 0 ? initialIndex : null,
         );
         await savePlaylist();
-        _refreshReplayGainForCurrentTrack();
+        _replayGainCoordinator.refresh();
 
         _isLoadingSequence = false;
         if (play && sources.isNotEmpty && generation == _loadGeneration) {
@@ -1078,13 +1028,12 @@ class JustAudioPlayer implements MusicPlayer {
   }
 
   @override
-  ReplayGainMode get replayGainMode => _replayGainMode;
+  ReplayGainMode get replayGainMode => _replayGainCoordinator.mode;
 
   @override
   Future<void> setReplayGainMode(ReplayGainMode mode) async {
-    _replayGainMode = mode;
+    _replayGainCoordinator.setMode(mode);
     await _storage.setValue(HiveBox.replayGainModeKey, mode.name);
-    _refreshReplayGainForCurrentTrack();
   }
 
   // ==================== EQUALIZER ====================

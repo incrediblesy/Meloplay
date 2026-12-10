@@ -32,10 +32,16 @@ String newPlaybackActivityId() => List.generate(
 class PlaybackAccountingCoordinator {
   PlaybackAccountingCoordinator({
     required PersistPlaybackActivity onPersist,
+    Future<void> Function(PlaybackActivity)? saveForRecovery,
+    void Function(String)? pinActivity,
+    void Function(String)? unpinActivity,
     void Function(Object error, StackTrace stackTrace)? onError,
     Duration Function()? monotonicNow,
     DateTime Function()? calendarNow,
   }) : _onPersist = onPersist,
+       _saveForRecovery = saveForRecovery,
+       _pinActivity = pinActivity,
+       _unpinActivity = unpinActivity,
        _onError = onError,
        _monotonicNow = monotonicNow ?? _defaultAccountingMonotonicNow,
        _calendarNow = calendarNow ?? DateTime.now,
@@ -47,6 +53,9 @@ class PlaybackAccountingCoordinator {
        );
 
   final PersistPlaybackActivity _onPersist;
+  final Future<void> Function(PlaybackActivity)? _saveForRecovery;
+  final void Function(String)? _pinActivity;
+  final void Function(String)? _unpinActivity;
   final void Function(Object error, StackTrace stackTrace)? _onError;
   final Duration Function() _monotonicNow;
   final DateTime Function() _calendarNow;
@@ -57,7 +66,7 @@ class PlaybackAccountingCoordinator {
   String? _currentInstanceKey;
   bool _wasEffectivelyPlaying = false;
 
-  final List<_PendingActivity> _pending = [];
+  final List<PlaybackActivity> _pending = [];
   final Set<Future<void>> _inFlightPersists = <Future<void>>{};
 
   /// Whether there are failed activity deltas awaiting retry.
@@ -301,15 +310,24 @@ class PlaybackAccountingCoordinator {
       await _waitForInFlightPersists();
       if (_pending.isEmpty) return;
       if (attempt == maxDrainRetries) {
+        final save = _saveForRecovery;
+        if (save != null) {
+          for (final entry in List<PlaybackActivity>.of(_pending)) {
+            try {
+              await save(entry);
+              _pending.remove(entry);
+              _unpinActivity?.call(entry.id);
+            } catch (error, stack) {
+              _onError?.call(error, stack);
+            }
+          }
+          if (_pending.isEmpty) return;
+        }
         throw StateError(
           'Playback activity remains buffered after bounded shutdown retries.',
         );
       }
-      final retry = List<_PendingActivity>.of(_pending);
-      _pending.clear();
-      for (final entry in retry) {
-        _submitPersist(entry);
-      }
+      _retryAllPending();
     }
   }
 
@@ -326,26 +344,26 @@ class PlaybackAccountingCoordinator {
     required DateTime now,
   }) {
     _retryAllPending();
-    _submitPersist(
-      _PendingActivity(
-        id: newPlaybackActivityId(),
-        songId: songId,
-        seconds: addedSeconds,
-        plays: addedPlays,
-        now: now,
-      ),
+    final entry = PlaybackActivity(
+      id: newPlaybackActivityId(),
+      songId: songId,
+      seconds: addedSeconds,
+      plays: addedPlays,
+      now: now,
     );
+    _pinActivity?.call(entry.id);
+    _submitPersist(entry);
   }
 
   void _retryAllPending() {
-    final retry = List<_PendingActivity>.of(_pending);
+    final retry = List<PlaybackActivity>.of(_pending);
     _pending.clear();
     for (final entry in retry) {
       _submitPersist(entry);
     }
   }
 
-  void _submitPersist(_PendingActivity entry) {
+  void _submitPersist(PlaybackActivity entry) {
     late final Future<void> task;
     task =
         Future<void>.sync(
@@ -357,6 +375,7 @@ class PlaybackAccountingCoordinator {
                 now: entry.now,
               ),
             )
+            .then((_) => _unpinActivity?.call(entry.id))
             .catchError((Object e, StackTrace st) {
               _pending.add(entry);
               _onError?.call(e, st);
@@ -369,8 +388,8 @@ class PlaybackAccountingCoordinator {
   }
 }
 
-class _PendingActivity {
-  const _PendingActivity({
+class PlaybackActivity {
+  const PlaybackActivity({
     required this.id,
     required this.songId,
     required this.seconds,

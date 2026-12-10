@@ -13,6 +13,7 @@ import 'package:meloplay/src/core/services/storage/hive_box.dart';
 import 'package:meloplay/src/core/services/audio/just_audio_equalizer.dart';
 import 'package:meloplay/src/core/services/audio/music_player.dart';
 import 'package:meloplay/src/core/services/audio/playback_accounting.dart';
+import 'package:meloplay/src/core/services/storage/playback_activity_spool.dart';
 import 'package:meloplay/src/core/services/error_logger.dart';
 import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
 
@@ -25,6 +26,7 @@ class JustAudioPlayer implements MusicPlayer {
     Future<ReplayGainTags?> Function(String path)? readReplayGain,
     Duration Function()? accountingMonotonicNow,
     DateTime Function()? accountingCalendarNow,
+    PlaybackActivitySpool? activitySpool,
   }) : _storage = storage,
        _songRepository = songRepository,
        _equalizer = equalizer ?? AndroidEqualizer(),
@@ -42,6 +44,9 @@ class JustAudioPlayer implements MusicPlayer {
     _accounting = PlaybackAccountingCoordinator(
       monotonicNow: accountingMonotonicNow,
       calendarNow: accountingCalendarNow,
+      saveForRecovery: activitySpool?.save,
+      pinActivity: activitySpool?.pin,
+      unpinActivity: activitySpool?.unpin,
       onPersist:
           ({
             required activityId,
@@ -78,6 +83,8 @@ class JustAudioPlayer implements MusicPlayer {
 
   late final AudioPlayer _player;
   Future<void>? _initFuture;
+  Future<void>? _disposeFuture;
+  bool _resourcesDisposed = false;
   Future<void>? _audioServiceFuture;
   MeloplayAudioHandler? _audioHandler;
   List<SongModel> _currentPlaylist = [];
@@ -471,12 +478,17 @@ class JustAudioPlayer implements MusicPlayer {
   }
 
   @override
-  Future<void> init() => _initFuture ??= _doInit().catchError((Object e) {
-    _initFuture = null;
-    if (kDebugMode) {
-      debugPrint('JustAudioPlayer.init error: $e');
+  Future<void> init() {
+    if (_disposeFuture != null || _resourcesDisposed) {
+      return Future<void>.error(StateError('The audio player is disposed.'));
     }
-  });
+    return _initFuture ??= _doInit().catchError((Object e) {
+      _initFuture = null;
+      if (kDebugMode) {
+        debugPrint('JustAudioPlayer.init error: $e');
+      }
+    });
+  }
 
   Future<void> _doInit() async {
     await _ensureAudioService();
@@ -484,6 +496,8 @@ class JustAudioPlayer implements MusicPlayer {
     await _recentTrackSub?.cancel();
     await _playingCountSub?.cancel();
     await _positionPersistSub?.cancel();
+    await _becomingNoisySub?.cancel();
+    await _interruptionSub?.cancel();
     await _favoritesSub?.cancel();
     await _processingStateSub?.cancel();
 
@@ -1149,18 +1163,42 @@ class JustAudioPlayer implements MusicPlayer {
   }
 
   @override
-  Future<void> dispose() async {
-    await _accounting.flushAndDrain(resetPlayCount: true);
-    _initFuture = null;
-    await _recentTrackSub?.cancel();
-    await _playingCountSub?.cancel();
-    await _positionPersistSub?.cancel();
-    await _becomingNoisySub?.cancel();
-    await _interruptionSub?.cancel();
-    await _favoritesSub?.cancel();
-    await _processingStateSub?.cancel();
-    await _audioHandler?.disposeHandler();
-    await _queueController.close();
-    await _player.dispose();
+  Future<void> dispose() => _disposeFuture ??= _dispose().whenComplete(() {
+    if (_accounting.hasPendingActivity) _disposeFuture = null;
+  });
+
+  Future<void> _dispose() async {
+    if (_resourcesDisposed) {
+      await _accounting.flushAndDrain(resetPlayCount: true);
+      return;
+    }
+    Object? failure;
+    StackTrace? failureStack;
+    Future<void> finish(Future<void>? Function() action) async {
+      try {
+        await action();
+      } catch (error, stack) {
+        failure ??= error;
+        failureStack ??= stack;
+      }
+    }
+
+    await finish(() => _initFuture);
+    await finish(() => _audioServiceFuture);
+    await finish(() => _recentTrackSub?.cancel());
+    await finish(() => _playingCountSub?.cancel());
+    await finish(() => _positionPersistSub?.cancel());
+    await finish(() => _becomingNoisySub?.cancel());
+    await finish(() => _interruptionSub?.cancel());
+    await finish(() => _favoritesSub?.cancel());
+    await finish(() => _processingStateSub?.cancel());
+    await finish(() => _accounting.flushAndDrain(resetPlayCount: true));
+    await finish(() => _audioHandler?.disposeHandler());
+    await finish(_player.dispose);
+    await finish(_queueController.close);
+    _resourcesDisposed = true;
+    if (failure case final error?) {
+      Error.throwWithStackTrace(error, failureStack!);
+    }
   }
 }

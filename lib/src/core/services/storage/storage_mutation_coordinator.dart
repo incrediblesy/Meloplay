@@ -10,7 +10,6 @@ import 'dart:async';
 /// transaction on this coordinator) throw [StateError] to prevent self-deadlock.
 class StorageMutationCoordinator {
   final Object _zoneToken = Object();
-  final Object _recoveryZoneToken = Object();
   Future<void> _tail = Future<void>.value();
   Object? _activeTransaction;
   bool _recoveryBlocked = false;
@@ -30,36 +29,31 @@ class StorageMutationCoordinator {
     _recoveryBlocked = true;
   }
 
-  Future<T> runRecovery<T>(Future<T> Function() action) async {
-    final wasBlocked = _recoveryBlocked;
-    try {
-      final result = await runZoned<Future<T>>(
-        () => runExclusive(action),
-        zoneValues: <Object, Object?>{_recoveryZoneToken: true},
-      );
-      _recoveryBlocked = false;
-      return result;
-    } catch (_) {
-      _recoveryBlocked = wasBlocked || _recoveryBlocked;
-      rethrow;
-    }
-  }
+  Future<T> runRecovery<T>(Future<T> Function() action) => _enqueue(() async {
+    _recoveryBlocked = true;
+    final result = await action();
+    _recoveryBlocked = false;
+    return result;
+  }, recovery: true);
 
   /// Runs [action] exclusively in FIFO order.
   ///
   /// Independent concurrent callers wait for earlier transactions to finish.
   /// Re-entrant calls from inside an active transaction on this coordinator
   /// throw [StateError] to prevent deadlocks.
-  Future<T> runExclusive<T>(Future<T> Function() action) {
-    if (_recoveryBlocked && Zone.current[_recoveryZoneToken] != true) {
-      return Future<T>.error(
-        StateError('Storage mutations are blocked until recovery succeeds.'),
-      );
-    }
+  Future<T> runExclusive<T>(Future<T> Function() action) =>
+      _enqueue(action, recovery: false);
+
+  Future<T> _enqueue<T>(Future<T> Function() action, {required bool recovery}) {
     if (isInCurrentZone) {
       throw StateError(
         'Re-entrant StorageMutationCoordinator.runExclusive call detected; '
         'use unlocked internal helpers inside a transaction.',
+      );
+    }
+    if (_recoveryBlocked && !recovery) {
+      return Future<T>.error(
+        StateError('Storage mutations are blocked until recovery succeeds.'),
       );
     }
 
@@ -72,6 +66,11 @@ class StorageMutationCoordinator {
       final transaction = Object();
       _activeTransaction = transaction;
       try {
+        if (_recoveryBlocked && !recovery) {
+          throw StateError(
+            'Storage mutations are blocked until recovery succeeds.',
+          );
+        }
         final value = await runZoned<Future<T>>(
           action,
           zoneValues: <Object, Object?>{_zoneToken: transaction},

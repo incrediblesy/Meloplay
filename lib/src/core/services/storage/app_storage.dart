@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:meloplay/src/core/services/storage/hive_box.dart';
 import 'package:meloplay/src/core/services/storage/storage_mutation_coordinator.dart';
@@ -23,6 +25,11 @@ class HiveAppStorage implements AppStorage {
   StorageMutationCoordinator? _coordinator;
 
   HiveAppStorage(this._box);
+
+  Directory? get directory {
+    final path = _box.path;
+    return path == null ? null : File(path).parent;
+  }
 
   void attachCoordinator(StorageMutationCoordinator coordinator) {
     _coordinator = coordinator;

@@ -19,7 +19,11 @@ class SongRepository {
     required this._audioQuery,
     required this._playlistDb,
     StorageMutationCoordinator? coordinator,
-  }) : _activity = PlaybackActivityTransaction(_storage),
+    Future<Set<String>> Function()? protectedActivityIds,
+  }) : _activity = PlaybackActivityTransaction(
+         _storage,
+         protectedActivityIds: protectedActivityIds,
+       ),
        _history = ListeningHistoryStorage(_storage),
        _coordinator =
            coordinator ??

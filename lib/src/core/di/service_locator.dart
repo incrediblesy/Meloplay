@@ -3,6 +3,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:meloplay/src/core/services/storage/app_storage.dart';
 import 'package:meloplay/src/core/services/storage/backup_service.dart';
 import 'package:meloplay/src/core/services/audio/music_player.dart';
+import 'package:meloplay/src/core/services/storage/playback_activity_spool.dart';
 import 'package:meloplay/src/core/services/storage/playlist_db.dart';
 import 'package:meloplay/src/core/services/storage/storage_mutation_coordinator.dart';
 import 'package:meloplay/src/features/config/bloc/equalizer/equalizer_cubit.dart';
@@ -25,7 +26,11 @@ import 'package:meloplay/src/core/media/media_library_index.dart';
 
 final sl = GetIt.instance;
 
-void init({required AppStorage storage, required PlaylistDB playlistDb}) {
+void initStorage({
+  required AppStorage storage,
+  required PlaylistDB playlistDb,
+  PlaybackActivitySpool? activitySpool,
+}) {
   if (sl.isRegistered<AppStorage>()) return;
 
   /// -----------------------
@@ -38,6 +43,14 @@ void init({required AppStorage storage, required PlaylistDB playlistDb}) {
   sl.registerSingleton<StorageMutationCoordinator>(coordinator);
   playlistDb.attachCoordinator(coordinator);
   sl.registerSingleton<PlaylistDB>(playlistDb);
+  final directory = storage is HiveAppStorage ? storage.directory : null;
+  if (activitySpool != null) {
+    sl.registerSingleton(activitySpool);
+  } else if (directory != null) {
+    sl.registerSingleton(
+      PlaybackActivitySpool(directory: () async => directory),
+    );
+  }
   sl.registerLazySingleton<BackupService>(
     () => BackupService(
       storage: sl(),
@@ -50,6 +63,52 @@ void init({required AppStorage storage, required PlaylistDB playlistDb}) {
       },
     ),
   );
+}
+
+Future<void> recoverStartupStorage() async {
+  await sl<BackupService>().recoverPendingRestore();
+  if (!sl.isRegistered<PlaybackActivitySpool>()) return;
+  final coordinator = sl<StorageMutationCoordinator>();
+  final spool = sl<PlaybackActivitySpool>();
+  SongRepository? recoveryRepository;
+  try {
+    await spool.replay(({
+      required activityId,
+      required songId,
+      required addedSeconds,
+      required addedPlays,
+      required now,
+    }) {
+      final repository = recoveryRepository ??= SongRepository(
+        storage: sl(),
+        audioQuery: MediaLibrary(),
+        playlistDb: sl(),
+        coordinator: coordinator,
+        protectedActivityIds: spool.protectedIds,
+      );
+      return repository.recordQualifiedPlayAndActivity(
+        activityId: activityId,
+        songId: songId,
+        addedSeconds: addedSeconds,
+        addedPlays: addedPlays,
+        now: now,
+      );
+    });
+  } catch (_) {
+    coordinator.blockMutationsForRecovery();
+    rethrow;
+  }
+}
+
+void init({required AppStorage storage, required PlaylistDB playlistDb}) {
+  initStorage(storage: storage, playlistDb: playlistDb);
+  if (sl.isRegistered<SongRepository>()) return;
+  if (sl<StorageMutationCoordinator>().isRecoveryBlocked) {
+    throw StateError('Application services require recovered storage.');
+  }
+  final activitySpool = sl.isRegistered<PlaybackActivitySpool>()
+      ? sl<PlaybackActivitySpool>()
+      : null;
 
   /// -----------------------
   /// THIRD PARTY
@@ -84,6 +143,7 @@ void init({required AppStorage storage, required PlaylistDB playlistDb}) {
       audioQuery: sl(),
       playlistDb: sl(),
       coordinator: sl(),
+      protectedActivityIds: activitySpool?.protectedIds,
     ),
   );
   sl.registerLazySingleton(
@@ -97,6 +157,7 @@ void init({required AppStorage storage, required PlaylistDB playlistDb}) {
       songRepository: sl(),
       player: sl(),
       equalizer: sl(),
+      activitySpool: activitySpool,
     ),
   );
 

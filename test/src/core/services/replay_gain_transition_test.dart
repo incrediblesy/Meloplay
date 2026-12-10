@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:meloplay/src/core/di/service_locator.dart';
 import 'package:meloplay/src/core/helpers/audio_metadata_reader.dart';
 import 'package:meloplay/src/core/media/media_library.dart';
 import 'package:meloplay/src/core/services/audio/just_audio_player.dart';
@@ -13,6 +14,7 @@ import 'package:meloplay/src/core/services/audio/listening_stats.dart';
 import 'package:meloplay/src/core/services/storage/app_storage.dart';
 import 'package:meloplay/src/core/services/storage/backup_service.dart';
 import 'package:meloplay/src/core/services/storage/hive_box.dart';
+import 'package:meloplay/src/core/services/storage/playback_activity_spool.dart';
 import 'package:meloplay/src/core/services/storage/playlist_db.dart';
 import 'package:meloplay/src/core/services/storage/storage_mutation_coordinator.dart';
 import 'package:meloplay/src/features/playlists/data/repositories/song_repository.dart';
@@ -160,6 +162,17 @@ class _StubAudioPlayer implements AudioPlayer {
 
   @override
   Future<void> dispose() async {
+    disposeCalls++;
+    hadListenersAtDispose = [
+      _indexController.hasListener,
+      _positionController.hasListener,
+      _playingController.hasListener,
+      _processingController.hasListener,
+      _playbackEventController.hasListener,
+      _durationController.hasListener,
+      _loopController.hasListener,
+      _shuffleController.hasListener,
+    ].any((hasListener) => hasListener);
     await _indexController.close();
     await _playingController.close();
     await _processingController.close();
@@ -171,6 +184,9 @@ class _StubAudioPlayer implements AudioPlayer {
     await _sequenceController.close();
     await _playbackEventController.close();
   }
+
+  int disposeCalls = 0;
+  bool? hadListenersAtDispose;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -215,6 +231,25 @@ class _PlaybackFaultStorage extends HiveAppStorage {
   }
 }
 
+class _UnavailableJournalStorage extends FakeAppStorage {
+  bool unavailable = true;
+  final attemptedIds = <String>{};
+
+  @override
+  Future<void> setValue(String key, dynamic value) async {
+    if (key == HiveBox.pendingPlaybackJournalKey && value is Map) {
+      attemptedIds.add(
+        value.keys
+            .whereType<String>()
+            .singleWhere((key) => key.startsWith(HiveBox.playbackReceiptPrefix))
+            .substring(HiveBox.playbackReceiptPrefix.length),
+      );
+      if (unavailable) throw StateError('Cannot create Hive journal');
+    }
+    await super.setValue(key, value);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -227,6 +262,84 @@ void main() {
   });
 
   group('Player playback accounting with Hive', () {
+    test(
+      'shutdown spools activity when Hive never creates the journal',
+      () async {
+        final directory = await Directory.systemTemp.createTemp(
+          'playback_spool',
+        );
+        addTearDown(() => directory.delete(recursive: true));
+        final storage = _UnavailableJournalStorage();
+        var spoolUnavailable = false;
+        PlaybackActivitySpool openSpool() => PlaybackActivitySpool(
+          directory: () async {
+            if (spoolUnavailable) throw const FileSystemException('No space');
+            return directory;
+          },
+        );
+        final spool = openSpool();
+        final repo = SongRepository(
+          storage: storage,
+          audioQuery: MediaLibrary(),
+          playlistDb: PlaylistDB(),
+          protectedActivityIds: spool.protectedIds,
+        );
+        var elapsed = Duration.zero;
+        final stub = _StubAudioPlayer();
+        final player = JustAudioPlayer(
+          storage: storage,
+          songRepository: repo,
+          player: stub,
+          activitySpool: spool,
+          accountingMonotonicNow: () => elapsed,
+        );
+        await player.init();
+        await player.load(const MediaItem(id: '1', title: 'A'), [
+          SongModel({'_id': 1, 'title': 'A', '_uri': 'file:///a.mp3'}),
+        ], play: false);
+        stub.emitPlayback(playing: true, state: ProcessingState.ready);
+        await Future<void>.delayed(Duration.zero);
+        elapsed += const Duration(seconds: 4);
+        final queueClosed = player.queueStream.drain<void>();
+        spoolUnavailable = true;
+        await expectLater(player.dispose(), throwsStateError);
+        await queueClosed;
+        expect(stub.disposeCalls, 1);
+        expect(stub.hadListenersAtDispose, isFalse);
+        expect(
+          storage.getNullable<Object>(HiveBox.pendingPlaybackJournalKey),
+          isNull,
+        );
+        final id = storage.attemptedIds.single;
+        spoolUnavailable = false;
+        await player.dispose();
+        expect(stub.disposeCalls, 1);
+
+        final reopened = openSpool();
+        expect(await reopened.protectedIds(), {id});
+        initStorage(
+          storage: storage,
+          playlistDb: PlaylistDB(),
+          activitySpool: reopened,
+        );
+        addTearDown(() => sl.reset());
+        await expectLater(recoverStartupStorage(), throwsStateError);
+        expect(sl<StorageMutationCoordinator>().isRecoveryBlocked, isTrue);
+        expect(await reopened.protectedIds(), {id});
+        storage.unavailable = false;
+        await recoverStartupStorage();
+        expect(sl<StorageMutationCoordinator>().isRecoveryBlocked, isFalse);
+        expect(await reopened.protectedIds(), isEmpty);
+        expect(storage.attemptedIds, {id});
+        expect(
+          repo
+              .getListeningStats(ListeningStatsPeriod.allTime)
+              .listeningDuration,
+          const Duration(seconds: 4),
+        );
+      },
+    );
+
     for (final interrupted in [false, true]) {
       test(
         interrupted
@@ -303,7 +416,8 @@ void main() {
             expect(box.get(HiveBox.playCountsKey), {'1': 1});
             expect(box.get(HiveBox.dailySongPlaysKey), isNull);
             await expectLater(player.dispose(), throwsStateError);
-            await stub.dispose();
+            expect(stub.disposeCalls, 1);
+            expect(stub.hadListenersAtDispose, isFalse);
             await box.close();
             box = await Hive.openBox<dynamic>(boxName);
             final reopened = HiveAppStorage(box);

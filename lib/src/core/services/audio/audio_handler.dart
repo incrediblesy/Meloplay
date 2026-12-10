@@ -381,11 +381,21 @@ class MeloplayAudioHandler extends BaseAudioHandler
   }
 
   Future<void> disposeHandler() async {
-    await _playbackEventSub?.cancel();
-    await _playingSub?.cancel();
-    await _shuffleSub?.cancel();
-    await _loopSub?.cancel();
-    await _currentIndexSub?.cancel();
-    await _durationSub?.cancel();
+    try {
+      await Future.wait(
+        <Future<void>?>[
+          _playbackEventSub?.cancel(),
+          _playingSub?.cancel(),
+          _shuffleSub?.cancel(),
+          _loopSub?.cancel(),
+          _currentIndexSub?.cancel(),
+          _durationSub?.cancel(),
+        ].whereType<Future<void>>(),
+      );
+    } finally {
+      // Mark the media session idle without routing another stop through player
+      // callbacks after the final accounting drain.
+      await super.stop();
+    }
   }
 }

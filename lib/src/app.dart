@@ -9,8 +9,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/helpers/artwork_color_extractor.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/router/app_router.dart';
-import 'package:meloplay/src/core/services/storage/startup_storage_recovery.dart';
-import 'package:meloplay/src/core/services/error_logger.dart';
 import 'package:meloplay/src/core/shared/player/current_song_scope.dart';
 import 'package:meloplay/src/core/theme/app_accent.dart';
 import 'package:meloplay/src/core/theme/app_theme_data.dart';
@@ -20,9 +18,7 @@ import 'package:meloplay/src/features/home/bloc/permission/permission_cubit.dart
 import 'package:meloplay/src/features/player/bloc/player/player_bloc.dart';
 
 class MyApp extends StatefulWidget {
-  const MyApp({required this.storageRecovery, super.key});
-
-  final StartupStorageRecovery storageRecovery;
+  const MyApp({super.key});
 
   @override
   State<MyApp> createState() => _MyAppState();
@@ -173,19 +169,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                           if (mounted) _syncArtworkAccent(currentSongId);
                         });
                       }
-                      return AnimatedBuilder(
-                        animation: widget.storageRecovery,
-                        builder: (context, _) {
-                          if (widget.storageRecovery.isRequired) {
-                            return _StorageRecoveryRequiredScreen(
-                              recovery: widget.storageRecovery,
-                            );
-                          }
-                          return CurrentSongScope(
-                            currentSongId: currentSongId,
-                            child: motionChild,
-                          );
-                        },
+                      return CurrentSongScope(
+                        currentSongId: currentSongId,
+                        child: motionChild,
                       );
                     },
                   );
@@ -196,53 +182,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           },
         );
       },
-    );
-  }
-}
-
-class _StorageRecoveryRequiredScreen extends StatelessWidget {
-  const _StorageRecoveryRequiredScreen({required this.recovery});
-
-  final StartupStorageRecovery recovery;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return Material(
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                l10n.tr('storageRecoveryRequired'),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: recovery.isRetrying
-                    ? null
-                    : () => recovery.retry().catchError((Object error) {
-                        unawaited(
-                          ErrorLogger.instance.recordError(
-                            error,
-                            StackTrace.current,
-                            context: 'StartupStorageRecoveryRetry',
-                          ),
-                        );
-                      }),
-                child: recovery.isRetrying
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text(l10n.tr('retry')),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

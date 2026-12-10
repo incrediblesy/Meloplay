@@ -10,6 +10,7 @@ import 'package:meloplay/src/core/storage/hive_box.dart';
 import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
 import 'package:meloplay/src/shared/presentation/songs/collection_actions.dart';
 import 'package:meloplay/src/core/design_system/widgets/empty_state_view.dart';
+import 'package:meloplay/src/shared/media/presentation/collections/collection_browse_layout.dart';
 import 'package:meloplay/src/shared/media/presentation/collections/library_section_bar.dart';
 import 'package:meloplay/src/shared/media/presentation/songs/quick_play_button.dart';
 import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
@@ -182,65 +183,35 @@ class _ArtistsViewState extends State<ArtistsView>
                       .clamp(70.0, 140.0)
                       .toDouble();
 
-              return CustomScrollView(
+              return CollectionBrowseLayout(
                 controller: widget.scrollController,
-                scrollCacheExtent: const ScrollCacheExtent.pixels(500),
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: LibrarySectionBar(
-                      summary: summary,
-                      sortLabel: _sortLabel(l10n),
-                      onSort: () => _openSortSheet(context),
-                      isGridView: _isGridView,
-                      onToggleView: () {
-                        final next = !_isGridView;
-                        setState(() => _isGridView = next);
-                        if (sl.isRegistered<AppStorage>()) {
-                          unawaited(
-                            sl<AppStorage>().setValue(
-                              HiveBox.artistsGridViewKey,
-                              next,
-                            ),
-                          );
-                        }
-                      },
-                    ),
-                  ),
-                  if (_isGridView)
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                      sliver: SliverGrid(
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: crossAxisCount,
-                          crossAxisSpacing: 16,
-                          mainAxisSpacing: 20,
-                          mainAxisExtent: gridItemExtent,
-                        ),
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) => RepaintBoundary(
-                            child: _ArtistCard(artist: artists[index]),
-                          ),
-                          childCount: artists.length,
-                          addAutomaticKeepAlives: false,
-                        ),
+                summary: summary,
+                sortLabel: _sortLabel(l10n),
+                isGridView: _isGridView,
+                onSort: () => _openSortSheet(context),
+                onToggleView: () {
+                  final next = !_isGridView;
+                  setState(() => _isGridView = next);
+                  if (sl.isRegistered<AppStorage>()) {
+                    unawaited(
+                      sl<AppStorage>().setValue(
+                        HiveBox.artistsGridViewKey,
+                        next,
                       ),
-                    )
-                  else
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
-                      sliver: SliverFixedExtentList(
-                        itemExtent: listExtent,
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) => RepaintBoundary(
-                            child: _ArtistListTile(artist: artists[index]),
-                          ),
-                          childCount: artists.length,
-                          addAutomaticKeepAlives: false,
-                        ),
-                      ),
-                    ),
-                ],
+                    );
+                  }
+                },
+                crossAxisCount: crossAxisCount,
+                crossAxisSpacing: 16,
+                mainAxisSpacing: 20,
+                gridItemExtent: gridItemExtent,
+                listItemExtent: listExtent,
+                itemCount: artists.length,
+                gridItemBuilder: (context, index) =>
+                    RepaintBoundary(child: _ArtistCard(artist: artists[index])),
+                listItemBuilder: (context, index) => RepaintBoundary(
+                  child: _ArtistListTile(artist: artists[index]),
+                ),
               );
             },
           ),

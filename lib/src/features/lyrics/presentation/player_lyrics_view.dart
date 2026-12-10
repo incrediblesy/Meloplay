@@ -17,6 +17,7 @@ import 'package:meloplay/src/core/design_system/widgets/sheets/app_bottom_sheet.
 import 'package:meloplay/src/core/design_system/widgets/empty_state_view.dart';
 import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/features/lyrics/presentation/lyrics_editor_sheet.dart';
+import 'package:meloplay/src/features/lyrics/presentation/widgets/player_lyrics_action_bar.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 
 /// Immersive in-player lyrics canvas displayed over [PlayerPage]'s ambient
@@ -438,204 +439,24 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
     );
   }
 
-  Widget _buildCompactActionIcon({
-    required VoidCallback onPressed,
-    required Widget icon,
-    required String tooltip,
-  }) {
-    return IconButton(
-      onPressed: onPressed,
-      icon: icon,
-      tooltip: tooltip,
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-      visualDensity: VisualDensity.compact,
-      style: IconButton.styleFrom(
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-    );
-  }
-
-  Widget _buildActionBar(
-    BuildContext context, {
-    String? badge,
-    bool showOffsetControls = false,
-  }) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final l10n = AppLocalizations.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 12, 2),
-      child: Row(
-        children: [
-          if (badge != null)
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 140),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: colorScheme.onSurface.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  badge,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: colorScheme.onSurface.withValues(alpha: 0.7),
-                  ),
-                ),
-              ),
-            )
-          else if (showOffsetControls)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              decoration: BoxDecoration(
-                color: colorScheme.onSurface.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () => _nudgeOffset(-500),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 3,
-                      ),
-                      child: Text(
-                        '-0.5s',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: colorScheme.onSurface.withValues(alpha: 0.78),
-                        ),
-                      ),
-                    ),
-                  ),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: _offsetMs != 0 ? () => _nudgeOffset(0) : null,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 3,
-                      ),
-                      child: Text(
-                        _formatOffsetLabel(),
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                          color: _offsetMs != 0
-                              ? colorScheme.primary
-                              : colorScheme.onSurface.withValues(alpha: 0.6),
-                        ),
-                      ),
-                    ),
-                  ),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () => _nudgeOffset(500),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 3,
-                      ),
-                      child: Text(
-                        '+0.5s',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: colorScheme.onSurface.withValues(alpha: 0.78),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildCompactActionIcon(
-                      onPressed: _cycleFontScale,
-                      icon: const Icon(Icons.format_size_rounded, size: 18),
-                      tooltip: l10n.tr('lyricsFontSize'),
-                    ),
-                    _buildCompactActionIcon(
-                      onPressed: _toggleAlignment,
-                      icon: Icon(
-                        _centered
-                            ? Icons.format_align_center_rounded
-                            : Icons.format_align_left_rounded,
-                        size: 18,
-                      ),
-                      tooltip: l10n.tr('lyricsAlignment'),
-                    ),
-                    if (_lines.isNotEmpty ||
-                        (_plainLyrics?.isNotEmpty ?? false))
-                      _buildCompactActionIcon(
-                        onPressed: _shareLyricsExcerpt,
-                        icon: const Icon(Icons.share_rounded, size: 18),
-                        tooltip: l10n.tr('shareLyrics'),
-                      ),
-                    if (_sourceType == LyricsSourceType.userOverride)
-                      _buildCompactActionIcon(
-                        onPressed: () {
-                          HapticFeedback.selectionClick();
-                          _resetUserOverride();
-                        },
-                        icon: Icon(
-                          Icons.restart_alt_rounded,
-                          size: 19,
-                          color: colorScheme.primary,
-                        ),
-                        tooltip: l10n.tr('resetLyricsOverride'),
-                      ),
-                    if (_resolver.getPolicy() != OnlineLyricsPolicy.off)
-                      _buildCompactActionIcon(
-                        onPressed: () {
-                          HapticFeedback.selectionClick();
-                          _searchCandidatesAndPick();
-                        },
-                        icon: Icon(
-                          Icons.refresh_rounded,
-                          size: 19,
-                          color: colorScheme.onSurface.withValues(alpha: 0.72),
-                        ),
-                        tooltip: l10n.tr('searchOnlineLyrics'),
-                      ),
-                    _buildCompactActionIcon(
-                      onPressed: () {
-                        HapticFeedback.selectionClick();
-                        _openEditorSheet();
-                      },
-                      icon: Icon(
-                        Icons.edit_note_rounded,
-                        size: 20,
-                        color: colorScheme.onSurface.withValues(alpha: 0.72),
-                      ),
-                      tooltip: l10n.tr('attachLrc'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _buildActionBar({String? badge, bool showOffsetControls = false}) =>
+      PlayerLyricsActionBar(
+        sourceType: _sourceType,
+        policy: _resolver.getPolicy(),
+        hasLyrics: _lines.isNotEmpty || (_plainLyrics?.isNotEmpty ?? false),
+        centered: _centered,
+        offsetMs: _offsetMs,
+        offsetLabel: _formatOffsetLabel(),
+        onNudgeOffset: _nudgeOffset,
+        onCycleFontScale: _cycleFontScale,
+        onToggleAlignment: _toggleAlignment,
+        onShare: _shareLyricsExcerpt,
+        onResetOverride: _resetUserOverride,
+        onSearchOnline: _searchCandidatesAndPick,
+        onEdit: _openEditorSheet,
+        badge: badge,
+        showOffsetControls: showOffsetControls,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -666,7 +487,7 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
     if (_isInstrumental) {
       return Column(
         children: [
-          _buildActionBar(context),
+          _buildActionBar(),
           Expanded(
             child: EmptyStateView(
               icon: Icons.piano_rounded,
@@ -719,7 +540,7 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
           : l10n.tr('unsyncedLyrics');
       return Column(
         children: [
-          _buildActionBar(context, badge: badgeText),
+          _buildActionBar(badge: badgeText),
           Expanded(
             child: _buildEdgeFade(
               child: SingleChildScrollView(
@@ -751,7 +572,6 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
     return Column(
       children: [
         _buildActionBar(
-          context,
           badge: _sourceKey != null ? l10n.tr(_sourceKey!) : null,
           showOffsetControls: true,
         ),

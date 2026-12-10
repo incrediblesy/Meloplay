@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:meloplay/src/features/lyrics/data/lrc_parser.dart';
 import 'package:meloplay/src/features/metadata/data/metadata_byte_source.dart';
 import 'package:meloplay/src/features/metadata/data/metadata_models.dart';
+import 'package:meloplay/src/features/metadata/data/vorbis_comment_parser.dart';
 
 export 'package:meloplay/src/features/metadata/data/metadata_models.dart';
 
@@ -72,7 +73,7 @@ class AudioMetadataReader {
           magic[3] == 0x53) {
         final toRead = math.min(source.length, maxHeaderBytes);
         final bytes = await source.readAt(0, toRead);
-        return _parseOgg(bytes);
+        return VorbisCommentParser.parseOgg(bytes);
       }
       if (magic[4] == 0x66 &&
           magic[5] == 0x74 &&
@@ -111,13 +112,13 @@ class AudioMetadataReader {
           bytes[1] == 0x4C &&
           bytes[2] == 0x61 &&
           bytes[3] == 0x43) {
-        return _parseFlac(bytes);
+        return VorbisCommentParser.parseFlac(bytes);
       }
       if (bytes[0] == 0x4F &&
           bytes[1] == 0x67 &&
           bytes[2] == 0x67 &&
           bytes[3] == 0x53) {
-        return _parseOgg(bytes);
+        return VorbisCommentParser.parseOgg(bytes);
       }
       if (bytes.length >= 8 &&
           bytes[4] == 0x66 &&
@@ -247,7 +248,7 @@ class AudioMetadataReader {
       if (blockType == 4 && blockLen <= maxMetadataPayloadBytes) {
         final payload = await source.readAt(pos, blockLen);
         if (payload.length == blockLen) {
-          return _parseVorbisComments(payload);
+          return VorbisCommentParser.parseComments(payload);
         }
         break;
       }
@@ -541,124 +542,6 @@ class AudioMetadataReader {
     return String.fromCharCodes(codeUnits);
   }
 
-  // ==================== FLAC & OGG VORBIS / OPUS ====================
-
-  static AudioEmbeddedMetadata _parseFlac(Uint8List bytes) {
-    var pos = 4;
-    var blockCount = 0;
-    while (pos + 4 <= bytes.length && blockCount < 64) {
-      final header = bytes[pos];
-      final isLast = (header & 0x80) != 0;
-      final blockType = header & 0x7F;
-      final blockLen =
-          (bytes[pos + 1] << 16) | (bytes[pos + 2] << 8) | bytes[pos + 3];
-      pos += 4;
-      if (blockLen < 0 || pos + blockLen > bytes.length) break;
-      blockCount++;
-
-      if (blockType == 4) {
-        // VORBIS_COMMENT block
-        return _parseVorbisComments(bytes.sublist(pos, pos + blockLen));
-      }
-      pos += blockLen;
-      if (isLast) break;
-    }
-    return const AudioEmbeddedMetadata();
-  }
-
-  static AudioEmbeddedMetadata _parseOgg(Uint8List bytes) {
-    // Scan the bounded prefix for Vorbis ("\x03vorbis") or Opus ("OpusTags")
-    // comment packet markers.
-    final opusIdx = _indexOfAscii(bytes, 'OpusTags');
-    if (opusIdx >= 0 && opusIdx + 8 < bytes.length) {
-      return _parseVorbisComments(bytes.sublist(opusIdx + 8));
-    }
-    final vorbisIdx = _indexOfBytes(bytes, const [
-      0x03,
-      0x76,
-      0x6F,
-      0x72,
-      0x62,
-      0x69,
-      0x73,
-    ]);
-    if (vorbisIdx >= 0 && vorbisIdx + 7 < bytes.length) {
-      return _parseVorbisComments(bytes.sublist(vorbisIdx + 7));
-    }
-    return const AudioEmbeddedMetadata();
-  }
-
-  static AudioEmbeddedMetadata _parseVorbisComments(Uint8List data) {
-    if (data.length < 8) return const AudioEmbeddedMetadata();
-    final vendorLen = _readLittleEndianInt(data, 0);
-    if (vendorLen < 0 || 4 + vendorLen + 4 > data.length) {
-      return const AudioEmbeddedMetadata();
-    }
-    var pos = 4 + vendorLen;
-    final commentCount = math.min(_readLittleEndianInt(data, pos), maxItems);
-    pos += 4;
-    if (commentCount <= 0) return const AudioEmbeddedMetadata();
-
-    List<LrcLine> syncedLines = const [];
-    String? plainLyrics;
-    double? trackGain;
-    double? trackPeak;
-    double? albumGain;
-    double? albumPeak;
-
-    for (var i = 0; i < commentCount; i++) {
-      if (pos + 4 > data.length) break;
-      final len = _readLittleEndianInt(data, pos);
-      pos += 4;
-      if (len <= 0 || pos + len > data.length) break;
-      if (len <= maxLyricsBytes) {
-        final comment = utf8.decode(
-          data.sublist(pos, pos + len),
-          allowMalformed: true,
-        );
-        final eq = comment.indexOf('=');
-        if (eq > 0) {
-          final key = comment.substring(0, eq).trim().toUpperCase();
-          final value = comment.substring(eq + 1);
-          if (key == 'SYNCEDLYRICS' ||
-              key == 'LYRICS' ||
-              key == 'UNSYNCEDLYRICS') {
-            final parsed = LrcParser.parse(value);
-            if (parsed.isNotEmpty && syncedLines.isEmpty) {
-              syncedLines = parsed;
-            } else if (plainLyrics == null && value.trim().isNotEmpty) {
-              plainLyrics = value.trim();
-            }
-          } else if (key == 'REPLAYGAIN_TRACK_GAIN') {
-            trackGain ??= _parseGainDb(value);
-          } else if (key == 'REPLAYGAIN_TRACK_PEAK') {
-            trackPeak ??= _parsePeak(value);
-          } else if (key == 'REPLAYGAIN_ALBUM_GAIN') {
-            albumGain ??= _parseGainDb(value);
-          } else if (key == 'REPLAYGAIN_ALBUM_PEAK') {
-            albumPeak ??= _parsePeak(value);
-          } else if (key == 'R128_TRACK_GAIN') {
-            final q78 = int.tryParse(value.trim());
-            if (q78 != null) trackGain ??= q78 / 256.0;
-          } else if (key == 'R128_ALBUM_GAIN') {
-            final q78 = int.tryParse(value.trim());
-            if (q78 != null) albumGain ??= q78 / 256.0;
-          }
-        }
-      }
-      pos += len;
-    }
-
-    return _buildMetadata(
-      syncedLines: syncedLines,
-      plainLyrics: plainLyrics,
-      trackGain: trackGain,
-      trackPeak: trackPeak,
-      albumGain: albumGain,
-      albumPeak: albumPeak,
-    );
-  }
-
   // ==================== M4A / MP4 ====================
 
   static AudioEmbeddedMetadata _parseMp4(Uint8List bytes) {
@@ -883,31 +766,6 @@ class AudioMetadataReader {
     // Reject sizes that would overflow signed 63-bit Dart ints or exceed 16 GiB.
     if (hi > 3) return null;
     return (hi * 0x100000000) + lo;
-  }
-
-  static int _readLittleEndianInt(Uint8List b, int offset) =>
-      b[offset] |
-      (b[offset + 1] << 8) |
-      (b[offset + 2] << 16) |
-      (b[offset + 3] << 24);
-
-  static int _indexOfAscii(Uint8List bytes, String needle) =>
-      _indexOfBytes(bytes, needle.codeUnits);
-
-  static int _indexOfBytes(Uint8List haystack, List<int> needle) {
-    if (needle.isEmpty || haystack.length < needle.length) return -1;
-    final limit = haystack.length - needle.length;
-    for (var i = 0; i <= limit; i++) {
-      var match = true;
-      for (var j = 0; j < needle.length; j++) {
-        if (haystack[i + j] != needle[j]) {
-          match = false;
-          break;
-        }
-      }
-      if (match) return i;
-    }
-    return -1;
   }
 }
 

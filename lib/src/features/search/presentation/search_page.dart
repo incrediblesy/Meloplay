@@ -14,6 +14,7 @@ import 'package:meloplay/src/shared/presentation/layout/song_row_metrics.dart';
 import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 import 'package:meloplay/src/features/search/bloc/search_bloc.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/features/search/presentation/widgets/search_history_panel.dart';
 
 class SearchPage extends StatefulWidget {
   const SearchPage({
@@ -192,59 +193,17 @@ class _SearchPageState extends State<SearchPage> {
         final l10n = AppLocalizations.of(context);
         if (_controller.text.trim().isEmpty || state is SearchInitial) {
           if (_history.isNotEmpty) {
-            return SingleChildScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          l10n.tr('recentSearches'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: colorScheme.onSurface,
-                          ),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: _clearHistory,
-                        child: Text(l10n.tr('clear')),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: _history.map((term) {
-                      return InputChip(
-                        visualDensity: VisualDensity.compact,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        avatar: const Icon(Icons.history_rounded, size: 15),
-                        label: Text(term, style: const TextStyle(fontSize: 13)),
-                        deleteIcon: const Icon(Icons.close_rounded, size: 15),
-                        onDeleted: () => _removeHistoryTerm(term),
-                        onPressed: () {
-                          _controller.value = TextEditingValue(
-                            text: term,
-                            selection: TextSelection.collapsed(
-                              offset: term.length,
-                            ),
-                          );
-                          _onQueryChanged(term);
-                        },
-                      );
-                    }).toList(),
-                  ),
-                ],
-              ),
+            return SearchHistoryPanel(
+              history: _history,
+              onClear: _clearHistory,
+              onRemove: _removeHistoryTerm,
+              onSelect: (term) {
+                _controller.value = TextEditingValue(
+                  text: term,
+                  selection: TextSelection.collapsed(offset: term.length),
+                );
+                _onQueryChanged(term);
+              },
             );
           }
           return Center(

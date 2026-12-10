@@ -15,9 +15,9 @@ Duration _glideDuration({
 }
 
 /// Shared container-transform frame used by both [PlayerSheetRoute] and
-/// [InteractivePlayerSheetDrag] so [PlayerPage] smoothly expands directly out
-/// of the mini-player bar's screen rectangle (and collapses right back into it)
-/// with zero `RenderFlex` relayout overhead and zero handoff flicker.
+/// [InteractivePlayerSheetDrag] so [PlayerPage] expands directly out of the
+/// mini-player bar's screen rectangle (and collapses right back into it)
+/// without per-frame shadow blur rasterization or `Opacity` `saveLayer` passes.
 Widget buildPlayerSheetFrame({
   required BuildContext context,
   required double progress,
@@ -39,11 +39,8 @@ Widget buildPlayerSheetFrame({
   final cornerRadius = lerpDouble(16.0, 0.0, v) ?? 0.0;
   final scrimAlpha = v * 0.48;
   final contentScale = lerpDouble(0.96, 1.0, v) ?? 1.0;
-  final shadowStrength = v <= 0.01 || v >= 0.99
-      ? 0.0
-      : (v < 0.14 ? v / 0.14 : (1.0 - v) / 0.86).clamp(0.0, 1.0);
 
-  Widget sheet = ClipRRect(
+  final sheet = ClipRRect(
     borderRadius: BorderRadius.circular(cornerRadius),
     child: OverflowBox(
       alignment: Alignment.topCenter,
@@ -58,30 +55,6 @@ Widget buildPlayerSheetFrame({
       ),
     ),
   );
-
-  if (shadowStrength > 0.01) {
-    sheet = DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(cornerRadius),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.34 * shadowStrength),
-            blurRadius: 28 * shadowStrength,
-            spreadRadius: 2 * shadowStrength,
-            offset: Offset(0, 8 * shadowStrength),
-          ),
-        ],
-      ),
-      child: sheet,
-    );
-  }
-
-  // Smoothly cross-fade out of the mini-player bar over the first 14% of the
-  // gesture so no opaque black box ever covers the bar on start/close, while
-  // avoiding any Opacity saveLayer for the remaining 86% of the animation.
-  if (v < 0.14) {
-    sheet = Opacity(opacity: (v / 0.14).clamp(0.0, 1.0), child: sheet);
-  }
 
   return Stack(
     fit: StackFit.expand,
@@ -255,7 +228,7 @@ class PlayerSheetRoute extends PageRoute<void> {
   ) {
     return AnimatedBuilder(
       animation: animation,
-      child: child,
+      child: RepaintBoundary(child: child),
       builder: (ctx, sheetChild) => buildPlayerSheetFrame(
         context: ctx,
         progress: animation.value,
@@ -284,7 +257,7 @@ class InteractivePlayerSheetDrag {
     _entry = OverlayEntry(
       builder: (overlayCtx) => AnimatedBuilder(
         animation: _controller,
-        child: const IgnorePointer(child: PlayerPage()),
+        child: const RepaintBoundary(child: IgnorePointer(child: PlayerPage())),
         builder: (_, child) => buildPlayerSheetFrame(
           context: overlayCtx,
           progress: _controller.value,
@@ -334,7 +307,7 @@ class InteractivePlayerSheetDrag {
           ),
         ),
       );
-      dispose();
+      WidgetsBinding.instance.addPostFrameCallback((_) => dispose());
       return;
     }
 

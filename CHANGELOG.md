@@ -5,6 +5,12 @@ Unreleased changes on `main` are listed under **Unreleased** and are not shipped
 
 ## [Unreleased]
 
+## [2.4.3] - 2026-12-10
+
+- Hardened startup and playback recovery paths for durable storage and playback accounting.
+- Completed feature-first architecture reorganization across playback, library, metadata parsers (ID3, MP4, Vorbis), listening history, lyrics, search, playlists, backup, and settings.
+- Smoothed mini-player-to-player sheet transitions by keeping the `sourceRect` container transform while removing per-frame shadow blur and `Opacity` `saveLayer` passes, isolating `PlayerPage` background gradient repaints, lowering immersive backdrop decode size, and pre-warming ambient colors from the mini-player bar.
+
 ## [2.4.2] - 2026-12-10
 
 - Playback activity retries use durable IDs and recover interrupted writes without double-counting.

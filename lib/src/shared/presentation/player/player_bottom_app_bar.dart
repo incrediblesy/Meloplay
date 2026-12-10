@@ -8,6 +8,7 @@ import 'package:meloplay/src/app/navigation/show_player_sheet.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/app/navigation/app_router.dart';
 import 'package:meloplay/src/shared/presentation/player/buttons/play_pause_button.dart';
+import 'package:meloplay/src/shared/media/artwork/artwork_color_extractor.dart';
 import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
 import 'package:meloplay/src/core/design_system/widgets/marquee_text.dart';
 import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
@@ -28,6 +29,16 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar>
   double _swipeOffsetX = 0;
   InteractivePlayerSheetDrag? _activeDrag;
   InteractivePlayerSheetDrag? _closingDrag;
+  int? _prewarmedColorSongId;
+
+  void _prewarmAmbientColor(MediaItem? item) {
+    final songId = int.tryParse(item?.id ?? '');
+    if (songId == null || songId == _prewarmedColorSongId) return;
+    _prewarmedColorSongId = songId;
+    if (ArtworkColorExtractor.peek(songId) == null) {
+      unawaited(ArtworkColorExtractor.extractForSong(songId));
+    }
+  }
 
   Rect? _measureBarRect() {
     final box = _barKey.currentContext?.findRenderObject() as RenderBox?;
@@ -47,6 +58,7 @@ class _PlayerBottomAppBarState extends State<PlayerBottomAppBar>
     return BlocSelector<PlayerBloc, PlayerState, MediaItem?>(
       selector: (state) => state.currentSong,
       builder: (context, mediaItem) {
+        _prewarmAmbientColor(mediaItem);
         return AnimatedSwitcher(
           duration: MediaQuery.disableAnimationsOf(context)
               ? Duration.zero

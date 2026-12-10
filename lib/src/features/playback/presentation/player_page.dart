@@ -149,128 +149,109 @@ class _PlayerPageState extends State<PlayerPage> {
             final effectiveBg = (isMinimal && isDark)
                 ? Colors.black
                 : scaffoldBg;
-            final content = AnimatedContainer(
-              duration: reduceMotion
-                  ? Duration.zero
-                  : const Duration(milliseconds: 420),
-              curve: Curves.easeOut,
-              decoration: BoxDecoration(
-                color: effectiveBg,
-                gradient: solidBackground || showImmersiveBackdrop || isMinimal
-                    ? null
-                    : _buildBackgroundGradient(context),
-              ),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (showImmersiveBackdrop) ...[
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      height: screenHeight * 0.68,
-                      child: AnimatedSwitcher(
-                        duration: reduceMotion
-                            ? Duration.zero
-                            : const Duration(milliseconds: 300),
-                        child: SizedBox.expand(
-                          key: ValueKey('immersive_bg_${mediaItem.id}'),
-                          child: CachedArtwork(
-                            id: int.tryParse(mediaItem.id) ?? 0,
-                            type: ArtworkKind.audio,
-                            size: null,
-                            decodeSize: 1440,
-                            borderRadius: 0,
-                          ),
-                        ),
-                      ),
-                    ),
-                    DecoratedBox(
+            final content = Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned.fill(
+                  child: RepaintBoundary(
+                    child: AnimatedContainer(
+                      duration: reduceMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 420),
+                      curve: Curves.easeOut,
                       decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          stops: const [0.0, 0.13, 0.28, 0.44, 0.60, 0.68, 1.0],
-                          colors: [
-                            Colors.black.withValues(alpha: 0.72),
-                            Colors.black.withValues(alpha: 0.40),
-                            Colors.transparent,
-                            Color.alphaBlend(
-                              (_ambientColor ??
-                                      Theme.of(context).colorScheme.primary)
-                                  .withValues(alpha: 0.14),
-                              scaffoldBg,
-                            ).withValues(alpha: 0.22),
-                            scaffoldBg.withValues(alpha: 0.80),
-                            scaffoldBg.withValues(alpha: 0.98),
-                            scaffoldBg,
-                          ],
+                        color: effectiveBg,
+                        gradient:
+                            solidBackground ||
+                                showImmersiveBackdrop ||
+                                isMinimal
+                            ? null
+                            : _buildBackgroundGradient(context),
+                      ),
+                    ),
+                  ),
+                ),
+                if (showImmersiveBackdrop) ...[
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: screenHeight * 0.68,
+                    child: AnimatedSwitcher(
+                      duration: reduceMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 300),
+                      child: SizedBox.expand(
+                        key: ValueKey('immersive_bg_${mediaItem.id}'),
+                        child: CachedArtwork(
+                          id: int.tryParse(mediaItem.id) ?? 0,
+                          type: ArtworkKind.audio,
+                          size: null,
+                          decodeSize: 720,
+                          borderRadius: 0,
                         ),
                       ),
                     ),
-                  ] else if (!solidBackground &&
-                      !isMinimal &&
-                      bgIntensity > 0.01)
-                    Opacity(
-                      opacity: bgIntensity.clamp(0.0, 1.0),
-                      child: BlocSelector<PlayerBloc, PlayerState, bool>(
-                        selector: (state) => state.isPlaying,
-                        builder: (context, isPlaying) {
-                          return PlayerAmbientGlowBackdrop(
-                            isPlaying: isPlaying,
-                            glowColor:
-                                _ambientColor ??
-                                Theme.of(context).colorScheme.primary,
-                          );
-                        },
+                  ),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: const [0.0, 0.13, 0.28, 0.44, 0.60, 0.68, 1.0],
+                        colors: [
+                          Colors.black.withValues(alpha: 0.72),
+                          Colors.black.withValues(alpha: 0.40),
+                          Colors.transparent,
+                          Color.alphaBlend(
+                            (_ambientColor ??
+                                    Theme.of(context).colorScheme.primary)
+                                .withValues(alpha: 0.14),
+                            scaffoldBg,
+                          ).withValues(alpha: 0.22),
+                          scaffoldBg.withValues(alpha: 0.80),
+                          scaffoldBg.withValues(alpha: 0.98),
+                          scaffoldBg,
+                        ],
                       ),
                     ),
-                  Material(
-                    type: MaterialType.transparency,
-                    child: SafeArea(
-                      child: mediaItem == null
-                          ? const Center(child: CircularProgressIndicator())
-                          : LayoutBuilder(
-                              builder: (context, constraints) {
-                                final isLandscape =
-                                    constraints.maxWidth >
-                                        constraints.maxHeight ||
-                                    constraints.maxWidth > 680;
-                                final songModel = _currentSongModel(
-                                  context,
-                                  mediaItem,
-                                );
-                                if (isLandscape) {
-                                  return PlayerLayout(
-                                    mediaItem: mediaItem,
-                                    songModel: songModel,
-                                    screenHeight: screenHeight,
-                                    isLandscape: true,
-                                    ambientColor: _ambientColor,
-                                    showLyrics: _showLyrics,
-                                    onToggleLyrics: () => setState(
-                                      () => _showLyrics = !_showLyrics,
-                                    ),
-                                    onDragStart: _handleVerticalDragStart,
-                                    onDragUpdate: (details) =>
-                                        _handleVerticalDragUpdate(
-                                          details,
-                                          screenHeight,
-                                        ),
-                                    onDragEnd: (details) =>
-                                        _handleVerticalDragEnd(
-                                          details,
-                                          screenHeight,
-                                        ),
-                                    onDragCancel: _handleVerticalDragCancel,
-                                    minimal: isMinimal,
-                                  );
-                                }
+                  ),
+                ] else if (!solidBackground && !isMinimal && bgIntensity > 0.01)
+                  Opacity(
+                    opacity: bgIntensity.clamp(0.0, 1.0),
+                    child: BlocSelector<PlayerBloc, PlayerState, bool>(
+                      selector: (state) => state.isPlaying,
+                      builder: (context, isPlaying) {
+                        return PlayerAmbientGlowBackdrop(
+                          isPlaying: isPlaying,
+                          glowColor:
+                              _ambientColor ??
+                              Theme.of(context).colorScheme.primary,
+                        );
+                      },
+                    ),
+                  ),
+                Material(
+                  type: MaterialType.transparency,
+                  child: SafeArea(
+                    child: mediaItem == null
+                        ? const Center(child: CircularProgressIndicator())
+                        : LayoutBuilder(
+                            builder: (context, constraints) {
+                              final isLandscape =
+                                  constraints.maxWidth >
+                                      constraints.maxHeight ||
+                                  constraints.maxWidth > 680;
+                              final songModel = _currentSongModel(
+                                context,
+                                mediaItem,
+                              );
+                              if (isLandscape) {
                                 return PlayerLayout(
                                   mediaItem: mediaItem,
                                   songModel: songModel,
                                   screenHeight: screenHeight,
-                                  isLandscape: false,
+                                  isLandscape: true,
                                   ambientColor: _ambientColor,
                                   showLyrics: _showLyrics,
                                   onToggleLyrics: () => setState(
@@ -288,15 +269,37 @@ class _PlayerPageState extends State<PlayerPage> {
                                         screenHeight,
                                       ),
                                   onDragCancel: _handleVerticalDragCancel,
-                                  overArtwork: showImmersiveBackdrop,
                                   minimal: isMinimal,
                                 );
-                              },
-                            ),
-                    ),
+                              }
+                              return PlayerLayout(
+                                mediaItem: mediaItem,
+                                songModel: songModel,
+                                screenHeight: screenHeight,
+                                isLandscape: false,
+                                ambientColor: _ambientColor,
+                                showLyrics: _showLyrics,
+                                onToggleLyrics: () =>
+                                    setState(() => _showLyrics = !_showLyrics),
+                                onDragStart: _handleVerticalDragStart,
+                                onDragUpdate: (details) =>
+                                    _handleVerticalDragUpdate(
+                                      details,
+                                      screenHeight,
+                                    ),
+                                onDragEnd: (details) => _handleVerticalDragEnd(
+                                  details,
+                                  screenHeight,
+                                ),
+                                onDragCancel: _handleVerticalDragCancel,
+                                overArtwork: showImmersiveBackdrop,
+                                minimal: isMinimal,
+                              );
+                            },
+                          ),
                   ),
-                ],
-              ),
+                ),
+              ],
             );
 
             final enableFullScreenDrag = !_showLyrics && !isWideLandscape;

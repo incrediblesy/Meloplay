@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -210,54 +213,82 @@ class _PlayerArtworkStageState extends State<PlayerArtworkStage>
                                 ),
                         );
 
+                        final targetRadius = playerStyle == PlayerStyle.vinyl
+                            ? artSize / 2
+                            : radius;
+
+                        final artworkStack = Stack(
+                          clipBehavior: Clip.none,
+                          alignment: Alignment.center,
+                          children: [
+                            if (playerStyle != PlayerStyle.minimal)
+                              _ArtworkBloomGlow(
+                                songId: int.tryParse(widget.mediaItem.id) ?? 0,
+                                size: artSize,
+                                borderRadius: targetRadius,
+                                isPlaying: isPlaying,
+                                isDark: isDark,
+                                reduceMotion: reduceMotion,
+                              ),
+                            Container(
+                              width: artSize,
+                              height: artSize,
+                              decoration: BoxDecoration(
+                                shape: playerStyle == PlayerStyle.vinyl
+                                    ? BoxShape.circle
+                                    : BoxShape.rectangle,
+                                borderRadius: playerStyle == PlayerStyle.vinyl
+                                    ? null
+                                    : BorderRadius.circular(radius),
+                                border: playerStyle == PlayerStyle.minimal
+                                    ? Border.all(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurface
+                                            .withValues(
+                                              alpha: isDark ? 0.14 : 0.10,
+                                            ),
+                                        width: 1,
+                                      )
+                                    : null,
+                                boxShadow: playerStyle == PlayerStyle.minimal
+                                    ? const []
+                                    : [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(
+                                            alpha: isDark ? 0.36 : 0.16,
+                                          ),
+                                          blurRadius: 20,
+                                          offset: const Offset(0, 10),
+                                        ),
+                                        BoxShadow(
+                                          color:
+                                              (widget.ambientColor ??
+                                                      Colors.black)
+                                                  .withValues(
+                                                    alpha: isDark
+                                                        ? (isPlaying
+                                                              ? 0.24
+                                                              : 0.10)
+                                                        : 0.10,
+                                                  ),
+                                          blurRadius: isPlaying ? 38 : 22,
+                                          spreadRadius: isPlaying ? 2 : 0,
+                                        ),
+                                      ],
+                              ),
+                              child: artChild,
+                            ),
+                          ],
+                        );
+
                         return AnimatedScale(
                           scale: (isPlaying ? 1.0 : 0.92) * dragScale,
                           duration: _dragX == 0 && !reduceMotion
                               ? const Duration(milliseconds: 300)
                               : Duration.zero,
                           curve: Curves.easeOutCubic,
-                          child: Container(
-                            width: artSize,
-                            height: artSize,
-                            decoration: BoxDecoration(
-                              shape: playerStyle == PlayerStyle.vinyl
-                                  ? BoxShape.circle
-                                  : BoxShape.rectangle,
-                              borderRadius: playerStyle == PlayerStyle.vinyl
-                                  ? null
-                                  : BorderRadius.circular(radius),
-                              border: playerStyle == PlayerStyle.minimal
-                                  ? Border.all(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurface
-                                          .withValues(
-                                            alpha: isDark ? 0.14 : 0.10,
-                                          ),
-                                      width: 1,
-                                    )
-                                  : null,
-                              boxShadow: playerStyle == PlayerStyle.minimal
-                                  ? const []
-                                  : [
-                                      BoxShadow(
-                                        color:
-                                            (widget.ambientColor ??
-                                                    Colors.black)
-                                                .withValues(
-                                                  alpha: isDark
-                                                      ? (isPlaying
-                                                            ? 0.42
-                                                            : 0.24)
-                                                      : 0.18,
-                                                ),
-                                        blurRadius: isPlaying ? 30 : 18,
-                                        offset: const Offset(0, 12),
-                                      ),
-                                    ],
-                            ),
-                            child: artChild,
-                          ),
+                          child: artworkStack,
                         );
                       },
                     ),
@@ -496,4 +527,133 @@ class _VinylTonearmPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _VinylTonearmPainter oldDelegate) =>
       oldDelegate.accentColor != accentColor;
+}
+
+/// Multi-color blurred artwork halo behind the album art that gently breathes
+/// while playing, replacing a flat single-color box shadow with an organic glow.
+class _ArtworkBloomGlow extends StatefulWidget {
+  const _ArtworkBloomGlow({
+    required this.songId,
+    required this.size,
+    required this.borderRadius,
+    required this.isPlaying,
+    required this.isDark,
+    required this.reduceMotion,
+  });
+
+  final int songId;
+  final double size;
+  final double borderRadius;
+  final bool isPlaying;
+  final bool isDark;
+  final bool reduceMotion;
+
+  @override
+  State<_ArtworkBloomGlow> createState() => _ArtworkBloomGlowState();
+}
+
+class _ArtworkBloomGlowState extends State<_ArtworkBloomGlow>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulseController;
+  bool _visible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 5600),
+    );
+    _syncPulse();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ArtworkBloomGlow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncPulse();
+  }
+
+  void _syncPulse() {
+    final shouldPulse = widget.isPlaying && !widget.reduceMotion;
+    if (shouldPulse && !_pulseController.isAnimating) {
+      _pulseController.repeat();
+    } else if (!shouldPulse && _pulseController.isAnimating) {
+      _pulseController.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulseController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.size <= 0) return const SizedBox.shrink();
+
+    // The blurred halo is decorative. Skip its extra image decode and filter
+    // until the sheet finishes expanding; once revealed, keep it painted while
+    // the user drags the sheet closed so it never flickers during the drag.
+    final tickerEnabled = TickerMode.valuesOf(context).enabled;
+    if (!tickerEnabled && !_visible) {
+      return const SizedBox.shrink();
+    }
+    if (!_visible) {
+      // Fade the halo in after the sheet settles instead of popping it on at
+      // full opacity on the first post-transition frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_visible) setState(() => _visible = true);
+      });
+    }
+
+    final targetOpacity = widget.isDark
+        ? (widget.isPlaying ? 0.56 : 0.24)
+        : (widget.isPlaying ? 0.34 : 0.16);
+
+    final blurredArt = RepaintBoundary(
+      child: ImageFiltered(
+        imageFilter: ImageFilter.blur(
+          sigmaX: 28,
+          sigmaY: 28,
+          tileMode: TileMode.decal,
+        ),
+        child: CachedArtwork(
+          id: widget.songId,
+          type: ArtworkKind.audio,
+          size: widget.size,
+          decodeSize: 64,
+          borderRadius: widget.borderRadius,
+        ),
+      ),
+    );
+
+    return IgnorePointer(
+      child: AnimatedOpacity(
+        opacity: _visible ? targetOpacity : 0.0,
+        duration: widget.reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 480),
+        curve: Curves.easeOut,
+        child: AnimatedBuilder(
+          animation: _pulseController,
+          child: blurredArt,
+          builder: (context, child) {
+            final angle = widget.reduceMotion
+                ? 0.0
+                : _pulseController.value * 2.0 * math.pi;
+            final scale = widget.isPlaying
+                ? 1.03 + math.sin(angle) * 0.035
+                : 0.98;
+            final dx = widget.isPlaying ? math.cos(angle) * 3.5 : 0.0;
+            final dy = widget.isPlaying ? 8.0 + math.sin(angle) * 3.0 : 6.0;
+            return Transform.translate(
+              offset: Offset(dx, dy),
+              child: Transform.scale(scale: scale, child: child),
+            );
+          },
+        ),
+      ),
+    );
+  }
 }

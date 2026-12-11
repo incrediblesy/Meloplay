@@ -12,6 +12,7 @@ import 'package:meloplay/src/features/playback/engine/just_audio_equalizer.dart'
 import 'package:meloplay/src/features/playback/engine/music_player.dart';
 import 'package:meloplay/src/features/playback/engine/playback_accounting.dart';
 import 'package:meloplay/src/features/playback/engine/playback_checkpoint.dart';
+import 'package:meloplay/src/features/playback/engine/playback_constants.dart';
 import 'package:meloplay/src/features/playback/engine/playback_focus.dart';
 import 'package:meloplay/src/features/playback/engine/playback_queue_operations.dart';
 import 'package:meloplay/src/core/services/storage/playback_activity_spool.dart';
@@ -358,7 +359,7 @@ class JustAudioPlayer implements MusicPlayer {
       onStop: stop,
       onSeek: seek,
       onSkipToNext: seekToNext,
-      onSkipToPrevious: seekToPrevious,
+      onSkipToPrevious: _skipToPreviousWithRestart,
       onToggleFavorite: (songId) => _songRepository.toggleFavorite(songId),
       isFavorite: _songRepository.isFavorite,
       onSetLoopMode: setLoopMode,
@@ -821,7 +822,20 @@ class JustAudioPlayer implements MusicPlayer {
     if (_currentPlaylist.isEmpty) return;
     _restoredIndex = null;
     _restoredPosition = null;
-    await _player.seekToPrevious();
+    if (_player.hasPrevious) {
+      await _player.seekToPrevious();
+    } else {
+      await _player.seek(Duration.zero);
+    }
+  }
+
+  Future<void> _skipToPreviousWithRestart() async {
+    if (_currentPlaylist.isEmpty) return;
+    if (currentPosition > PlaybackConstants.previousRestartThreshold) {
+      await seek(Duration.zero);
+      return;
+    }
+    await seekToPrevious();
   }
 
   // ==================== STREAMS ====================

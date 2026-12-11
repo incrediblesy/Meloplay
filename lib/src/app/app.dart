@@ -7,8 +7,11 @@ import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/shared/media/artwork/artwork_color_extractor.dart';
+import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/app/navigation/app_router.dart';
+import 'package:meloplay/src/app/navigation/player_sheet_controller.dart';
 import 'package:meloplay/src/shared/presentation/player/current_song_scope.dart';
 import 'package:meloplay/src/core/design_system/theme/app_accent.dart';
 import 'package:meloplay/src/core/design_system/theme/app_theme_data.dart';
@@ -28,11 +31,13 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   ColorScheme? _lightDynamic;
   ColorScheme? _darkDynamic;
   int? _lastArtworkSongId;
+  final PlayerSheetController _playerSheetController = PlayerSheetController();
 
   void _syncArtworkAccent(String? songIdRaw) {
     final songId = songIdRaw != null ? int.tryParse(songIdRaw) : null;
     if (songId == null || songId == _lastArtworkSongId) return;
     _lastArtworkSongId = songId;
+    _prewarmPlayerArtwork(songId);
 
     final cached = ArtworkColorExtractor.peek(songId);
     if (cached != null) {
@@ -48,6 +53,15 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     );
   }
 
+  /// Pre-fetches the full-size artwork the expandable player sheet paints so
+  /// the first tap-open never blocks on a MediaStore query. The bytes re-enter
+  /// the bounded [ArtworkMemoryCache], so this costs one lookup per track.
+  void _prewarmPlayerArtwork(int songId) {
+    unawaited(
+      ArtworkMemoryCache.load(id: songId, type: ArtworkKind.audio, size: 900),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -58,6 +72,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _playerSheetController.dispose();
     super.dispose();
   }
 
@@ -169,9 +184,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                           if (mounted) _syncArtworkAccent(currentSongId);
                         });
                       }
-                      return CurrentSongScope(
-                        currentSongId: currentSongId,
-                        child: motionChild,
+                      return PlayerSheetScope(
+                        controller: _playerSheetController,
+                        child: CurrentSongScope(
+                          currentSongId: currentSongId,
+                          child: motionChild,
+                        ),
                       );
                     },
                   );

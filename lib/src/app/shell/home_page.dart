@@ -7,6 +7,7 @@ import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/app/navigation/app_router.dart';
+import 'package:meloplay/src/app/navigation/player_sheet_controller.dart';
 import 'package:meloplay/src/core/storage/app_storage.dart';
 import 'package:meloplay/src/core/updates/update_check_service.dart';
 import 'package:meloplay/src/shared/presentation/layout/primary_tab_header.dart';
@@ -217,32 +218,79 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         builder: (context) {
           final l10n = AppLocalizations.of(context);
           final isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+          final sheetController = PlayerSheetScope.maybeOf(context);
+          final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
-          return Scaffold(
-            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-            body: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: ThemeColors.gradient(context),
-              ),
-              child: Material(
-                type: MaterialType.transparency,
-                child: IndexedStack(
-                  index: _selectedNavIndex,
-                  children: [
-                    SafeArea(
-                      bottom: false,
-                      child: HomeTabView(
-                        scrollController: _homeScrollController,
-                        onOpenSettings: _openSettings,
-                      ),
+          final bodyContent = DecoratedBox(
+            decoration: BoxDecoration(gradient: ThemeColors.gradient(context)),
+            child: Material(
+              type: MaterialType.transparency,
+              child: IndexedStack(
+                index: _selectedNavIndex,
+                children: [
+                  SafeArea(
+                    bottom: false,
+                    child: HomeTabView(
+                      scrollController: _homeScrollController,
+                      onOpenSettings: _openSettings,
                     ),
-                    _buildLibraryTab(context),
-                    SafeArea(bottom: false, child: _buildPlaylistsTab(context)),
-                    SafeArea(bottom: false, child: _buildSearchTab(context)),
-                  ],
+                  ),
+                  _buildLibraryTab(context),
+                  SafeArea(bottom: false, child: _buildPlaylistsTab(context)),
+                  SafeArea(bottom: false, child: _buildSearchTab(context)),
+                ],
+              ),
+            ),
+          );
+
+          final navBarWidget = DecoratedBox(
+            decoration: BoxDecoration(
+              color: navBg,
+              border: Border(
+                top: BorderSide(
+                  color: colorScheme.outlineVariant.withValues(
+                    alpha: isDark ? 0.2 : 0.45,
+                  ),
+                  width: 0.6,
                 ),
               ),
             ),
+            child: NavigationBar(
+              selectedIndex: _selectedNavIndex,
+              onDestinationSelected: _onNavDestinationSelected,
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              height: MediaQuery.sizeOf(context).height < 500 ? 48 : 56,
+              indicatorColor: colorScheme.primary.withValues(alpha: 0.16),
+              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+              destinations: [
+                NavigationDestination(
+                  icon: const Icon(Icons.home_outlined),
+                  selectedIcon: const Icon(Icons.home_rounded),
+                  label: l10n.tr('home'),
+                ),
+                NavigationDestination(
+                  icon: const Icon(Icons.library_music_outlined),
+                  selectedIcon: const Icon(Icons.library_music_rounded),
+                  label: l10n.tr('library'),
+                ),
+                NavigationDestination(
+                  icon: const Icon(Icons.queue_music_outlined),
+                  selectedIcon: const Icon(Icons.queue_music_rounded),
+                  label: l10n.tr('playlists'),
+                ),
+                NavigationDestination(
+                  icon: const Icon(Icons.search_outlined),
+                  selectedIcon: const Icon(Icons.search_rounded),
+                  label: l10n.tr('search'),
+                ),
+              ],
+            ),
+          );
+
+          return Scaffold(
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            body: bodyContent,
             bottomNavigationBar: isKeyboardOpen
                 ? null
                 : Column(
@@ -253,59 +301,30 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                         removeBottom: true,
                         child: const PlayerBottomAppBar(),
                       ),
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: navBg,
-                          border: Border(
-                            top: BorderSide(
-                              color: colorScheme.outlineVariant.withValues(
-                                alpha: isDark ? 0.2 : 0.45,
+                      if (sheetController == null || reduceMotion)
+                        navBarWidget
+                      else
+                        ValueListenableBuilder<double>(
+                          valueListenable: sheetController.progress,
+                          child: navBarWidget,
+                          builder: (_, progress, child) {
+                            final slideT = (progress / 0.22).clamp(0.0, 1.0);
+                            final fadeT = (1.0 - (progress / 0.18)).clamp(
+                              0.0,
+                              1.0,
+                            );
+                            return IgnorePointer(
+                              ignoring: slideT > 0.05,
+                              child: Opacity(
+                                opacity: fadeT,
+                                child: Transform.translate(
+                                  offset: Offset(0, slideT * 64.0),
+                                  child: child,
+                                ),
                               ),
-                              width: 0.6,
-                            ),
-                          ),
+                            );
+                          },
                         ),
-                        child: NavigationBar(
-                          selectedIndex: _selectedNavIndex,
-                          onDestinationSelected: _onNavDestinationSelected,
-                          backgroundColor: Colors.transparent,
-                          elevation: 0,
-                          height: MediaQuery.sizeOf(context).height < 500
-                              ? 48
-                              : 56,
-                          indicatorColor: colorScheme.primary.withValues(
-                            alpha: 0.16,
-                          ),
-                          labelBehavior:
-                              NavigationDestinationLabelBehavior.alwaysShow,
-                          destinations: [
-                            NavigationDestination(
-                              icon: const Icon(Icons.home_outlined),
-                              selectedIcon: const Icon(Icons.home_rounded),
-                              label: l10n.tr('home'),
-                            ),
-                            NavigationDestination(
-                              icon: const Icon(Icons.library_music_outlined),
-                              selectedIcon: const Icon(
-                                Icons.library_music_rounded,
-                              ),
-                              label: l10n.tr('library'),
-                            ),
-                            NavigationDestination(
-                              icon: const Icon(Icons.queue_music_outlined),
-                              selectedIcon: const Icon(
-                                Icons.queue_music_rounded,
-                              ),
-                              label: l10n.tr('playlists'),
-                            ),
-                            NavigationDestination(
-                              icon: const Icon(Icons.search_outlined),
-                              selectedIcon: const Icon(Icons.search_rounded),
-                              label: l10n.tr('search'),
-                            ),
-                          ],
-                        ),
-                      ),
                     ],
                   ),
           );

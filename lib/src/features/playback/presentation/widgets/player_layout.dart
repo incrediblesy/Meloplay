@@ -1,5 +1,6 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/app/navigation/player_sheet_controller.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/shared/presentation/player/seek_bar.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
@@ -53,17 +54,21 @@ class PlayerLayout extends StatelessWidget {
   Widget _buildPortraitLayout(BuildContext context) {
     return Column(
       children: [
-        GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onVerticalDragStart: onDragStart,
-          onVerticalDragUpdate: onDragUpdate,
-          onVerticalDragEnd: onDragEnd,
-          onVerticalDragCancel: onDragCancel,
-          child: PlayerTopHeader(
-            mediaItem: mediaItem,
-            songModel: songModel,
-            showLyrics: showLyrics,
-            overArtwork: overArtwork,
+        _StaggeredSheetChrome(
+          revealStart: 0.05,
+          slideOffsetY: -10,
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onVerticalDragStart: onDragStart,
+            onVerticalDragUpdate: onDragUpdate,
+            onVerticalDragEnd: onDragEnd,
+            onVerticalDragCancel: onDragCancel,
+            child: PlayerTopHeader(
+              mediaItem: mediaItem,
+              songModel: songModel,
+              showLyrics: showLyrics,
+              overArtwork: overArtwork,
+            ),
           ),
         ),
         Expanded(
@@ -77,52 +82,56 @@ class PlayerLayout extends StatelessWidget {
         ),
         Flexible(
           flex: 0,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: screenHeight * 0.62),
-            child: SingleChildScrollView(
-              physics: const ClampingScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                0,
-                AppSpacing.lg,
-                14,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedSize(
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 220),
-                    curve: Curves.easeOutCubic,
-                    child: showLyrics
-                        ? const SizedBox.shrink()
-                        : Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              PlayerTrackHeader(
-                                mediaItem: mediaItem,
-                                songModel: songModel,
-                              ),
-                              const SizedBox(height: AppSpacing.smMd),
-                            ],
-                          ),
-                  ),
-                  const SeekBar(),
-                  const SizedBox(height: 14),
-                  const PlayerControlsRow(),
-                  const SleepTimerIndicator(),
-                  const SizedBox(height: 14),
-                  PlayerUtilityDock(
-                    mediaItem: mediaItem,
-                    songModel: songModel,
-                    showLyrics: showLyrics,
-                    speedOptions: _speedOptions,
-                    onToggleLyrics: onToggleLyrics,
-                    minimal: minimal,
-                  ),
-                  const PlayerUpNextPill(),
-                ],
+          child: _StaggeredSheetChrome(
+            revealStart: 0.08,
+            slideOffsetY: 18,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: screenHeight * 0.62),
+              child: SingleChildScrollView(
+                physics: const ClampingScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  0,
+                  AppSpacing.lg,
+                  14,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedSize(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      child: showLyrics
+                          ? const SizedBox.shrink()
+                          : Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                PlayerTrackHeader(
+                                  mediaItem: mediaItem,
+                                  songModel: songModel,
+                                ),
+                                const SizedBox(height: AppSpacing.smMd),
+                              ],
+                            ),
+                    ),
+                    const SeekBar(),
+                    const SizedBox(height: 14),
+                    const PlayerControlsRow(),
+                    const SleepTimerIndicator(),
+                    const SizedBox(height: 14),
+                    PlayerUtilityDock(
+                      mediaItem: mediaItem,
+                      songModel: songModel,
+                      showLyrics: showLyrics,
+                      speedOptions: _speedOptions,
+                      onToggleLyrics: onToggleLyrics,
+                      minimal: minimal,
+                    ),
+                    const PlayerUpNextPill(),
+                  ],
+                ),
               ),
             ),
           ),
@@ -204,6 +213,44 @@ class PlayerLayout extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Staggers the reveal of [PlayerPage] chrome during the expandable sheet
+/// transition so the morphing artwork leads and controls glide smoothly in.
+class _StaggeredSheetChrome extends StatelessWidget {
+  const _StaggeredSheetChrome({
+    required this.revealStart,
+    required this.slideOffsetY,
+    required this.child,
+  });
+
+  final double revealStart;
+  final double slideOffsetY;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = PlayerSheetScope.maybeOf(context);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (controller == null || reduceMotion) return child;
+
+    return ValueListenableBuilder<double>(
+      valueListenable: controller.progress,
+      child: child,
+      builder: (_, progress, content) {
+        final span = (1.0 - revealStart).clamp(0.05, 1.0);
+        final localT = ((progress - revealStart) / span).clamp(0.0, 1.0);
+        final curved = Curves.easeOutCubic.transform(localT);
+        return Opacity(
+          opacity: curved,
+          child: Transform.translate(
+            offset: Offset(0, slideOffsetY * (1.0 - curved)),
+            child: content,
+          ),
+        );
+      },
     );
   }
 }

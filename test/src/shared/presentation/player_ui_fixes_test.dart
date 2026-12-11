@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart' show LoopMode;
 import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/app/navigation/player_sheet_controller.dart';
 import 'package:meloplay/src/app/navigation/show_player_sheet.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
@@ -12,6 +13,8 @@ import 'package:meloplay/src/shared/presentation/player/seek_bar.dart';
 import 'package:meloplay/src/core/design_system/theme/app_theme_data.dart';
 import 'package:meloplay/src/core/design_system/theme/app_accent.dart';
 import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
+import 'package:meloplay/src/features/playback/presentation/player_page.dart';
+import 'package:meloplay/src/features/playback/presentation/widgets/player_artwork_stage.dart';
 import 'package:meloplay/src/features/playback/presentation/widgets/player_up_next_pill.dart';
 import 'package:meloplay/src/features/appearance/bloc/theme/theme_bloc.dart';
 
@@ -20,6 +23,22 @@ import '../../../helpers/fake_storage.dart';
 class _FakePlayerBloc extends Bloc<PlayerEvent, PlayerState>
     implements PlayerBloc {
   _FakePlayerBloc(super.initialState);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Fake bloc that records dispatched events without registering handlers.
+class _RecordingPlayerBloc extends Bloc<PlayerEvent, PlayerState>
+    implements PlayerBloc {
+  _RecordingPlayerBloc(super.initialState);
+
+  final List<PlayerEvent> events = <PlayerEvent>[];
+
+  @override
+  void add(PlayerEvent event) {
+    events.add(event);
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -307,5 +326,238 @@ void main() {
         expect(activeDrag!.progress, 0.0);
       },
     );
+
+    testWidgets(
+      'buildPlayerSheetFrame layers sourceOverlay in front of collapsing sheet and hides it when expanded',
+      (tester) async {
+        const sourceRect = Rect.fromLTWH(8, 520, 384, 62);
+        const sheetKey = ValueKey('sheet_child');
+        const overlayKey = ValueKey('mini_overlay');
+
+        Future<void> pumpAtProgress(double progress) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Builder(
+                builder: (ctx) => buildPlayerSheetFrame(
+                  context: ctx,
+                  progress: progress,
+                  sourceRect: sourceRect,
+                  sourceOverlay: const SizedBox.expand(key: overlayKey),
+                  child: const SizedBox.expand(key: sheetKey),
+                ),
+              ),
+            ),
+          );
+        }
+
+        await pumpAtProgress(0.15);
+        expect(find.byKey(sheetKey), findsOneWidget);
+        expect(find.byKey(overlayKey), findsOneWidget);
+
+        // Verify the overlay is painted AFTER (on top of) the shrinking sheet
+        // inside the expanding ClipRRect container.
+        final innerStack = tester.widget<Stack>(
+          find.descendant(
+            of: find.byType(ClipRRect),
+            matching: find.byType(Stack),
+          ),
+        );
+        expect(innerStack.children.length, 2);
+
+        // Fully expanded: overlay is omitted so the full player is unobstructed.
+        await pumpAtProgress(1.0);
+        expect(find.byKey(sheetKey), findsOneWidget);
+        expect(find.byKey(overlayKey), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'PlayerSheetRoute opens and collapses cleanly while syncing PlayerSheetController',
+      (tester) async {
+        final controller = PlayerSheetController();
+        addTearDown(controller.dispose);
+        final bloc = _FakePlayerBloc(const PlayerState());
+        addTearDown(bloc.close);
+
+        await tester.pumpWidget(
+          PlayerSheetScope(
+            controller: controller,
+            child: BlocProvider<PlayerBloc>.value(
+              value: bloc,
+              child: MaterialApp(
+                localizationsDelegates: const [AppLocalizations.delegate],
+                supportedLocales: AppLocalizations.supportedLocales,
+                home: Scaffold(
+                  body: Builder(
+                    builder: (ctx) => ElevatedButton(
+                      onPressed: () => showPlayerSheet(
+                        ctx,
+                        sourceRect: const Rect.fromLTWH(8, 520, 384, 62),
+                      ),
+                      child: const Text('OpenPlayer'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+        expect(controller.progress.value, 0.0);
+        await tester.tap(find.text('OpenPlayer'));
+        // Allow the time-based open animation to settle (PlayerPage renders a
+        // spinner when currentSong is null, so pump bounded frames rather than
+        // settle).
+        for (var i = 0; i < 40; i++) {
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        expect(controller.progress.value, closeTo(1.0, 0.01));
+
+        // Pop the route via Navigator and verify the collapse settles to 0.0.
+        final nav = tester.state<NavigatorState>(find.byType(Navigator));
+        nav.pop();
+        for (var i = 0; i < 40; i++) {
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        expect(controller.progress.value, 0.0);
+        expect(nav.userGestureInProgress, isFalse);
+        expect(find.text('OpenPlayer'), findsOneWidget);
+
+        // Re-open, drag down to dismiss, and attempt startDrag mid-pop to
+        // verify the route finalizes cleanly and never freezes Navigator.
+        await tester.tap(find.text('OpenPlayer'));
+        for (var i = 0; i < 40; i++) {
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        final route = PlayerSheetRoute.of(
+          tester.element(find.byType(PlayerPage)),
+        )!;
+        route.startDrag();
+        expect(nav.userGestureInProgress, isTrue);
+        route.updateDrag(-0.45);
+        await tester.pump();
+        // Drag fully to the bottom edge (value would hit 0.0 without the clamp,
+        // which previously left the route un-finalized and froze the screen).
+        route.updateDrag(-5.0);
+        await tester.pump();
+        expect(route.animation!.value, greaterThan(0.0));
+        route.endDrag(open: false, velocityPxPerSec: 600);
+        // Simulate accidental touch/drag while already dismissing.
+        route.startDrag();
+        for (var i = 0; i < 40; i++) {
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        expect(controller.progress.value, 0.0);
+        expect(nav.userGestureInProgress, isFalse);
+        expect(find.byType(PlayerPage), findsNothing);
+        expect(find.text('OpenPlayer'), findsOneWidget);
+
+        // Verify no ModalBarrier was left behind by tapping OpenPlayer again.
+        await tester.tap(find.text('OpenPlayer'));
+        for (var i = 0; i < 40; i++) {
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        expect(find.byType(PlayerPage), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'PlayerSheetRoute keeps decorative tickers paused until fully open',
+      (tester) async {
+        final controller = PlayerSheetController();
+        addTearDown(controller.dispose);
+        final bloc = _FakePlayerBloc(const PlayerState());
+        addTearDown(bloc.close);
+
+        await tester.pumpWidget(
+          PlayerSheetScope(
+            controller: controller,
+            child: BlocProvider<PlayerBloc>.value(
+              value: bloc,
+              child: MaterialApp(
+                localizationsDelegates: const [AppLocalizations.delegate],
+                supportedLocales: AppLocalizations.supportedLocales,
+                home: Scaffold(
+                  body: Builder(
+                    builder: (ctx) => ElevatedButton(
+                      onPressed: () => showPlayerSheet(
+                        ctx,
+                        sourceRect: const Rect.fromLTWH(8, 520, 384, 62),
+                      ),
+                      child: const Text('OpenPlayer'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        TickerMode sheetTicker() => tester.widget<TickerMode>(
+          find
+              .ancestor(
+                of: find.byType(PlayerPage),
+                matching: find.byType(TickerMode),
+              )
+              .first,
+        );
+
+        await tester.tap(find.text('OpenPlayer'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 80));
+        expect(sheetTicker().enabled, isFalse);
+
+        for (var i = 0; i < 40; i++) {
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        expect(sheetTicker().enabled, isTrue);
+      },
+    );
+
+    testWidgets('horizontal skip is scoped to the artwork stage', (
+      tester,
+    ) async {
+      final bloc = _RecordingPlayerBloc(
+        const PlayerState(
+          currentSong: MediaItem(id: '1', title: 'Artwork Swipe'),
+        ),
+      );
+      addTearDown(bloc.close);
+      final song = _song(1, 'Artwork Swipe');
+      const mediaItem = MediaItem(id: '1', title: 'Artwork Swipe');
+
+      await tester.pumpWidget(
+        BlocProvider<PlayerBloc>.value(
+          value: bloc,
+          child: MaterialApp(
+            localizationsDelegates: const [AppLocalizations.delegate],
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 320,
+                  height: 420,
+                  child: PlayerArtworkStage(
+                    mediaItem: mediaItem,
+                    songModel: song,
+                    showLyrics: false,
+                    isLandscape: false,
+                    ambientColor: Colors.blue,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.drag(find.byType(PlayerArtworkStage), const Offset(-120, 0));
+      await tester.pumpAndSettle();
+
+      expect(bloc.events.whereType<PlayerNext>(), isNotEmpty);
+    });
   });
 }

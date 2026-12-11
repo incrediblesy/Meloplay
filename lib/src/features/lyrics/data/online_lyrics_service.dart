@@ -85,7 +85,7 @@ class OnlineLyricsService {
   final Duration _timeout;
 
   static const String _userAgent =
-      'Meloplay/2.4.3 (https://github.com/incrediblesy/Meloplay)';
+      'Meloplay/2.4.4 (https://github.com/incrediblesy/Meloplay)';
 
   static const int minIdentityConfidenceWithArtist = 60;
   static const int minIdentityConfidenceWithoutArtist = 65;

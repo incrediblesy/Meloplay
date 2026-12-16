@@ -10,10 +10,9 @@ import 'package:meloplay/src/core/storage/hive_box.dart';
 import 'package:meloplay/src/shared/presentation/songs/collection_actions.dart';
 import 'package:meloplay/src/core/design_system/widgets/empty_state_view.dart';
 import 'package:meloplay/src/shared/media/presentation/collections/library_section_bar.dart';
-import 'package:meloplay/src/shared/media/presentation/songs/quick_play_button.dart';
-import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
-import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
 import 'package:meloplay/src/features/library/presentation/collection_grid_metrics.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 
 enum _GenreSort { nameAZ, nameZA, mostTracks }
@@ -39,17 +38,6 @@ class _GenresViewState extends State<GenresView>
     _GenreSort.nameZA => l10n.tr('sortNameZA'),
     _GenreSort.mostTracks => l10n.tr('sortMostTracks'),
   };
-
-  static const List<Color> _palette = [
-    Color(0xFF6366F1),
-    Color(0xFFEC4899),
-    Color(0xFF14B8A6),
-    Color(0xFFF59E0B),
-    Color(0xFF8B5CF6),
-    Color(0xFFEF4444),
-    Color(0xFF0EA5E9),
-    Color(0xFF10B981),
-  ];
 
   @override
   void initState() {
@@ -163,52 +151,51 @@ class _GenresViewState extends State<GenresView>
           onRefresh: () async {
             context.read<LibraryBloc>().add(GetGenresEvent(forceRefresh: true));
           },
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final crossAxisCount = CollectionGridMetrics.genreCrossAxisCount(
-                constraints.maxWidth,
-              );
-              final textScale = MediaQuery.textScalerOf(context).scale(1);
-              final tileExtent = CollectionGridMetrics.genreTileExtent(
-                textScale,
-              );
-              return CustomScrollView(
-                controller: widget.scrollController,
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: LibrarySectionBar(
-                      summary: summary,
-                      sortLabel: _sortLabel(l10n),
-                      onSort: () => _openSortSheet(context),
-                    ),
-                  ),
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                    sliver: SliverGrid(
+          child: CustomScrollView(
+            controller: widget.scrollController,
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(
+                child: LibrarySectionBar(
+                  summary: summary,
+                  sortLabel: _sortLabel(l10n),
+                  onSort: () => _openSortSheet(context),
+                ),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                  AppSpacing.md,
+                  AppSpacing.lg,
+                ),
+                sliver: SliverLayoutBuilder(
+                  builder: (context, constraints) {
+                    final scale =
+                        MediaQuery.textScalerOf(context).scale(14) / 14;
+                    return SliverGrid.builder(
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: crossAxisCount,
-                        crossAxisSpacing: 12,
-                        mainAxisSpacing: 10,
-                        mainAxisExtent: tileExtent,
+                        crossAxisCount:
+                            CollectionGridMetrics.genreCrossAxisCount(
+                              constraints.crossAxisExtent + 2 * AppSpacing.md,
+                              textScale: scale,
+                            ),
+                        mainAxisExtent: CollectionGridMetrics.genreTileExtent(
+                          scale,
+                        ),
+                        mainAxisSpacing: AppSpacing.sm,
+                        crossAxisSpacing: AppSpacing.smMd,
                       ),
-                      delegate: SliverChildBuilderDelegate(
-                        (context, index) {
-                          final genre = genres[index];
-                          final accent =
-                              _palette[genre.id.abs() % _palette.length];
-                          return RepaintBoundary(
-                            child: _GenreCard(genre: genre, accent: accent),
-                          );
-                        },
-                        childCount: genres.length,
-                        addAutomaticKeepAlives: false,
+                      itemCount: genres.length,
+                      itemBuilder: (context, index) => _GenreTile(
+                        key: ValueKey(genres[index].id),
+                        genre: genres[index],
                       ),
-                    ),
-                  ),
-                ],
-              );
-            },
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
         );
       },
@@ -216,24 +203,27 @@ class _GenresViewState extends State<GenresView>
   }
 }
 
-class _GenreCard extends StatelessWidget {
-  const _GenreCard({required this.genre, required this.accent});
+class _GenreTile extends StatelessWidget {
+  const _GenreTile({super.key, required this.genre});
 
   final GenreModel genre;
-  final Color accent;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final accents = [colors.primary, colors.secondary, colors.tertiary];
+    final accent = accents[genre.id % accents.length];
     final l10n = AppLocalizations.of(context);
+    final count = genre.numOfSongs;
     final countText =
-        '${genre.numOfSongs} ${l10n.tr(genre.numOfSongs == 1 ? 'songSingular' : 'songPlural')}';
-
-    Future<List<SongModel>> fetchSongs() =>
-        context.read<LibraryBloc>().repository.getSongsByGenre(genre.id);
-
+        '$count ${l10n.tr(count == 1 ? 'songSingular' : 'songPlural')}';
     return Material(
-      color: ThemeColors.surfaceSubtle(context),
-      borderRadius: BorderRadius.circular(16),
+      color: Color.alphaBlend(
+        accent.withValues(alpha: 0.09),
+        colors.surfaceContainerLow,
+      ),
+      borderRadius: BorderRadius.circular(AppRadius.md),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () =>
@@ -243,22 +233,15 @@ class _GenreCard extends StatelessWidget {
           context: context,
           title: genre.genre,
           subtitle: countText,
-          fetchSongs: fetchSongs,
+          fetchSongs: () =>
+              context.read<LibraryBloc>().repository.getSongsByGenre(genre.id),
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.all(AppSpacing.smMd),
           child: Row(
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(Icons.graphic_eq_rounded, size: 21, color: accent),
-              ),
-              const SizedBox(width: 12),
+              Container(width: 3, height: 24, color: accent),
+              const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -266,32 +249,21 @@ class _GenreCard extends StatelessWidget {
                   children: [
                     Text(
                       genre.genre,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: Theme.of(context).colorScheme.onSurface,
-                      ),
+                      style: theme.textTheme.titleSmall,
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: AppSpacing.xs),
                     Text(
                       countText,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: ThemeColors.onSurfaceMuted(context),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              QuickPlayButton(
-                iconSize: 18,
-                padding: const EdgeInsets.all(6),
-                onTap: () => playCollection(context, fetchSongs),
               ),
             ],
           ),

@@ -7,7 +7,6 @@ import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/app/navigation/app_router.dart';
-import 'package:meloplay/src/app/navigation/player_sheet_controller.dart';
 import 'package:meloplay/src/core/storage/app_storage.dart';
 import 'package:meloplay/src/core/updates/update_check_service.dart';
 import 'package:meloplay/src/shared/presentation/layout/primary_tab_header.dart';
@@ -201,7 +200,11 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           listenWhen: (prev, curr) =>
               curr.error != null && prev.error != curr.error,
           listener: (context, state) {
-            AppSnackBar.show(context, state.error!, isError: true);
+            AppSnackBar.show(
+              context,
+              AppLocalizations.of(context).tr(state.error!),
+              isError: true,
+            );
           },
         ),
         BlocListener<PermissionCubit, PermissionState>(
@@ -218,8 +221,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         builder: (context) {
           final l10n = AppLocalizations.of(context);
           final isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
-          final sheetController = PlayerSheetScope.maybeOf(context);
-          final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
           final bodyContent = DecoratedBox(
             decoration: BoxDecoration(gradient: ThemeColors.gradient(context)),
@@ -301,30 +302,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                         removeBottom: true,
                         child: const PlayerBottomAppBar(),
                       ),
-                      if (sheetController == null || reduceMotion)
-                        navBarWidget
-                      else
-                        ValueListenableBuilder<double>(
-                          valueListenable: sheetController.progress,
-                          child: navBarWidget,
-                          builder: (_, progress, child) {
-                            final slideT = (progress / 0.22).clamp(0.0, 1.0);
-                            final fadeT = (1.0 - (progress / 0.18)).clamp(
-                              0.0,
-                              1.0,
-                            );
-                            return IgnorePointer(
-                              ignoring: slideT > 0.05,
-                              child: Opacity(
-                                opacity: fadeT,
-                                child: Transform.translate(
-                                  offset: Offset(0, slideT * 64.0),
-                                  child: child,
-                                ),
-                              ),
-                            );
-                          },
-                        ),
+                      navBarWidget,
                     ],
                   ),
           );

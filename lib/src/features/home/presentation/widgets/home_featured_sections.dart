@@ -1,5 +1,4 @@
 import 'dart:math' show max;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -111,77 +110,25 @@ class HomeContinueListeningCard extends StatelessWidget {
           );
         }
 
-        final isDark = Theme.of(context).brightness == Brightness.dark;
-        final baseSurface = ThemeColors.surfaceSubtle(context);
-        final scrimBase = Theme.of(context).scaffoldBackgroundColor;
         final songId = int.tryParse(song.id) ?? 0;
-
         return ClipRRect(
           borderRadius: BorderRadius.circular(AppRadius.card),
           child: Material(
-            color: baseSurface,
+            color: ThemeColors.surfaceSubtle(context),
             child: InkWell(
               onTap: () => showPlayerSheet(context),
-              child: Stack(
+              child: Column(
                 children: [
-                  Positioned.fill(
-                    child: ImageFiltered(
-                      imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-                      child: Opacity(
-                        opacity: isDark ? 0.42 : 0.24,
-                        child: CachedArtwork(
-                          id: songId,
-                          type: ArtworkKind.audio,
-                          size: 200,
-                          decodeSize: 128,
-                          borderRadius: 0,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            Color.alphaBlend(
-                              colorScheme.primary.withValues(
-                                alpha: isDark ? 0.14 : 0.08,
-                              ),
-                              scrimBase.withValues(alpha: isDark ? 0.58 : 0.76),
-                            ),
-                            scrimBase.withValues(alpha: isDark ? 0.80 : 0.88),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
                   Padding(
                     padding: const EdgeInsets.all(14),
                     child: Row(
                       children: [
-                        Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(AppRadius.md),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(
-                                  alpha: isDark ? 0.42 : 0.16,
-                                ),
-                                blurRadius: 12,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: CachedArtwork(
-                            id: songId,
-                            type: ArtworkKind.audio,
-                            size: 74,
-                            decodeSize: 256,
-                            borderRadius: AppRadius.md,
-                          ),
+                        CachedArtwork(
+                          id: songId,
+                          type: ArtworkKind.audio,
+                          size: 64,
+                          decodeSize: 192,
+                          borderRadius: AppRadius.md,
                         ),
                         const SizedBox(width: 14),
                         Expanded(
@@ -237,7 +184,7 @@ class HomeContinueListeningCard extends StatelessWidget {
                           },
                           style: FilledButton.styleFrom(
                             shape: const CircleBorder(),
-                            minimumSize: const Size(46, 46),
+                            minimumSize: const Size(48, 48),
                             padding: EdgeInsets.zero,
                           ),
                           child: Icon(
@@ -250,6 +197,7 @@ class HomeContinueListeningCard extends StatelessWidget {
                       ],
                     ),
                   ),
+                  const _ContinueListeningProgress(),
                 ],
               ),
             ),
@@ -258,6 +206,24 @@ class HomeContinueListeningCard extends StatelessWidget {
       },
     );
   }
+}
+
+class _ContinueListeningProgress extends StatelessWidget {
+  const _ContinueListeningProgress();
+
+  @override
+  Widget build(BuildContext context) =>
+      BlocSelector<PlayerBloc, PlayerState, double?>(
+        selector: (state) {
+          final duration = state.duration.inMilliseconds;
+          return duration > 0
+              ? (state.position.inMilliseconds / duration).clamp(0.0, 1.0)
+              : null;
+        },
+        builder: (context, progress) => progress == null
+            ? const SizedBox.shrink()
+            : LinearProgressIndicator(value: progress, minHeight: 2),
+      );
 }
 
 class HomeQuickActions extends StatelessWidget {
@@ -284,68 +250,96 @@ class HomeQuickActions extends StatelessWidget {
       (
         icon: Icons.favorite_rounded,
         label: l10n.tr('favorites'),
-        color: const Color(0xFFEC4899),
+        color: Theme.of(context).colorScheme.secondary,
         enabled: true,
         onTap: () => Navigator.of(context).pushNamed(AppRouter.favoritesRoute),
       ),
       (
         icon: Icons.history_rounded,
         label: l10n.tr('recentlyPlayed'),
-        color: const Color(0xFFF59E0B),
+        color: Theme.of(context).colorScheme.tertiary,
         enabled: true,
         onTap: () => Navigator.of(context).pushNamed(AppRouter.recentsRoute),
       ),
       (
         icon: Icons.trending_up_rounded,
         label: l10n.tr('mostPlayed'),
-        color: const Color(0xFF10B981),
+        color: Theme.of(context).colorScheme.primary,
         enabled: true,
         onTap: () => Navigator.of(context).pushNamed(AppRouter.mostPlayedRoute),
       ),
     ];
 
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 8,
-        mainAxisSpacing: 8,
-        mainAxisExtent: max(56.0, MediaQuery.textScalerOf(context).scale(44)),
-      ),
-      itemCount: actions.length,
-      itemBuilder: (context, index) {
-        final item = actions[index];
-        return Material(
-          color: ThemeColors.surfaceSubtle(context),
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: item.enabled ? item.onTap : null,
-            child: Opacity(
-              opacity: item.enabled ? 1.0 : 0.45,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Row(
-                  children: [
-                    Icon(item.icon, size: 20, color: item.color),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        item.label,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final textScaler = MediaQuery.textScalerOf(context);
+        const spacing = AppSpacing.sm;
+        const inset = AppSpacing.sm;
+        const iconAndGap = 24.0;
+        final labelStyle = DefaultTextStyle.of(context).style
+            .copyWith(fontSize: 13.5, fontWeight: FontWeight.w600);
+        final painter = TextPainter(
+          textDirection: Directionality.of(context),
+          textScaler: textScaler,
+        );
+        double labelHeight(int columns) {
+          final width =
+              (constraints.maxWidth - spacing * (columns - 1)) / columns;
+          var tallest = 0.0;
+          for (final item in actions) {
+            painter.text = TextSpan(text: item.label, style: labelStyle);
+            painter.layout(maxWidth: max(0.0, width - 2 * inset));
+            tallest = max(tallest, painter.height);
+          }
+          return tallest;
+        }
+
+        final maxTwoLineHeight = 2 * textScaler.scale(13.5) * 1.4;
+        final fourColumnHeight = constraints.maxWidth >= 336
+            ? labelHeight(4)
+            : double.infinity;
+        final columns = fourColumnHeight <= maxTwoLineHeight ? 4 : 2;
+        final height = columns == 4 ? fourColumnHeight : labelHeight(2);
+        painter.dispose();
+        return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            crossAxisSpacing: spacing,
+            mainAxisSpacing: spacing,
+            mainAxisExtent: max(72.0, iconAndGap + height + 2 * inset),
+          ),
+          itemCount: actions.length,
+          itemBuilder: (context, index) {
+            final item = actions[index];
+            return Material(
+              color: ThemeColors.surfaceSubtle(context),
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: item.enabled ? item.onTap : null,
+                child: Opacity(
+                  opacity: item.enabled ? 1.0 : 0.45,
+                  child: Padding(
+                    padding: const EdgeInsets.all(inset),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(item.icon, size: 20, color: item.color),
+                        const SizedBox(height: 4),
+                        Text(
+                          item.label,
+                          textAlign: TextAlign.center,
+                          style: labelStyle,
                         ),
-                      ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ),
+            );
+          },
         );
       },
     );

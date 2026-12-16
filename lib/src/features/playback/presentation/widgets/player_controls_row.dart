@@ -11,7 +11,7 @@ class PlayerControlsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return Row(
+    final row = Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         const SizedBox(
@@ -53,6 +53,15 @@ class PlayerControlsRow extends StatelessWidget {
           child: Center(child: RepeatButton()),
         ),
       ],
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 256) return row;
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(width: 256, child: row),
+        );
+      },
     );
   }
 }

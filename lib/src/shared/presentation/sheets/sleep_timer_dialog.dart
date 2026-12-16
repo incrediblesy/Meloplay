@@ -42,6 +42,18 @@ class _SleepTimerDialogState extends State<SleepTimerDialog> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    _updateTicker(context.read<PlayerBloc>().state);
+  }
+
+  void _updateTicker(PlayerState state) => _syncTicker(
+    state.isSleepTimerActive && !state.sleepAtEndOfTrack
+        ? state.sleepTimerEndsAt
+        : null,
+  );
+
+  @override
   void dispose() {
     _uiTick?.cancel();
     super.dispose();
@@ -119,7 +131,12 @@ class _SleepTimerDialogState extends State<SleepTimerDialog> {
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
 
-    return BlocBuilder<PlayerBloc, PlayerState>(
+    return BlocConsumer<PlayerBloc, PlayerState>(
+      listenWhen: (previous, current) =>
+          previous.isSleepTimerActive != current.isSleepTimerActive ||
+          previous.sleepAtEndOfTrack != current.sleepAtEndOfTrack ||
+          previous.sleepTimerEndsAt != current.sleepTimerEndsAt,
+      listener: (_, state) => _updateTicker(state),
       buildWhen: (prev, curr) =>
           prev.isSleepTimerActive != curr.isSleepTimerActive ||
           prev.sleepAtEndOfTrack != curr.sleepAtEndOfTrack ||
@@ -128,7 +145,6 @@ class _SleepTimerDialogState extends State<SleepTimerDialog> {
       builder: (context, state) {
         final isActive = state.isSleepTimerActive;
         final isEndOfTrack = state.sleepAtEndOfTrack;
-        _syncTicker(isActive && !isEndOfTrack ? state.sleepTimerEndsAt : null);
         final remaining = state.effectiveSleepTimerRemaining;
 
         return Column(
@@ -167,8 +183,9 @@ class _SleepTimerDialogState extends State<SleepTimerDialog> {
                     ),
                     TextButton(
                       style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
+                        minimumSize: const Size(48, 48),
                         padding: const EdgeInsets.symmetric(horizontal: 8),
+                        tapTargetSize: MaterialTapTargetSize.padded,
                       ),
                       onPressed: () =>
                           _extendBy(remaining, const Duration(minutes: 5)),
@@ -176,8 +193,9 @@ class _SleepTimerDialogState extends State<SleepTimerDialog> {
                     ),
                     TextButton(
                       style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
+                        minimumSize: const Size(48, 48),
                         padding: const EdgeInsets.symmetric(horizontal: 8),
+                        tapTargetSize: MaterialTapTargetSize.padded,
                       ),
                       onPressed: () =>
                           _extendBy(remaining, const Duration(minutes: 10)),
@@ -187,13 +205,26 @@ class _SleepTimerDialogState extends State<SleepTimerDialog> {
                 ),
               ),
             ],
+            if (isActive) ...[
+              FilledButton.tonalIcon(
+                onPressed: _turnOff,
+                icon: const Icon(Icons.timer_off_outlined, size: 18),
+                label: Text(l10n.tr('turnOffTimer')),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
                 ActionChip(
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
                   avatar: Icon(
                     Icons.music_off_rounded,
                     size: 15,
@@ -223,8 +254,7 @@ class _SleepTimerDialogState extends State<SleepTimerDialog> {
                 ..._presetDurations.map((duration) {
                   final label = _formatPreset(l10n, duration);
                   return ActionChip(
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    materialTapTargetSize: MaterialTapTargetSize.padded,
                     avatar: Icon(
                       Icons.timer_outlined,
                       size: 15,
@@ -247,20 +277,6 @@ class _SleepTimerDialogState extends State<SleepTimerDialog> {
                 }),
               ],
             ),
-            if (isActive) ...[
-              const SizedBox(height: 14),
-              FilledButton.tonalIcon(
-                onPressed: _turnOff,
-                icon: const Icon(Icons.timer_off_outlined, size: 18),
-                label: Text(l10n.tr('turnOffTimer')),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(40),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                ),
-              ),
-            ],
           ],
         );
       },

@@ -8,6 +8,7 @@ import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/design_system/widgets/themed_scaffold.dart';
 import 'package:meloplay/src/core/design_system/widgets/sheets/app_dialog.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 import 'package:meloplay/src/features/library/bloc/scan/scan_cubit.dart';
 import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
@@ -114,19 +115,49 @@ class _ScanPageState extends State<ScanPage> {
     _refreshLibrary();
   }
 
+  /// Counts tracks included after the current duration, size, and folder
+  /// filters. Shared by the summary card and the post-scan result message so
+  /// reported numbers always match what the library actually shows.
+  ({int included, int excluded}) _trackCounts() {
+    var total = 0;
+    var included = 0;
+    for (final folder in _folders) {
+      final folderExcluded = _excludedFolders.contains(folder.path);
+      for (final song in folder.songs) {
+        total++;
+        final passesDuration = (song.duration ?? 0) >= _durationValue * 1000;
+        final passesSize = song.size >= _sizeValue * 1024;
+        if (!folderExcluded && passesDuration && passesSize) {
+          included++;
+        }
+      }
+    }
+    return (included: included, excluded: total - included);
+  }
+
   Future<void> _scanLibrary() async {
     setState(() => _isScanning = true);
     final homeBloc = context.read<LibraryBloc>();
     _refreshLibrary();
-    await homeBloc.stream
-        .firstWhere((s) => !s.isLoading)
-        .timeout(const Duration(seconds: 5), onTimeout: () => homeBloc.state);
+    var settled = true;
+    try {
+      await homeBloc.stream
+          .firstWhere((s) => !s.isLoading)
+          .timeout(const Duration(seconds: 5));
+    } catch (_) {
+      settled = false;
+    }
     await _loadFolders();
     if (!mounted) return;
     setState(() => _isScanning = false);
+    final l10n = AppLocalizations.of(context);
+    if (!settled) {
+      AppSnackBar.show(context, l10n.tr('scanStillRunning'));
+      return;
+    }
     AppSnackBar.show(
       context,
-      AppLocalizations.of(context).tr('libraryRescanned'),
+      l10n.tr('scanCompletedSummary', {'count': _trackCounts().included}),
     );
   }
 
@@ -199,34 +230,17 @@ class _ScanPageState extends State<ScanPage> {
           if (!_loadingFolders && _folders.isNotEmpty) ...[
             Builder(
               builder: (context) {
-                var totalTracks = 0;
-                var includedTracks = 0;
-                for (final f in _folders) {
-                  final folderExcluded = _excludedFolders.contains(f.path);
-                  for (final s in f.songs) {
-                    totalTracks++;
-                    final passesDuration =
-                        (s.duration ?? 0) >= _durationValue * 1000;
-                    final passesSize = s.size >= _sizeValue * 1024;
-                    if (!folderExcluded && passesDuration && passesSize) {
-                      includedTracks++;
-                    }
-                  }
-                }
-                final excludedTracks = totalTracks - includedTracks;
+                final counts = _trackCounts();
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
-                      vertical: 10,
+                      vertical: 12,
                     ),
                     decoration: BoxDecoration(
-                      color: ThemeColors.cardSurface(context),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: ThemeColors.borderColor(context),
-                      ),
+                      color: ThemeColors.surfaceSubtle(context),
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                     ),
                     child: Row(
                       children: [
@@ -239,8 +253,8 @@ class _ScanPageState extends State<ScanPage> {
                         Expanded(
                           child: Text(
                             l10n.tr('scanTrackCounts', {
-                              'included': includedTracks,
-                              'excluded': excludedTracks,
+                              'included': counts.included,
+                              'excluded': counts.excluded,
                             }),
                             style: TextStyle(
                               fontSize: 13,

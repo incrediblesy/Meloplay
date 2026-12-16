@@ -67,7 +67,7 @@ class SongsBrowseHeader extends StatelessWidget {
           icon: isDescending
               ? Icons.arrow_downward_rounded
               : Icons.arrow_upward_rounded,
-          maxLabelWidth: 112,
+          maxLabelWidth: 76,
           onTap: () => showSortSongsSheet(context),
         ),
         const SizedBox(width: 6),
@@ -78,19 +78,23 @@ class SongsBrowseHeader extends StatelessWidget {
             shape: const CircleBorder(),
             child: InkWell(
               customBorder: const CircleBorder(),
-              onTap: () {
-                HapticFeedback.selectionClick();
-                context.read<PlayerBloc>().add(const PlayerSetShuffle(false));
-                context.read<PlayerBloc>().add(
-                  PlayerLoadPlaylist(
-                    mediaItem: songs.first.toMediaItem(),
-                    playlist: songs,
-                  ),
-                );
-              },
+              onTap: songs.isEmpty
+                  ? null
+                  : () {
+                      HapticFeedback.selectionClick();
+                      context.read<PlayerBloc>().add(
+                        const PlayerSetShuffle(false),
+                      );
+                      context.read<PlayerBloc>().add(
+                        PlayerLoadPlaylist(
+                          mediaItem: songs.first.toMediaItem(),
+                          playlist: songs,
+                        ),
+                      );
+                    },
               child: SizedBox(
-                width: 38,
-                height: 38,
+                width: 48,
+                height: 48,
                 child: Icon(
                   Icons.play_arrow_rounded,
                   size: 20,
@@ -108,21 +112,25 @@ class SongsBrowseHeader extends StatelessWidget {
             shape: const CircleBorder(),
             child: InkWell(
               customBorder: const CircleBorder(),
-              onTap: () {
-                HapticFeedback.selectionClick();
-                final idx =
-                    DateTime.now().millisecondsSinceEpoch % songs.length;
-                context.read<PlayerBloc>().add(const PlayerSetShuffle(true));
-                context.read<PlayerBloc>().add(
-                  PlayerLoadPlaylist(
-                    mediaItem: songs[idx].toMediaItem(),
-                    playlist: songs,
-                  ),
-                );
-              },
+              onTap: songs.isEmpty
+                  ? null
+                  : () {
+                      HapticFeedback.selectionClick();
+                      final idx =
+                          DateTime.now().millisecondsSinceEpoch % songs.length;
+                      context.read<PlayerBloc>().add(
+                        const PlayerSetShuffle(true),
+                      );
+                      context.read<PlayerBloc>().add(
+                        PlayerLoadPlaylist(
+                          mediaItem: songs[idx].toMediaItem(),
+                          playlist: songs,
+                        ),
+                      );
+                    },
               child: SizedBox(
-                width: 38,
-                height: 38,
+                width: 48,
+                height: 48,
                 child: Icon(
                   Icons.shuffle_rounded,
                   size: 17,

@@ -23,8 +23,6 @@ void showPlaybackSpeedSheet(
       children: speedOptions.map((option) {
         final selected = (option - currentSpeed).abs() < 0.01;
         return ChoiceChip(
-          visualDensity: VisualDensity.compact,
-          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
           label: Text('${option}x'),
           selected: selected,
           showCheckmark: false,

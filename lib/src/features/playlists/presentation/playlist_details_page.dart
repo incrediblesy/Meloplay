@@ -4,6 +4,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/app/di/service_locator.dart';
 import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 import 'package:meloplay/src/shared/media/artwork/artwork_color_extractor.dart';
 import 'package:meloplay/src/features/playlists/data/m3u_helper.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
@@ -205,6 +207,11 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
       }
       return true;
     }
+    AppSnackBar.show(
+      context,
+      AppLocalizations.of(context).tr('couldNotRemoveSongs'),
+      isError: true,
+    );
     return false;
   }
 
@@ -216,14 +223,21 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
       await SharePlus.instance.share(
         ShareParams(files: [XFile(file.path)], subject: '$_playlistName.m3u'),
       );
-    } catch (e) {
+    } catch (error, stack) {
       if (mounted) {
         AppSnackBar.show(
           context,
-          '${AppLocalizations.of(context).tr('couldNotExportPlaylist')}: $e',
+          AppLocalizations.of(context).tr('couldNotExportPlaylist'),
           isError: true,
         );
       }
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'ExportPlaylist',
+        ),
+      );
     } finally {
       _isExporting = false;
     }
@@ -237,16 +251,14 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(AppRadius.artworkLarge),
         boxShadow: [
           BoxShadow(
             color: (_ambientColor ?? Colors.black).withValues(
-              alpha: _ambientColor != null
-                  ? (isDark ? 0.36 : 0.22)
-                  : (isDark ? 0.42 : 0.14),
+              alpha: isDark ? 0.30 : 0.12,
             ),
-            blurRadius: 26,
-            offset: const Offset(0, 12),
+            blurRadius: 12,
+            offset: const Offset(0, 5),
           ),
         ],
       ),
@@ -255,7 +267,7 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
         songs: songs,
         isSmart: widget.playlist.isSmart,
         size: size,
-        borderRadius: 20,
+        borderRadius: AppRadius.artworkLarge,
       ),
     );
   }

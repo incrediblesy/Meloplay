@@ -70,12 +70,12 @@ class _FolderPageState extends State<FolderPage> {
           },
           headerExtra: Text(
             widget.folder.path,
-            maxLines: 1,
+            maxLines: 3,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 11.5,
-              color: colorScheme.onSurface.withValues(alpha: 0.48),
+              color: colorScheme.onSurfaceVariant,
             ),
           ),
         );

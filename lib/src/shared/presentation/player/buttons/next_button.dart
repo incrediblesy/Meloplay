@@ -5,7 +5,9 @@ import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
 
 class NextButton extends StatelessWidget {
-  const NextButton({super.key});
+  const NextButton({super.key, this.iconSize = 36});
+
+  final double iconSize;
 
   @override
   Widget build(BuildContext context) {
@@ -18,7 +20,7 @@ class NextButton extends StatelessWidget {
       },
       icon: Icon(
         Icons.skip_next_rounded,
-        size: 36,
+        size: iconSize,
         color: Theme.of(context).colorScheme.onSurface,
       ),
       tooltip: AppLocalizations.of(context).tr('next'),

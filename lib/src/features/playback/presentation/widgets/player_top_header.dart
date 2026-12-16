@@ -8,7 +8,6 @@ import 'package:meloplay/src/app/navigation/app_router.dart';
 import 'package:meloplay/src/core/design_system/widgets/marquee_text.dart';
 import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
 import 'package:meloplay/src/features/playback/presentation/widgets/player_style_sheet.dart';
-import 'package:meloplay/src/features/playback/presentation/widgets/player_track_header.dart';
 
 void _openAlbumFromPlayer(
   BuildContext context,
@@ -55,14 +54,12 @@ class PlayerTopHeader extends StatelessWidget {
     super.key,
     required this.mediaItem,
     required this.songModel,
-    required this.showLyrics,
     this.compact = false,
     this.overArtwork = false,
   });
 
   final MediaItem mediaItem;
   final SongModel? songModel;
-  final bool showLyrics;
   final bool compact;
   final bool overArtwork;
 
@@ -101,14 +98,14 @@ class PlayerTopHeader extends StatelessWidget {
               ),
             ),
           SizedBox(
-            height: 44,
+            height: 48,
             child: Stack(
               alignment: Alignment.center,
               children: [
                 Align(
                   alignment: Alignment.centerLeft,
                   child: SizedBox(
-                    width: 44,
+                    width: 48,
                     child: IconButton(
                       style: overArtwork
                           ? IconButton.styleFrom(backgroundColor: buttonBg)
@@ -118,114 +115,81 @@ class PlayerTopHeader extends StatelessWidget {
                         size: 28,
                         color: fg,
                       ),
-                      onPressed: () => Navigator.of(context).pop(),
+                      onPressed: () => Navigator.of(context).maybePop(),
                       tooltip: l10n.tr('close'),
                     ),
                   ),
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 52),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: showLyrics
-                        ? [
-                            MarqueeText(
-                              mediaItem.title,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: fg,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                shadows: textShadows,
+                  child: MediaQuery.withClampedTextScaling(
+                    maxScaleFactor: 1.3,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          l10n.tr('nowPlaying'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: fg.withValues(
+                              alpha: overArtwork ? 0.80 : 0.52,
+                            ),
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.2,
+                            shadows: textShadows,
+                          ),
+                        ),
+                        if (mediaItem.album != null &&
+                            mediaItem.album!.isNotEmpty)
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => _openAlbumFromPlayer(
+                              context,
+                              mediaItem,
+                              songModel,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 1,
+                              ),
+                              child: MarqueeText(
+                                mediaItem.album!,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: fg.withValues(
+                                    alpha: overArtwork ? 0.96 : 0.85,
+                                  ),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  shadows: textShadows,
+                                ),
                               ),
                             ),
-                            if (mediaItem.artist != null &&
-                                mediaItem.artist!.isNotEmpty)
-                              GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () => openArtistFromPlayer(
-                                  context,
-                                  mediaItem,
-                                  songModel,
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 1,
-                                  ),
-                                  child: MarqueeText(
-                                    mediaItem.artist!,
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      color: fg.withValues(alpha: 0.68),
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w500,
-                                      shadows: textShadows,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ]
-                        : [
-                            Text(
-                              l10n.tr('nowPlaying'),
-                              style: TextStyle(
-                                color: fg.withValues(
-                                  alpha: overArtwork ? 0.80 : 0.52,
-                                ),
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1.2,
-                                shadows: textShadows,
-                              ),
-                            ),
-                            if (mediaItem.album != null &&
-                                mediaItem.album!.isNotEmpty)
-                              GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () => _openAlbumFromPlayer(
-                                  context,
-                                  mediaItem,
-                                  songModel,
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 1,
-                                  ),
-                                  child: MarqueeText(
-                                    mediaItem.album!,
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      color: fg.withValues(
-                                        alpha: overArtwork ? 0.96 : 0.85,
-                                      ),
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      shadows: textShadows,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
+                          ),
+                      ],
+                    ),
                   ),
                 ),
                 Align(
                   alignment: Alignment.centerRight,
-                  child: SizedBox(
-                    width: 44,
-                    child: IconButton(
-                      style: overArtwork
-                          ? IconButton.styleFrom(backgroundColor: buttonBg)
-                          : null,
-                      icon: Icon(
-                        Icons.auto_awesome_mosaic_outlined,
-                        size: 22,
-                        color: fg,
-                      ),
-                      onPressed: () => showPlayerStyleSheet(context),
-                      tooltip: l10n.tr('playerStyle'),
+                  child: IconButton(
+                    constraints: const BoxConstraints.tightFor(
+                      width: 48,
+                      height: 48,
                     ),
+                    style: overArtwork
+                        ? IconButton.styleFrom(backgroundColor: buttonBg)
+                        : null,
+                    icon: Icon(
+                      Icons.auto_awesome_mosaic_outlined,
+                      size: 22,
+                      color: fg,
+                    ),
+                    tooltip: l10n.tr('playerStyle'),
+                    onPressed: () => showPlayerStyleSheet(context),
                   ),
                 ),
               ],

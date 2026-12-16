@@ -20,8 +20,7 @@ final class SearchLoaded extends SearchState {
 }
 
 final class SearchError extends SearchState {
-  final String message;
   final String query;
 
-  SearchError({required this.message, this.query = ''});
+  SearchError({this.query = ''});
 }

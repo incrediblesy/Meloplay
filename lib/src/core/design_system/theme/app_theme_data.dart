@@ -81,8 +81,8 @@ class AppThemeData {
             ? SystemUiOverlayStyle.light
             : SystemUiOverlayStyle.dark,
         titleTextStyle: TextStyle(
-          fontSize: 19,
-          fontWeight: FontWeight.w700,
+          fontSize: 24,
+          fontWeight: FontWeight.w600,
           letterSpacing: -0.3,
           color: colorScheme.onSurface,
         ),

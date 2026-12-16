@@ -81,8 +81,11 @@ class _ArtistPageState extends State<ArtistPage> {
         ? (widget.artist.numberOfTracks ?? 0)
         : _songs.length;
     final runtime = _isLoading ? '' : formatTotalRuntime(_songs);
+    final albumCount = widget.artist.numberOfAlbums ?? 0;
     final subtitleParts = <String>[
       '$count ${l10n.tr(count == 1 ? 'songSingular' : 'songPlural')}',
+      if (albumCount > 0)
+        '$albumCount ${l10n.tr(albumCount == 1 ? 'albumSingular' : 'albums')}',
       if (runtime.isNotEmpty) runtime,
     ];
 
@@ -103,7 +106,7 @@ class _ArtistPageState extends State<ArtistPage> {
         title: widget.artist.artist,
         subtitle: subtitleParts.join(' • '),
         songs: _songs,
-        artworkSize: 176,
+        artworkSize: 168,
         isCircular: true,
         placeholderIcon: Icons.person_rounded,
         ambientColor: _ambientColor,

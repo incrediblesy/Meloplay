@@ -3,7 +3,6 @@ import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/updates/update_check_service.dart';
 import 'package:meloplay/src/core/design_system/widgets/sheets/app_bottom_sheet.dart';
-import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Displays a clean bottom sheet when a newer release of Meloplay is available.
@@ -20,27 +19,12 @@ Future<void> showAppUpdateSheet(BuildContext context, AppUpdateInfo info) {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (info.releaseNotes.isNotEmpty) ...[
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 200),
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: ThemeColors.cardSurface(sheetContext),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: ThemeColors.borderColor(sheetContext),
-                ),
-              ),
-              child: SingleChildScrollView(
-                child: Text(
-                  info.releaseNotes,
-                  style: TextStyle(
-                    fontSize: 13,
-                    height: 1.45,
-                    color: colorScheme.onSurface.withValues(alpha: 0.82),
-                  ),
-                ),
-              ),
+          Text(
+            info.releaseNotes,
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.45,
+              color: colorScheme.onSurface.withValues(alpha: 0.82),
             ),
           ),
           const SizedBox(height: 14),
@@ -51,7 +35,7 @@ Future<void> showAppUpdateSheet(BuildContext context, AppUpdateInfo info) {
               child: OutlinedButton(
                 onPressed: () => Navigator.of(sheetContext).pop(),
                 style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(42),
+                  minimumSize: const Size.fromHeight(48),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -92,7 +76,7 @@ Future<void> showAppUpdateSheet(BuildContext context, AppUpdateInfo info) {
                   overflow: TextOverflow.ellipsis,
                 ),
                 style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(42),
+                  minimumSize: const Size.fromHeight(48),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),

@@ -44,6 +44,7 @@ class SmartCollectionScaffold extends StatefulWidget {
     this.collapseOffset = 140,
     this.enableSelection = true,
     this.onBulkRemoveFromPlaylist,
+    this.rowLeadingBuilder,
   });
 
   final String title;
@@ -67,6 +68,11 @@ class SmartCollectionScaffold extends StatefulWidget {
   final double collapseOffset;
   final bool enableSelection;
   final Future<bool> Function(List<SongModel> songs)? onBulkRemoveFromPlaylist;
+
+  /// Optional widget rendered directly above the song row at [index], used for
+  /// section separators such as disc headings. When provided the list switches
+  /// from a fixed-extent sliver to a variable-extent sliver.
+  final Widget Function(BuildContext context, int index)? rowLeadingBuilder;
 
   @override
   State<SmartCollectionScaffold> createState() =>
@@ -188,57 +194,44 @@ class _SmartCollectionScaffoldState extends State<SmartCollectionScaffold> {
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
       child: Column(
         children: [
-          Container(
-            width: 104,
-            height: 104,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(24),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  accent.withValues(alpha: 0.88),
-                  accent.withValues(alpha: 0.48),
-                ],
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: accent.withValues(alpha: 0.32),
-                  blurRadius: 22,
-                  offset: const Offset(0, 10),
+          Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: Color.alphaBlend(
+                    accent.withValues(alpha: 0.12),
+                    colorScheme.surfaceContainerLow,
+                  ),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
-              ],
-            ),
-            child: Icon(
-              widget.icon,
-              size: 46,
-              color: accent.computeLuminance() > 0.55
-                  ? Colors.black
-                  : Colors.white,
-            ),
-          ),
-          const SizedBox(height: 14),
-          MarqueeText(
-            widget.title,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.4,
-              color: colorScheme.onSurface,
-            ),
-          ),
-          if (!widget.isLoading || widget.subtitleOverride != null) ...[
-            const SizedBox(height: 3),
-            Text(
-              widget.subtitleOverride ?? defaultSubtitle,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
-                color: colorScheme.onSurface.withValues(alpha: 0.64),
+                child: Icon(
+                  widget.icon,
+                  size: 24,
+                  color: colorScheme.onSurface,
+                ),
               ),
-            ),
-          ],
+              const SizedBox(width: AppSpacing.smMd),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    MarqueeText(
+                      widget.title,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    if (!widget.isLoading || widget.subtitleOverride != null)
+                      Text(
+                        widget.subtitleOverride ?? defaultSubtitle,
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: colorScheme.onSurfaceVariant),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
           if (widget.headerExtra != null) ...[
             const SizedBox(height: 14),
             widget.headerExtra!,
@@ -249,6 +242,34 @@ class _SmartCollectionScaffoldState extends State<SmartCollectionScaffold> {
           ],
         ],
       ),
+    );
+  }
+
+  Widget _buildRow(
+    BuildContext context,
+    List<SongModel> visibleSongs,
+    int index,
+  ) {
+    final song = visibleSongs[index];
+    final child = _isSelectionMode
+        ? SongListTile(
+            song: song,
+            songs: widget.songs,
+            isSelectionMode: true,
+            isSelected: _selectedIds.contains(song.id),
+            onSelectionChanged: (_) => _toggleSongSelection(song.id),
+          )
+        : (_showFilter && _filterQuery.trim().isNotEmpty) ||
+              widget.itemBuilder == null
+        ? SongListTile(song: song, songs: visibleSongs)
+        : widget.itemBuilder!(context, song, index);
+    return RepaintBoundary(
+      child: widget.enableSelection && !_isSelectionMode
+          ? GestureDetector(
+              onLongPress: () => _enterSelectionMode(song.id),
+              child: child,
+            )
+          : child,
     );
   }
 
@@ -445,44 +466,46 @@ class _SmartCollectionScaffoldState extends State<SmartCollectionScaffold> {
             ),
           )
         else ...[
-          SliverFixedExtentList(
-            itemExtent: SongRowMetrics.extent(context),
-            delegate: SliverChildBuilderDelegate(
-              (context, index) {
-                final song = visibleSongs[index];
-                final child = _isSelectionMode
-                    ? SongListTile(
-                        song: song,
-                        songs: widget.songs,
-                        isSelectionMode: true,
-                        isSelected: _selectedIds.contains(song.id),
-                        onSelectionChanged: (_) =>
-                            _toggleSongSelection(song.id),
-                      )
-                    : (_showFilter && _filterQuery.trim().isNotEmpty) ||
-                          widget.itemBuilder == null
-                    ? SongListTile(song: song, songs: visibleSongs)
-                    : widget.itemBuilder!(context, song, index);
-                return RepaintBoundary(
-                  child: widget.enableSelection && !_isSelectionMode
-                      ? GestureDetector(
-                          onLongPress: () => _enterSelectionMode(song.id),
-                          child: child,
-                        )
-                      : child,
-                );
-              },
-              childCount: visibleSongs.length,
-              addAutomaticKeepAlives: false,
+          if (widget.rowLeadingBuilder == null)
+            SliverFixedExtentList(
+              itemExtent: SongRowMetrics.extent(context),
+              delegate: SliverChildBuilderDelegate(
+                (context, index) => _buildRow(context, visibleSongs, index),
+                childCount: visibleSongs.length,
+                addAutomaticKeepAlives: false,
+              ),
+            )
+          else
+            SliverList(
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  final leadingBuilder =
+                      _showFilter && _filterQuery.trim().isNotEmpty
+                      ? null
+                      : widget.rowLeadingBuilder;
+                  final leading = leadingBuilder?.call(context, index);
+                  if (leading == null) {
+                    return _buildRow(context, visibleSongs, index);
+                  }
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      leading,
+                      _buildRow(context, visibleSongs, index),
+                    ],
+                  );
+                },
+                childCount: visibleSongs.length,
+                addAutomaticKeepAlives: false,
+              ),
             ),
-          ),
           SliverToBoxAdapter(
             child: SizedBox(
               height: _isSelectionMode
                   ? AppSizing.bottomBarClearance
                   : hasCurrentTrack
-                  ? AppSizing.miniPlayerContentExtent +
-                        MediaQuery.paddingOf(context).bottom
+                  ? PlayerBottomAppBar.reservedExtent(context)
                   : 0,
             ),
           ),
@@ -553,8 +576,10 @@ class _SmartCollectionScaffoldState extends State<SmartCollectionScaffold> {
               )
             : const PlayerBottomAppBar(),
         body: AnimatedContainer(
-          duration: const Duration(milliseconds: 420),
-          curve: Curves.easeOutCubic,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
           decoration: BoxDecoration(
             gradient: buildCollectionAmbientGradient(context, accent),
           ),

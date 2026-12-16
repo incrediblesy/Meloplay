@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'dart:async';
 
 import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/features/appearance/data/app_icon_service.dart';
 import 'package:meloplay/src/core/storage/storage_mutation_coordinator.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
@@ -17,6 +19,7 @@ class AppIconPicker extends StatefulWidget {
 
 class _AppIconPickerState extends State<AppIconPicker> {
   AppIconVariant _selected = AppIconVariant.defaultIcon;
+  bool _isApplying = false;
 
   @override
   void initState() {
@@ -31,15 +34,31 @@ class _AppIconPickerState extends State<AppIconPicker> {
   }
 
   Future<void> _select(AppIconVariant variant) async {
-    if (variant == _selected) return;
-    setState(() => _selected = variant);
-    final coordinator = sl.isRegistered<StorageMutationCoordinator>()
-        ? sl<StorageMutationCoordinator>()
-        : null;
-    if (coordinator == null) {
-      await AppIconService.setIcon(variant);
-    } else {
-      await coordinator.runExclusive(() => AppIconService.setIcon(variant));
+    if (variant == _selected || _isApplying) return;
+    final previous = _selected;
+    setState(() {
+      _selected = variant;
+      _isApplying = true;
+    });
+    try {
+      final coordinator = sl.isRegistered<StorageMutationCoordinator>()
+          ? sl<StorageMutationCoordinator>()
+          : null;
+      if (coordinator == null) {
+        await AppIconService.setIcon(variant);
+      } else {
+        await coordinator.runExclusive(() => AppIconService.setIcon(variant));
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _selected = previous);
+      AppSnackBar.show(
+        context,
+        AppLocalizations.of(context).tr('appIconChangeFailed'),
+        isError: true,
+      );
+    } finally {
+      if (mounted) setState(() => _isApplying = false);
     }
   }
 
@@ -66,56 +85,63 @@ class _AppIconPickerState extends State<AppIconPicker> {
         return Expanded(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(AppRadius.card),
-              onTap: () => unawaited(_select(variant)),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                decoration: BoxDecoration(
-                  color: ThemeColors.cardSurface(context),
-                  borderRadius: BorderRadius.circular(AppRadius.card),
-                  border: Border.all(
-                    color: isSelected
-                        ? colorScheme.primary
-                        : ThemeColors.borderColor(context),
-                    width: isSelected ? 2 : 1,
+            child: Semantics(
+              selected: isSelected,
+              button: true,
+              label: variant.label,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(AppRadius.card),
+                onTap: _isApplying ? null : () => unawaited(_select(variant)),
+                child: AnimatedContainer(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 200),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  decoration: BoxDecoration(
+                    color: ThemeColors.cardSurface(context),
+                    borderRadius: BorderRadius.circular(AppRadius.card),
+                    border: Border.all(
+                      color: isSelected
+                          ? colorScheme.primary
+                          : ThemeColors.borderColor(context),
+                      width: isSelected ? 2 : 1,
+                    ),
                   ),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: AppSizing.miniPlayerArtwork,
-                      height: AppSizing.miniPlayerArtwork,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: colors,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: AppSizing.miniPlayerArtwork,
+                        height: AppSizing.miniPlayerArtwork,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: colors,
+                          ),
+                          borderRadius: BorderRadius.circular(11),
                         ),
-                        borderRadius: BorderRadius.circular(11),
+                        child: const Icon(
+                          Icons.music_note_rounded,
+                          color: Colors.white,
+                          size: AppSizing.iconLg,
+                        ),
                       ),
-                      child: const Icon(
-                        Icons.music_note_rounded,
-                        color: Colors.white,
-                        size: AppSizing.iconLg,
+                      const SizedBox(height: 6),
+                      Text(
+                        variant.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: isSelected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: colorScheme.onSurface,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      variant.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: isSelected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                        color: colorScheme.onSurface,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

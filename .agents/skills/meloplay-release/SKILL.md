@@ -22,6 +22,7 @@ Only execute this workflow when **explicitly authorized** by the user to cut a r
 - Update `version:` in `pubspec.yaml`.
 - Sync `OnlineLyricsService._userAgent` (`lib/src/features/lyrics/data/online_lyrics_service.dart`).
 - Update `README.md` and affected `.agents/skills/*/SKILL.md` files if user-facing features or behavior changed.
+- Add a dated entry to `CHANGELOG.md` and verify the release branch and tag against the remote.
 
 ## 3. Automated Verification Gate
 Run and require **100% pass** before committing or tagging:
@@ -33,6 +34,7 @@ cd android && ./gradlew :app:testDebugUnitTest
 ```
 
 ## 4. Official Signing & CI Policy
+- Local verification does not require an APK build. Pushing a version tag starts the signed build and publish workflow in GitHub Actions. Check its result separately from the local test gate.
 - Official releases (`.github/workflows/release.yml`) **fail closed** if any of `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, or `ANDROID_STORE_PASSWORD` is missing, if tag != `pubspec.yaml` version, or if any split APK is debug-signed (`REQUIRE_RELEASE_SIGNING=true` + `apksigner verify --print-certs`).
 - CI verifies all 3 split APKs (`arm64-v8a`, `armeabi-v7a`, `x86_64`), generates `SHA256SUMS.txt`, cleans up temporary signing files, and scopes `contents: write` strictly to the `publish_release` job.
 

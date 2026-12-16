@@ -45,23 +45,20 @@ class SearchHistoryPanel extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: history
-                .map(
-                  (term) => InputChip(
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    avatar: const Icon(Icons.history_rounded, size: 15),
-                    label: Text(term, style: const TextStyle(fontSize: 13)),
-                    deleteIcon: const Icon(Icons.close_rounded, size: 15),
-                    onDeleted: () => onRemove(term),
-                    onPressed: () => onSelect(term),
-                  ),
-                )
-                .toList(),
-          ),
+          for (final term in history)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              minTileHeight: 48,
+              leading: const Icon(Icons.history_rounded),
+              title: Text(term, maxLines: 2, overflow: TextOverflow.ellipsis),
+              onTap: () => onSelect(term),
+              trailing: IconButton(
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                tooltip: '${l10n.tr('remove')} · $term',
+                icon: const Icon(Icons.close_rounded),
+                onPressed: () => onRemove(term),
+              ),
+            ),
         ],
       ),
     );

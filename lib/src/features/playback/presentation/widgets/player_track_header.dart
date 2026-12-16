@@ -68,74 +68,64 @@ class PlayerTrackHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 220),
-            switchInCurve: Curves.easeOutCubic,
-            layoutBuilder: (currentChild, previousChildren) => Stack(
-              alignment: Alignment.centerLeft,
-              children: [...previousChildren, ?currentChild],
-            ),
-            child: Column(
-              key: ValueKey(mediaItem.id),
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                MarqueeText(
-                  mediaItem.title,
-                  style: TextStyle(
-                    fontSize: 19,
-                    height: 1.2,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.4,
-                    color: colorScheme.onSurface,
-                  ),
+          child: Column(
+            key: ValueKey(mediaItem.id),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              MarqueeText(
+                mediaItem.title,
+                style: TextStyle(
+                  fontSize: 19,
+                  height: 1.2,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.4,
+                  color: colorScheme.onSurface,
                 ),
-                const SizedBox(height: 3),
-                Row(
-                  children: [
-                    Flexible(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () =>
-                            openArtistFromPlayer(context, mediaItem, songModel),
-                        child: MarqueeText(
-                          mediaItem.artist ??
-                              AppLocalizations.of(context).tr('unknownArtist'),
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w500,
-                            color: colorScheme.onSurface.withValues(
-                              alpha: 0.64,
-                            ),
-                          ),
+              ),
+              const SizedBox(height: 3),
+              Row(
+                children: [
+                  Flexible(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () =>
+                          openArtistFromPlayer(context, mediaItem, songModel),
+                      child: MarqueeText(
+                        mediaItem.artist ??
+                            AppLocalizations.of(context).tr('unknownArtist'),
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
+                          color: colorScheme.onSurface.withValues(alpha: 0.64),
                         ),
                       ),
                     ),
-                    if (qualityLabel.isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colorScheme.primary.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          qualityLabel,
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.4,
-                            color: colorScheme.primary,
-                          ),
+                  ),
+                  if (qualityLabel.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colorScheme.primary.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        qualityLabel,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.4,
+                          color: colorScheme.primary,
                         ),
                       ),
-                    ],
+                    ),
                   ],
-                ),
-              ],
-            ),
+                ],
+              ),
+            ],
           ),
         ),
         const SizedBox(width: 8),

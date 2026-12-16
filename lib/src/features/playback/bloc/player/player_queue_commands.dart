@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:meloplay/src/features/playback/engine/music_player.dart';
+import 'package:meloplay/src/features/playback/engine/audio_source_mapper.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/features/playback/engine/playback_queue_operations.dart';
 
@@ -27,6 +28,10 @@ class PlayerQueueCommands {
     var succeeded = 0;
     var failed = 0;
     for (final song in next ? songs.reversed : songs) {
+      if (AudioSourceMapper.sourceFor(song) == null) {
+        failed++;
+        continue;
+      }
       try {
         if (next) {
           await _player.addToQueueNext(song);

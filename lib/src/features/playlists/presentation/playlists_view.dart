@@ -161,23 +161,26 @@ class _PlaylistsViewState extends State<PlaylistsView> {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            IconButton(
-                              onPressed: _showImportM3uSheet,
-                              icon: const Icon(
-                                Icons.file_open_outlined,
-                                size: 20,
-                              ),
+                            PopupMenuButton<VoidCallback>(
                               tooltip: AppLocalizations.of(context)
-                                  .tr('importLabel'),
-                            ),
-                            IconButton(
-                              onPressed: _showCreateSmartPlaylistSheet,
-                              icon: const Icon(
-                                Icons.auto_awesome_outlined,
-                                size: 20,
-                              ),
-                              tooltip: AppLocalizations.of(context)
-                                  .tr('newSmartPlaylist'),
+                                  .tr('options'),
+                              onSelected: (action) => action(),
+                              itemBuilder: (context) => [
+                                PopupMenuItem(
+                                  value: _showImportM3uSheet,
+                                  child: Text(
+                                    AppLocalizations.of(context)
+                                        .tr('importLabel'),
+                                  ),
+                                ),
+                                PopupMenuItem(
+                                  value: _showCreateSmartPlaylistSheet,
+                                  child: Text(
+                                    AppLocalizations.of(context)
+                                        .tr('newSmartPlaylist'),
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(width: 4),
                             FilledButton.tonalIcon(

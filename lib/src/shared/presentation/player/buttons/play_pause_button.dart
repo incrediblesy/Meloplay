@@ -33,13 +33,16 @@ class PlayPauseButton extends StatelessWidget {
               isPlaying ? PlayerPause() : PlayerPlay(),
             );
           },
-          icon: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 180),
-            transitionBuilder: (child, anim) =>
-                ScaleTransition(scale: anim, child: child),
+          icon: TweenAnimationBuilder<double>(
+            key: ValueKey(isPlaying),
+            tween: Tween(begin: 0.72, end: 1.0),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 100),
+            builder: (_, opacity, child) =>
+                Opacity(opacity: opacity, child: child),
             child: Icon(
               isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-              key: ValueKey(isPlaying),
               size: width + 6,
               color: iconColor,
             ),

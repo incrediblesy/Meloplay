@@ -5,6 +5,13 @@ Unreleased changes on `main` are listed under **Unreleased** and are not shipped
 
 ## [Unreleased]
 
+## [2.4.5] - 2026-12-16
+
+- Replaced the custom Now Playing transition with a single full-screen slide and instant navigation when reduced motion is enabled.
+- Refined the mini-player and shared Now Playing controls. Lyrics replace the artwork in place, the utility dock includes Queue, and Immersive retains its edge-to-edge artwork with a solid background.
+- Updated all four player previews and streamlined Themes with a shorter preview, a Player Appearance shortcut, active palette feedback, and a scoped reset confirmation.
+- Improved layout and text handling across Library, Home, Search, and dialogs.
+
 ## [2.4.3] - 2026-12-10
 
 - Hardened startup and playback recovery paths for durable storage and playback accounting.

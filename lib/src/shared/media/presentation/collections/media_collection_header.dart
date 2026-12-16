@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/core/design_system/widgets/marquee_text.dart';
 import 'package:meloplay/src/shared/media/presentation/songs/play_shuffle_bar.dart';
 import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
@@ -100,7 +101,9 @@ class MediaCollectionHeader extends StatelessWidget {
     final effectiveArtworkSize = isLandscape
         ? math.min(artworkSize, 136.0)
         : artworkSize;
-    final radius = isCircular ? effectiveArtworkSize / 2 : 20.0;
+    final radius = isCircular
+        ? effectiveArtworkSize / 2
+        : AppRadius.artworkLarge;
 
     final artwork = CachedArtwork(
       id: id,
@@ -120,12 +123,10 @@ class MediaCollectionHeader extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color: (ambientColor ?? Colors.black).withValues(
-              alpha: ambientColor != null
-                  ? (isDark ? 0.38 : 0.24)
-                  : (isDark ? 0.45 : 0.14),
+              alpha: isDark ? 0.30 : 0.12,
             ),
-            blurRadius: 28,
-            offset: const Offset(0, 12),
+            blurRadius: 12,
+            offset: const Offset(0, 5),
           ),
         ],
       ),

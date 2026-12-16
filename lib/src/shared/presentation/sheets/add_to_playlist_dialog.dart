@@ -6,6 +6,7 @@ import 'package:meloplay/src/core/design_system/widgets/sheets/app_bottom_sheet.
 import 'package:meloplay/src/core/design_system/widgets/sheets/app_dialog.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
+import 'package:meloplay/src/features/playlists/presentation/widgets/playlist_cover.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 
 /// Opens the Add to Playlist bottom sheet using the shared [showAppBottomSheet] chrome.
@@ -65,7 +66,7 @@ class _AddToPlaylistDialogState extends State<AddToPlaylistDialog> {
       );
       if (!mounted) return;
       if (!ok) {
-        setState(() => _isSubmitting = false);
+        _showFailure();
         return;
       }
       Navigator.of(context).pop();
@@ -74,34 +75,45 @@ class _AddToPlaylistDialogState extends State<AddToPlaylistDialog> {
         '${AppLocalizations.of(context).tr('addedTo')} "${playlist.playlist}"',
       );
     } catch (_) {
-      if (mounted) {
-        setState(() => _isSubmitting = false);
-      }
+      if (mounted) _showFailure();
     }
+  }
+
+  void _showFailure() {
+    setState(() => _isSubmitting = false);
+    AppSnackBar.show(
+      context,
+      AppLocalizations.of(context).tr('error'),
+      isError: true,
+    );
   }
 
   Future<void> _createAndAdd() async {
     if (_isSubmitting) return;
     final l10n = AppLocalizations.of(context);
-    final name = await showAppTextInputDialog(
-      context: context,
-      title: l10n.tr('newPlaylist'),
-      hintText: l10n.tr('playlistName'),
-      confirmLabel: l10n.tr('create'),
-    );
-    if (name == null || !mounted) return;
-
     final cubit = context.read<PlaylistsCubit>();
-    await cubit.createPlaylist(name);
-    if (!mounted) return;
-    await _loadPlaylists();
-    if (!mounted || _playlists.isEmpty) return;
-
-    final created = _playlists.firstWhere(
-      (p) => p.playlist == name,
-      orElse: () => _playlists.last,
-    );
-    await _addToPlaylist(created);
+    setState(() => _isSubmitting = true);
+    try {
+      final name = await showAppTextInputDialog(
+        context: context,
+        title: l10n.tr('newPlaylist'),
+        hintText: l10n.tr('playlistName'),
+        confirmLabel: l10n.tr('create'),
+      );
+      if (!mounted || name == null) return;
+      final id = await cubit.createPlaylistWithSongs(name, [widget.song]);
+      if (!mounted) return;
+      if (id == null) {
+        _showFailure();
+        return;
+      }
+      AppSnackBar.show(context, '${l10n.tr('addedTo')} "$name"');
+      Navigator.of(context).pop();
+    } catch (_) {
+      if (mounted) _showFailure();
+    } finally {
+      if (mounted && _isSubmitting) setState(() => _isSubmitting = false);
+    }
   }
 
   @override
@@ -144,51 +156,44 @@ class _AddToPlaylistDialogState extends State<AddToPlaylistDialog> {
             ),
           )
         else
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 280),
-            child: ListView.separated(
-              shrinkWrap: true,
-              itemCount: _playlists.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 4),
-              itemBuilder: (context, index) {
-                final playlist = _playlists[index];
-                return ListTile(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 2,
-                  ),
-                  leading: Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: colorScheme.primary.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(10),
+          Column(
+            children: [
+              for (final playlist in _playlists)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
                     ),
-                    child: Icon(
-                      Icons.playlist_play_rounded,
-                      color: colorScheme.primary,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 2,
                     ),
-                  ),
-                  title: Text(
-                    playlist.playlist,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    '${playlist.numOfSongs} ${AppLocalizations.of(context).tr(playlist.numOfSongs == 1 ? 'songSingular' : 'songPlural')}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: colorScheme.onSurface.withValues(alpha: 0.6),
+                    leading: PlaylistCoverWidget(
+                      coverPath: playlist.coverPath,
+                      isSmart: playlist.isSmart,
+                      size: 42,
+                      borderRadius: 10,
                     ),
+                    title: Text(
+                      playlist.playlist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      '${playlist.numOfSongs} ${AppLocalizations.of(context).tr(playlist.numOfSongs == 1 ? 'songSingular' : 'songPlural')}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: colorScheme.onSurface.withValues(alpha: 0.6),
+                      ),
+                    ),
+                    onTap: _isSubmitting
+                        ? null
+                        : () => _addToPlaylist(playlist),
                   ),
-                  onTap: _isSubmitting ? null : () => _addToPlaylist(playlist),
-                );
-              },
-            ),
+                ),
+            ],
           ),
       ],
     );

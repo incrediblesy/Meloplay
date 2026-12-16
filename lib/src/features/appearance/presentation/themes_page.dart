@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/app/navigation/app_router.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/design_system/widgets/app_segmented_button.dart';
 import 'package:meloplay/src/core/design_system/widgets/themed_scaffold.dart';
@@ -12,6 +13,8 @@ import 'package:meloplay/src/features/appearance/bloc/theme/theme_bloc.dart';
 import 'widgets/theme_accent_tile.dart';
 import 'widgets/theme_live_preview_card.dart';
 
+enum _ColorSource { fixed, materialYou, artwork }
+
 class ThemesPage extends StatelessWidget {
   const ThemesPage({super.key});
 
@@ -22,6 +25,7 @@ class ThemesPage extends StatelessWidget {
 
     return BlocBuilder<ThemeBloc, ThemeState>(
       builder: (context, state) {
+        final fixedColor = !state.useDynamicColor && !state.useArtworkColor;
         return ThemedScaffold(
           title: l10n.tr('themes'),
           body: ListView(
@@ -34,6 +38,17 @@ class ThemesPage extends StatelessWidget {
             ),
             children: [
               const ThemeLivePreviewCard(),
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                ),
+                leading: const Icon(Icons.auto_awesome_mosaic_outlined),
+                title: Text(l10n.tr('playerAppearance')),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () =>
+                    Navigator.of(context)
+                        .pushNamed(AppRouter.playerAppearanceRoute),
+              ),
               const SizedBox(height: AppSpacing.md),
 
               // 1. Theme mode & AMOLED surface
@@ -108,99 +123,103 @@ class ThemesPage extends StatelessWidget {
               // 2. Color source & Accent presets
               _sectionLabel(l10n.tr('colorSourceSection'), colorScheme),
               const SizedBox(height: AppSpacing.sm),
-              _GroupedSwitchCard(
-                children: [
-                  _SwitchEntry(
-                    icon: Icons.auto_awesome_rounded,
-                    title: l10n.tr('materialYou'),
-                    subtitle: l10n.tr('materialYouSub'),
-                    value: state.useDynamicColor,
-                    onChanged: (value) => context.read<ThemeBloc>().add(
-                      ToggleDynamicColor(value),
+              RadioGroup<_ColorSource>(
+                groupValue: state.useDynamicColor
+                    ? _ColorSource.materialYou
+                    : state.useArtworkColor
+                    ? _ColorSource.artwork
+                    : _ColorSource.fixed,
+                onChanged: (source) {
+                  final bloc = context.read<ThemeBloc>();
+                  switch (source) {
+                    case null:
+                      return;
+                    case _ColorSource.fixed:
+                      if (state.useDynamicColor) {
+                        bloc.add(ToggleDynamicColor(false));
+                      } else if (state.useArtworkColor) {
+                        bloc.add(ToggleArtworkColor(false));
+                      }
+                    case _ColorSource.materialYou:
+                      bloc.add(ToggleDynamicColor(true));
+                    case _ColorSource.artwork:
+                      bloc.add(ToggleArtworkColor(true));
+                  }
+                },
+                child: Column(
+                  children: [
+                    RadioListTile<_ColorSource>(
+                      value: _ColorSource.fixed,
+                      title: Text(l10n.tr('fixedAccent')),
                     ),
-                  ),
-                  _SwitchEntry(
-                    icon: Icons.palette_outlined,
-                    title: l10n.tr('followNowPlaying'),
-                    subtitle: l10n.tr('followNowPlayingSub'),
-                    value: state.useArtworkColor,
-                    onChanged: (value) => context.read<ThemeBloc>().add(
-                      ToggleArtworkColor(value),
+                    RadioListTile<_ColorSource>(
+                      value: _ColorSource.materialYou,
+                      title: Text(l10n.tr('materialYou')),
+                      subtitle: Text(l10n.tr('materialYouSub')),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
-              _sectionLabel(l10n.tr('accentColor'), colorScheme),
-              if (state.useDynamicColor || state.useArtworkColor) ...[
-                const SizedBox(height: 4),
-                Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.xs),
-                  child: Text(
-                    l10n.tr('themesOverrideHint'),
-                    style: TextStyle(
-                      fontSize: AppSizing.caption,
-                      color: colorScheme.onSurface.withValues(alpha: 0.65),
+                    RadioListTile<_ColorSource>(
+                      value: _ColorSource.artwork,
+                      title: Text(l10n.tr('followNowPlaying')),
+                      subtitle: Text(l10n.tr('followNowPlayingSub')),
                     ),
-                  ),
+                  ],
                 ),
-              ],
-              const SizedBox(height: AppSpacing.sm),
-              IgnorePointer(
-                ignoring: state.useDynamicColor || state.useArtworkColor,
-                child: AnimatedOpacity(
-                  duration: const Duration(milliseconds: 220),
-                  opacity: (state.useDynamicColor || state.useArtworkColor)
-                      ? 0.42
-                      : 1.0,
-                  child: Column(
-                    children: [
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          final crossAxisCount = constraints.maxWidth >= 600
-                              ? 3
-                              : 2;
-                          return GridView.builder(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: crossAxisCount,
-                                  crossAxisSpacing: 10,
-                                  mainAxisSpacing: 10,
-                                  childAspectRatio: 2.65,
-                                ),
-                            itemCount: AppAccents.values.length,
-                            itemBuilder: (context, index) {
-                              final accent = AppAccents.values[index];
-                              final isSelected =
-                                  state.customSeedColorValue == null &&
-                                  state.accentName == accent.name;
-                              return ThemeAccentTile(
-                                accent: accent,
-                                isSelected: isSelected,
-                                onTap: () => context.read<ThemeBloc>().add(
-                                  ChangeAccent(accent.name),
-                                ),
-                              );
-                            },
-                          );
-                        },
+              ),
+              if (fixedColor) ...[
+                const SizedBox(height: AppSpacing.sm),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final crossAxisCount = constraints.maxWidth >= 600 ? 3 : 2;
+                    return GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: crossAxisCount,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                        childAspectRatio: 2.65,
                       ),
-                      const SizedBox(height: AppSpacing.sm),
-                      _CustomSeedColorCard(state: state),
-                    ],
-                  ),
+                      itemCount: AppAccents.values.length,
+                      itemBuilder: (context, index) {
+                        final accent = AppAccents.values[index];
+                        final isSelected =
+                            state.customSeedColorValue == null &&
+                            state.accentName == accent.name;
+                        return ThemeAccentTile(
+                          accent: accent,
+                          isSelected: isSelected,
+                          onTap: () => context.read<ThemeBloc>().add(
+                            ChangeAccent(accent.name),
+                          ),
+                        );
+                      },
+                    );
+                  },
                 ),
-              ),
+                const SizedBox(height: AppSpacing.sm),
+                _CustomSeedColorCard(state: state),
+              ] else
+                _ActiveThemePalette(
+                  usingArtworkFallback:
+                      state.useArtworkColor && state.artworkSeedColor == null,
+                ),
               const SizedBox(height: AppSpacing.lg),
 
               Center(
                 child: OutlinedButton.icon(
-                  onPressed: () =>
-                      context.read<ThemeBloc>().add(ResetAppearanceDefaults()),
+                  onPressed: () async {
+                    final confirmed = await showAppConfirmDialog(
+                      context: context,
+                      title: l10n.tr('resetAppearance'),
+                      message: l10n.tr('resetAppearanceMessage'),
+                      confirmLabel: l10n.tr('reset'),
+                    );
+                    if (confirmed && context.mounted) {
+                      context.read<ThemeBloc>().add(ResetAppearanceDefaults());
+                    }
+                  },
                   icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                  label: Text(l10n.tr('resetToDefault')),
+                  label: Text(l10n.tr('resetAppearance')),
                 ),
               ),
             ],
@@ -221,6 +240,50 @@ class ThemesPage extends StatelessWidget {
           letterSpacing: 0.8,
           color: colorScheme.primary,
         ),
+      ),
+    );
+  }
+}
+
+class _ActiveThemePalette extends StatelessWidget {
+  const _ActiveThemePalette({required this.usingArtworkFallback});
+
+  final bool usingArtworkFallback;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      child: Wrap(
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            l10n.tr(
+              usingArtworkFallback ? 'artworkAccentFallback' : 'activePalette',
+            ),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          for (final color in [
+            colors.primary,
+            colors.secondary,
+            colors.tertiary,
+          ])
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+                border: Border.all(color: colors.outlineVariant),
+              ),
+              child: const SizedBox.square(dimension: 18),
+            ),
+        ],
       ),
     );
   }

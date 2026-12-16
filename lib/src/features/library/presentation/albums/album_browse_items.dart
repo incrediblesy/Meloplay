@@ -18,13 +18,16 @@ class AlbumBrowseCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     final l10n = AppLocalizations.of(context);
     final subtitle =
         '${album.artist ?? l10n.tr('unknown')} • ${album.numOfSongs} ${l10n.tr(album.numOfSongs == 1 ? 'songSingular' : 'songPlural')}';
 
     Future<List<SongModel>> fetchSongs() =>
-        context.read<LibraryBloc>().repository.getSongsByAlbum(album.id);
+        context.read<LibraryBloc>().repository.getSongsByAlbum(
+          album.id,
+          groupKey: album.getMap['group_key'] as String?,
+        );
 
     return InkWell(
       borderRadius: BorderRadius.circular(14),
@@ -42,48 +45,16 @@ class AlbumBrowseCard extends StatelessWidget {
         children: [
           AspectRatio(
             aspectRatio: 1,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: colorScheme.onSurface.withValues(
-                    alpha: isDark ? 0.12 : 0.08,
-                  ),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.34 : 0.10),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Hero(
-                      tag:
-                          'album_art_${album.getMap['group_key'] ?? '${album.id}_${album.album}_${album.artist ?? ''}'}',
-                      child: CachedArtwork(
-                        id: album.id,
-                        type: ArtworkKind.album,
-                        size: null,
-                        decodeSize: 512,
-                        borderRadius: 0,
-                        placeholderIcon: Icons.album_rounded,
-                      ),
-                    ),
-                    Positioned(
-                      right: 8,
-                      bottom: 8,
-                      child: QuickPlayButton(
-                        onTap: () => playCollection(context, fetchSongs),
-                      ),
-                    ),
-                  ],
-                ),
+            child: Hero(
+              tag:
+                  'album_art_${album.getMap['group_key'] ?? '${album.id}_${album.album}_${album.artist ?? ''}'}',
+              child: CachedArtwork(
+                id: album.id,
+                type: ArtworkKind.album,
+                size: null,
+                decodeSize: 384,
+                borderRadius: 10,
+                placeholderIcon: Icons.album_rounded,
               ),
             ),
           ),
@@ -107,7 +78,7 @@ class AlbumBrowseCard extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 2),
             child: Text(
               subtitle,
-              maxLines: 2,
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 12,
@@ -135,7 +106,10 @@ class AlbumBrowseListTile extends StatelessWidget {
         '${album.artist ?? l10n.tr('unknown')} • ${album.numOfSongs} ${l10n.tr(album.numOfSongs == 1 ? 'songSingular' : 'songPlural')}';
 
     Future<List<SongModel>> fetchSongs() =>
-        context.read<LibraryBloc>().repository.getSongsByAlbum(album.id);
+        context.read<LibraryBloc>().repository.getSongsByAlbum(
+          album.id,
+          groupKey: album.getMap['group_key'] as String?,
+        );
 
     return InkWell(
       borderRadius: BorderRadius.circular(14),

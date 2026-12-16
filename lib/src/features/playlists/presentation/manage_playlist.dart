@@ -145,11 +145,11 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
         final filteredSongs = _filterSongs(allSongs);
 
         return PopScope(
-          canPop: _allowDiscardPop || !_hasUnsavedChanges || _isSaving,
+          canPop: _allowDiscardPop || (!_hasUnsavedChanges && !_isSaving),
           onPopInvokedWithResult: (didPop, _) {
-            if (!didPop && _hasUnsavedChanges && !_isSaving) {
-              _confirmDiscard();
-            }
+            if (didPop) return;
+            if (_isSaving) return;
+            if (_hasUnsavedChanges) _confirmDiscard();
           },
           child: ThemedScaffold(
             title: widget.playlist.playlist,

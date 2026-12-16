@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
@@ -23,8 +21,8 @@ class SettingsGroup extends StatelessWidget {
           child: Text(
             title,
             style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
               letterSpacing: 0.3,
               color: colorScheme.primary,
             ),
@@ -90,10 +88,7 @@ class SettingsRow extends StatelessWidget {
           if (value != null)
             ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: math.min(
-                  140,
-                  MediaQuery.sizeOf(context).width * 0.34,
-                ),
+                maxWidth: MediaQuery.sizeOf(context).width * 0.28,
               ),
               child: Text(
                 value!,
@@ -121,6 +116,7 @@ class SettingsRow extends StatelessWidget {
       onTap: onTap,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
       minVerticalPadding: 8,
+      minTileHeight: 48,
       leading: Container(
         width: 36,
         height: 36,

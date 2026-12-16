@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
@@ -34,11 +36,12 @@ void showSongOptionsSheet(
   }) {
     final fg = color ?? colorScheme.onSurface;
     return ListTile(
-      dense: true,
-      visualDensity: VisualDensity.compact,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
+      minTileHeight: 48,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
       minLeadingWidth: 24,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
       leading: Icon(icon, size: 19, color: fg),
       title: Text(
         label,
@@ -136,7 +139,20 @@ Future<void> shareSong(
 ) async {
   final songFile = XFile(songPath);
   final shareParams = ShareParams(files: [songFile], text: songName);
-  await SharePlus.instance.share(shareParams);
+  try {
+    await SharePlus.instance.share(shareParams);
+  } catch (error, stack) {
+    if (context.mounted) {
+      AppSnackBar.show(
+        context,
+        AppLocalizations.of(context).tr('shareFailed'),
+        isError: true,
+      );
+    }
+    unawaited(
+      ErrorLogger.instance.recordError(error, stack, context: 'ShareSong'),
+    );
+  }
 }
 
 Future<void> _enqueueWithConfirmation(
@@ -150,33 +166,16 @@ Future<void> _enqueueWithConfirmation(
     return;
   }
   final bloc = context.read<PlayerBloc>();
-  final beforeLength = bloc.state.playlist.length;
-  final completer = Completer<PlayerState>();
-  final sub = bloc.stream.listen((state) {
-    if (!completer.isCompleted &&
-        (state.playlist.length != beforeLength || state.errorMessage != null)) {
-      completer.complete(state);
-    }
-  });
-  try {
-    bloc.add(playNext ? PlayerAddToQueueNext(song) : PlayerAddToQueue(song));
-    final nextState = await completer.future.timeout(
-      const Duration(seconds: 2),
-      onTimeout: () => bloc.state,
-    );
-    if (!context.mounted) return;
-    if (nextState.errorMessage != null) {
-      return; // HomePage listener displays the error snackbar.
-    }
-    if (nextState.playlist.any((s) => s.id == song.id)) {
-      AppSnackBar.show(
-        context,
-        '${l10n.tr(playNext ? 'playingNext' : 'addedToQueue')}: ${song.title}',
-      );
-    }
-  } finally {
-    await sub.cancel();
+  final result = await bloc.enqueueSongs([song], next: playNext);
+  if (!context.mounted) return;
+  if (result.succeeded == 0) {
+    AppSnackBar.show(context, l10n.tr('queueBatchFailed'), isError: true);
+    return;
   }
+  AppSnackBar.show(
+    context,
+    '${l10n.tr(playNext ? 'playingNext' : 'addedToQueue')}: ${song.title}',
+  );
 }
 
 Future<void> _confirmAndDeleteSong(BuildContext context, SongModel song) async {
@@ -193,7 +192,11 @@ Future<void> _confirmAndDeleteSong(BuildContext context, SongModel song) async {
 
   try {
     final deleted = await sl<SongRepository>().deleteSong(song);
-    if (!context.mounted || !deleted) return;
+    if (!context.mounted) return;
+    if (!deleted) {
+      AppSnackBar.show(context, l10n.tr('couldNotDeleteSong'), isError: true);
+      return;
+    }
 
     context.read<PlayerBloc>().add(PlayerRemoveSongById(song.id));
     try {
@@ -207,13 +210,12 @@ Future<void> _confirmAndDeleteSong(BuildContext context, SongModel song) async {
       context.read<FavoritesBloc>().add(FetchFavorites());
     } catch (_) {}
     AppSnackBar.show(context, '${l10n.tr('deleted')} "${song.title}"');
-  } catch (e) {
+  } catch (error, stack) {
     if (context.mounted) {
-      AppSnackBar.show(
-        context,
-        '${l10n.tr('couldNotDeleteSong')}: $e',
-        isError: true,
-      );
+      AppSnackBar.show(context, l10n.tr('couldNotDeleteSong'), isError: true);
     }
+    unawaited(
+      ErrorLogger.instance.recordError(error, stack, context: 'DeleteSong'),
+    );
   }
 }

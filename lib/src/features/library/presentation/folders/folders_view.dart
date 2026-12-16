@@ -7,7 +7,6 @@ import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/app/navigation/app_router.dart';
 import 'package:meloplay/src/core/storage/app_storage.dart';
 import 'package:meloplay/src/core/storage/hive_box.dart';
-import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
 import 'package:meloplay/src/shared/presentation/songs/collection_actions.dart';
 import 'package:meloplay/src/core/design_system/widgets/empty_state_view.dart';
 import 'package:meloplay/src/shared/media/presentation/collections/library_section_bar.dart';
@@ -226,7 +225,7 @@ class _FoldersViewState extends State<FoldersView>
                     final songCountText =
                         '${folder.songs.length} ${l10n.tr(folder.songs.length == 1 ? 'songSingular' : 'songPlural')}';
                     return Material(
-                      color: ThemeColors.cardSurface(context),
+                      color: ThemeColors.surfaceSubtle(context),
                       borderRadius: BorderRadius.circular(16),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(16),
@@ -239,79 +238,17 @@ class _FoldersViewState extends State<FoldersView>
                           subtitle: songCountText,
                           fetchSongs: () async => folder.songs,
                         ),
-                        child: Container(
+                        child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
-                            vertical: 12,
-                          ),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: ThemeColors.borderColor(context),
-                            ),
+                            vertical: 8,
                           ),
                           child: Row(
                             children: [
-                              SizedBox(
-                                width: 50,
-                                height: 50,
-                                child: Stack(
-                                  children: [
-                                    if (folder.songs.isNotEmpty)
-                                      CachedArtwork(
-                                        id: folder.songs.first.albumId ?? 0,
-                                        type: ArtworkKind.album,
-                                        fallbackAudioId: folder.songs.first.id,
-                                        size: 48,
-                                        decodeSize: 128,
-                                        borderRadius: 12,
-                                        placeholderIcon: Icons.folder_rounded,
-                                      )
-                                    else
-                                      Container(
-                                        width: 48,
-                                        height: 48,
-                                        decoration: BoxDecoration(
-                                          color: colorScheme.primary.withValues(
-                                            alpha: 0.14,
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                        ),
-                                        child: Icon(
-                                          Icons.folder_rounded,
-                                          color: colorScheme.primary,
-                                          size: 24,
-                                        ),
-                                      ),
-                                    Positioned(
-                                      right: 0,
-                                      bottom: 0,
-                                      child: Container(
-                                        width: 20,
-                                        height: 20,
-                                        decoration: BoxDecoration(
-                                          color: colorScheme.primaryContainer,
-                                          borderRadius: BorderRadius.circular(
-                                            6,
-                                          ),
-                                          border: Border.all(
-                                            color: ThemeColors.cardSurface(
-                                              context,
-                                            ),
-                                            width: 1.5,
-                                          ),
-                                        ),
-                                        child: Icon(
-                                          Icons.folder_rounded,
-                                          size: 11,
-                                          color: colorScheme.onPrimaryContainer,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                              Icon(
+                                Icons.folder_outlined,
+                                size: 28,
+                                color: colorScheme.primary,
                               ),
                               const SizedBox(width: 14),
                               Expanded(

@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -18,6 +21,7 @@ class EqualizerPage extends StatefulWidget {
 }
 
 class _EqualizerPageState extends State<EqualizerPage> {
+  bool _resetting = false;
   @override
   void initState() {
     super.initState();
@@ -55,11 +59,15 @@ class _EqualizerPageState extends State<EqualizerPage> {
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<EqualizerCubit, EqualizerState>(
+      listenWhen: (previous, current) =>
+          current.status == EqualizerStatus.error &&
+          previous.status != EqualizerStatus.error,
       listener: (context, state) {
-        if (state.status == EqualizerStatus.error &&
-            state.errorMessage != null) {
-          AppSnackBar.show(context, state.errorMessage!, isError: true);
-        }
+        AppSnackBar.show(
+          context,
+          AppLocalizations.of(context).tr('equalizerError'),
+          isError: true,
+        );
       },
       builder: (context, state) {
         final isFlat =
@@ -72,14 +80,38 @@ class _EqualizerPageState extends State<EqualizerPage> {
               IconButton(
                 tooltip: AppLocalizations.of(context).tr('reset'),
                 icon: const Icon(Icons.refresh),
-                onPressed: state.enabled && !isFlat
-                    ? () {
-                        HapticFeedback.selectionClick();
-                        context.read<EqualizerCubit>().reset();
-                        AppSnackBar.show(
-                          context,
-                          AppLocalizations.of(context).tr('equalizerReset'),
-                        );
+                onPressed: state.enabled && !isFlat && !_resetting
+                    ? () async {
+                        final l10n = AppLocalizations.of(context);
+                        final cubit = context.read<EqualizerCubit>();
+                        unawaited(HapticFeedback.selectionClick());
+                        setState(() => _resetting = true);
+                        try {
+                          await cubit.reset();
+                          if (mounted) {
+                            AppSnackBar.show(
+                              this.context,
+                              l10n.tr('equalizerReset'),
+                            );
+                          }
+                        } catch (error, stack) {
+                          unawaited(
+                            ErrorLogger.instance.recordError(
+                              error,
+                              stack,
+                              context: 'EqualizerReset',
+                            ),
+                          );
+                          if (mounted) {
+                            AppSnackBar.show(
+                              this.context,
+                              l10n.tr('error'),
+                              isError: true,
+                            );
+                          }
+                        } finally {
+                          if (mounted) setState(() => _resetting = false);
+                        }
                       }
                     : null,
               ),
@@ -102,7 +134,7 @@ class _EqualizerPageState extends State<EqualizerPage> {
       return EmptyStateView(
         icon: Icons.equalizer_rounded,
         title: l10n.tr('equalizerUnavailable'),
-        subtitle: state.errorMessage ?? l10n.tr('equalizerUnavailableSub'),
+        subtitle: l10n.tr('equalizerUnavailableSub'),
         action: FilledButton.tonalIcon(
           onPressed: () => context.read<EqualizerCubit>().loadEqualizer(),
           icon: const Icon(Icons.refresh_rounded),
@@ -281,7 +313,7 @@ class _EqualizerPageState extends State<EqualizerPage> {
                           child: GestureDetector(
                             onDoubleTap: state.enabled
                                 ? () {
-                                    HapticFeedback.selectionClick();
+                                    unawaited(HapticFeedback.selectionClick());
                                     context.read<EqualizerCubit>().setBandGain(
                                       band.index,
                                       0.0,

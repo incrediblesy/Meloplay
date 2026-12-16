@@ -4,26 +4,28 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/features/playback/engine/music_player.dart';
 import 'package:meloplay/src/core/storage/app_storage.dart';
 import 'package:meloplay/src/core/storage/hive_box.dart';
 import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
+import 'package:meloplay/src/features/playback/engine/music_player.dart';
 
 class SeekBar extends StatefulWidget {
-  const SeekBar({super.key, this.player});
+  const SeekBar({super.key, this.player, this.compact = false});
 
-  /// Kept optional for backwards compatibility; state is driven by [PlayerBloc].
+  /// State and commands are provided by PlayerBloc.
   final MusicPlayer? player;
+  final bool compact;
 
   @override
   State<SeekBar> createState() => _SeekBarState();
 }
 
 class _SeekBarState extends State<SeekBar> {
-  double? _dragValueMs;
-  double? _pendingSeekMs;
-  Timer? _pendingSeekTimer;
+  double? _scrub;
+  double? _pending;
+  Timer? _pendingTimer;
   bool _showRemaining = false;
 
   @override
@@ -37,183 +39,170 @@ class _SeekBarState extends State<SeekBar> {
     }
   }
 
+  @override
+  void dispose() {
+    _pendingTimer?.cancel();
+    super.dispose();
+  }
+
   void _toggleRemaining() {
     HapticFeedback.selectionClick();
-    final next = !_showRemaining;
-    setState(() => _showRemaining = next);
+    setState(() => _showRemaining = !_showRemaining);
     if (sl.isRegistered<AppStorage>()) {
       unawaited(
-        sl<AppStorage>().setValue(HiveBox.seekBarShowRemainingKey, next),
+        sl<AppStorage>().setValue(
+          HiveBox.seekBarShowRemainingKey,
+          _showRemaining,
+        ),
       );
     }
   }
 
-  @override
-  void dispose() {
-    _pendingSeekTimer?.cancel();
-    super.dispose();
+  void _seek(double value) {
+    _pendingTimer?.cancel();
+    setState(() {
+      _scrub = null;
+      _pending = value;
+    });
+    context.read<PlayerBloc>().add(
+      PlayerSeek(Duration(milliseconds: value.round())),
+    );
+    _pendingTimer = Timer(const Duration(milliseconds: 450), () {
+      if (mounted) setState(() => _pending = null);
+    });
   }
 
-  String _format(Duration d) {
-    final safe = d.isNegative ? Duration.zero : d;
-    final hours = safe.inHours;
-    final mins = safe.inMinutes.remainder(60).toString().padLeft(2, '0');
-    final secs = safe.inSeconds.remainder(60).toString().padLeft(2, '0');
-    if (hours > 0) {
-      return '$hours:$mins:$secs';
-    }
-    return '$mins:$secs';
+  static String _format(Duration duration) {
+    final safe = duration.isNegative ? Duration.zero : duration;
+    final minutes = safe.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final seconds = safe.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return safe.inHours > 0
+        ? '${safe.inHours}:$minutes:$seconds'
+        : '$minutes:$seconds';
   }
 
   @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return RepaintBoundary(
-      child: BlocBuilder<PlayerBloc, PlayerState>(
-        buildWhen: (prev, curr) =>
-            prev.position != curr.position || prev.duration != curr.duration,
-        builder: (context, state) {
-          final duration = state.duration;
-          final position = state.position > duration
-              ? duration
-              : state.position;
-          final maxMs = duration.inMilliseconds.toDouble();
-          final liveMs = position.inMilliseconds.toDouble();
-          if (_pendingSeekMs != null &&
-              (liveMs - _pendingSeekMs!).abs() < 1200) {
-            _pendingSeekMs = null;
-            _pendingSeekTimer?.cancel();
-          }
-          final currentMs = _dragValueMs ?? _pendingSeekMs ?? liveMs;
-          final valueMs = maxMs > 0 ? currentMs.clamp(0.0, maxMs) : 0.0;
-          final displayPos = Duration(milliseconds: valueMs.round());
-          final isDragging = _dragValueMs != null;
-          final remaining = duration - displayPos;
-
-          return Stack(
-            clipBehavior: Clip.none,
-            alignment: Alignment.topCenter,
-            children: [
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SliderTheme(
-                    data: SliderTheme.of(context).copyWith(
-                      trackHeight: isDragging ? 5.0 : 3.5,
-                      activeTrackColor: colorScheme.primary,
-                      inactiveTrackColor: colorScheme.onSurface.withValues(
-                        alpha: 0.16,
-                      ),
-                      thumbColor: colorScheme.primary,
-                      thumbShape: RoundSliderThumbShape(
-                        enabledThumbRadius: isDragging ? 8.5 : 5.5,
-                      ),
-                      overlayShape: const RoundSliderOverlayShape(
-                        overlayRadius: 16,
-                      ),
-                    ),
-                    child: Slider(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      value: valueMs,
-                      min: 0,
-                      max: maxMs > 0 ? maxMs : 1.0,
-                      onChangeStart: maxMs > 0
-                          ? (value) {
-                              HapticFeedback.selectionClick();
-                              _pendingSeekTimer?.cancel();
-                              setState(() {
-                                _pendingSeekMs = null;
-                                _dragValueMs = value;
-                              });
-                            }
-                          : null,
-                      onChanged: maxMs > 0
-                          ? (value) {
-                              setState(() => _dragValueMs = value);
-                            }
-                          : null,
-                      onChangeEnd: maxMs > 0
-                          ? (value) {
-                              _pendingSeekTimer?.cancel();
-                              setState(() {
-                                _dragValueMs = null;
-                                _pendingSeekMs = value;
-                              });
-                              _pendingSeekTimer = Timer(
-                                const Duration(milliseconds: 450),
-                                () {
-                                  if (mounted && _pendingSeekMs != null) {
-                                    setState(() => _pendingSeekMs = null);
-                                  }
-                                },
-                              );
-                              context.read<PlayerBloc>().add(
-                                PlayerSeek(
-                                  Duration(milliseconds: value.toInt()),
-                                ),
-                              );
-                            }
-                          : null,
-                    ),
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: BlocListener<PlayerBloc, PlayerState>(
+      listenWhen: (previous, current) =>
+          previous.currentSong?.id != current.currentSong?.id ||
+          (_pending != null &&
+              previous.position != current.position &&
+              (current.position.inMilliseconds - _pending!).abs() < 1200),
+      listener: (_, _) {
+        _pendingTimer?.cancel();
+        setState(() {
+          _scrub = null;
+          _pending = null;
+        });
+      },
+      child:
+          BlocSelector<
+            PlayerBloc,
+            PlayerState,
+            ({Duration position, Duration duration})
+          >(
+            selector: (state) =>
+                (position: state.position, duration: state.duration),
+            builder: (context, progress) {
+              final theme = Theme.of(context);
+              final colors = theme.colorScheme;
+              final l10n = AppLocalizations.of(context);
+              final total = progress.duration.inMilliseconds.toDouble();
+              final seekable = total > 0;
+              final value = seekable
+                  ? (_scrub ??
+                            _pending ??
+                            progress.position.inMilliseconds.toDouble())
+                        .clamp(0.0, total)
+                        .toDouble()
+                  : 0.0;
+              final position = Duration(milliseconds: value.round());
+              final slider = SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: widget.compact ? 2 : 3.5,
+                  padding: widget.compact
+                      ? const EdgeInsets.symmetric(horizontal: AppSpacing.sm)
+                      : const EdgeInsets.fromLTRB(6, 0, 6, 16),
+                  activeTrackColor: widget.compact
+                      ? SliderTheme.of(context).activeTrackColor
+                      : colors.primary,
+                  inactiveTrackColor: widget.compact
+                      ? colors.outlineVariant
+                      : colors.onSurface.withValues(alpha: 0.16),
+                  thumbShape: widget.compact
+                      ? SliderComponentShape.noThumb
+                      : const RoundSliderThumbShape(enabledThumbRadius: 6),
+                  overlayShape: widget.compact
+                      ? SliderComponentShape.noOverlay
+                      : null,
+                ),
+                child: Semantics(
+                  label: l10n.tr('playbackProgress'),
+                  child: Slider(
+                    value: value,
+                    max: seekable ? total : 1,
+                    semanticFormatterCallback: (value) =>
+                        _format(Duration(milliseconds: value.round())),
+                    onChanged: seekable
+                        ? (value) => setState(() => _scrub = value)
+                        : null,
+                    onChangeEnd: seekable ? _seek : null,
                   ),
-                  const SizedBox(height: 4),
+                ),
+              );
+              if (widget.compact) return slider;
+              final timeStyle = theme.textTheme.labelMedium?.copyWith(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: colors.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              );
+              final endLabel = !seekable
+                  ? '--:--'
+                  : _showRemaining
+                  ? '-${_format(progress.duration - position)}'
+                  : _format(progress.duration);
+              return Stack(
+                children: [
+                  PositionedDirectional(
+                    start: 0,
+                    end: 0,
+                    top: 0,
+                    height: 48,
+                    child: slider,
+                  ),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    // Begin the time toggle below the track center at 16dp.
+                    padding: const EdgeInsets.fromLTRB(4, 19, 4, 0),
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        AnimatedDefaultTextStyle(
-                          duration: const Duration(milliseconds: 140),
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: isDragging
-                                ? FontWeight.w700
-                                : FontWeight.w600,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                            color: isDragging
-                                ? colorScheme.primary
-                                : colorScheme.onSurface.withValues(alpha: 0.65),
+                        Flexible(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 5),
+                            child: Text(_format(position), style: timeStyle),
                           ),
-                          child: Text(_format(displayPos)),
                         ),
-                        Semantics(
-                          button: true,
-                          label: AppLocalizations.of(context)
-                              .tr('toggleRemainingTime'),
-                          value: _showRemaining
-                              ? '-${_format(remaining)}'
-                              : _format(duration),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: maxMs > 0 ? _toggleRemaining : null,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(
-                                minWidth: 48,
-                                minHeight: 36,
-                              ),
-                              child: Align(
-                                alignment: Alignment.centerRight,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                  ),
-                                  child: Text(
-                                    maxMs <= 0
-                                        ? '--:--'
-                                        : (_showRemaining
-                                              ? '-${_format(remaining)}'
-                                              : _format(duration)),
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                      color: colorScheme.onSurface.withValues(
-                                        alpha: 0.65,
-                                      ),
-                                    ),
+                        Flexible(
+                          child: Semantics(
+                            button: true,
+                            label: l10n.tr('toggleRemainingTime'),
+                            child: InkWell(
+                              onTap: seekable ? _toggleRemaining : null,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minWidth: 48,
+                                  minHeight: 48,
+                                ),
+                                child: Align(
+                                  alignment: AlignmentDirectional.topEnd,
+                                  widthFactor: 1,
+                                  heightFactor: 1,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(top: 5),
+                                    child: Text(endLabel, style: timeStyle),
                                   ),
                                 ),
                               ),
@@ -224,39 +213,9 @@ class _SeekBarState extends State<SeekBar> {
                     ),
                   ),
                 ],
-              ),
-              Positioned(
-                top: -28,
-                child: IgnorePointer(
-                  child: AnimatedOpacity(
-                    opacity: isDragging ? 1.0 : 0.0,
-                    duration: const Duration(milliseconds: 140),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colorScheme.primary,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        _format(displayPos),
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                          color: colorScheme.onPrimary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
+              );
+            },
+          ),
+    ),
+  );
 }

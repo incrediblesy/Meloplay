@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
@@ -98,8 +99,18 @@ class _QueuePageState extends State<QueuePage> {
           prev.currentIndex != curr.currentIndex,
       builder: (context, state) {
         final playlist = state.playlist;
+        final occurrences = <int, int>{};
+        final keys = [
+          for (final song in playlist)
+            ValueKey(
+              'queue_${song.id}_${occurrences.update(song.id, (count) => count + 1, ifAbsent: () => 0)}',
+            ),
+        ];
 
         final l10n = AppLocalizations.of(context);
+        final listBottomPadding = EdgeInsets.only(
+          bottom: PlayerBottomAppBar.reservedExtent(context) + AppSpacing.md,
+        );
         final canFilter = playlist.length > _filterThreshold;
         final trimmedQuery = _filterQuery.trim().toLowerCase();
         final isFiltering = _showFilter && canFilter && trimmedQuery.isNotEmpty;
@@ -207,7 +218,7 @@ class _QueuePageState extends State<QueuePage> {
                                     title: l10n.tr('noMatchingSongs'),
                                   )
                                 : ListView.builder(
-                                    padding: const EdgeInsets.only(bottom: 100),
+                                    padding: listBottomPadding,
                                     physics: const BouncingScrollPhysics(),
                                     itemCount: filteredEntries.length,
                                     itemBuilder: (context, idx) {
@@ -238,7 +249,7 @@ class _QueuePageState extends State<QueuePage> {
                                   ))
                           : ReorderableListView.builder(
                               scrollController: _scrollController,
-                              padding: const EdgeInsets.only(bottom: 100),
+                              padding: listBottomPadding,
                               physics: const BouncingScrollPhysics(),
                               onReorderItem: (oldIndex, newIndex) {
                                 context.read<PlayerBloc>().add(
@@ -251,12 +262,8 @@ class _QueuePageState extends State<QueuePage> {
                               itemCount: playlist.length,
                               itemBuilder: (context, index) {
                                 final song = playlist[index];
-                                var occurrence = 0;
-                                for (var i = 0; i < index; i++) {
-                                  if (playlist[i].id == song.id) occurrence++;
-                                }
                                 return Semantics(
-                                  key: ValueKey('queue_${song.id}_$occurrence'),
+                                  key: keys[index],
                                   customSemanticsActions: {
                                     if (index > 0)
                                       CustomSemanticsAction(
@@ -292,16 +299,63 @@ class _QueuePageState extends State<QueuePage> {
                                         bloc.add(PlayerPlay());
                                       }
                                     },
-                                    removeFromQueue: () {
+                                    removeFromQueue: () async {
                                       final bloc = context.read<PlayerBloc>();
-                                      bloc.add(PlayerRemoveFromQueue(index));
-                                      AppSnackBar.show(
-                                        context,
-                                        l10n.tr('removedFromQueue'),
-                                        actionLabel: l10n.tr('undo'),
-                                        onAction: () =>
-                                            bloc.add(PlayerAddToQueue(song)),
-                                      );
+                                      final queueAfterRemoval =
+                                          List<SongModel>.of(playlist)
+                                            ..removeAt(index);
+                                      try {
+                                        await bloc.removeQueueOccurrence(index);
+                                        if (!context.mounted) return;
+                                        AppSnackBar.show(
+                                          context,
+                                          l10n.tr('removedFromQueue'),
+                                          actionLabel: l10n.tr('undo'),
+                                          onAction: () async {
+                                            try {
+                                              await bloc.restoreQueueOccurrence(
+                                                song: song,
+                                                originalIndex: index,
+                                                expectedQueue:
+                                                    queueAfterRemoval,
+                                              );
+                                            } catch (error, stack) {
+                                              if (context.mounted) {
+                                                AppSnackBar.show(
+                                                  context,
+                                                  l10n.tr(
+                                                    'undoQueueUnavailable',
+                                                  ),
+                                                  isError: true,
+                                                );
+                                              }
+                                              unawaited(
+                                                ErrorLogger.instance
+                                                    .recordError(
+                                                      error,
+                                                      stack,
+                                                      context: 'QueueUndo',
+                                                    ),
+                                              );
+                                            }
+                                          },
+                                        );
+                                      } catch (error, stack) {
+                                        if (context.mounted) {
+                                          AppSnackBar.show(
+                                            context,
+                                            l10n.tr('queueRemoveFailed'),
+                                            isError: true,
+                                          );
+                                        }
+                                        unawaited(
+                                          ErrorLogger.instance.recordError(
+                                            error,
+                                            stack,
+                                            context: 'QueueRemove',
+                                          ),
+                                        );
+                                      }
                                     },
                                   ),
                                 );

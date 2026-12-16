@@ -11,6 +11,13 @@ Widget _wrap(Widget child) => MaterialApp(
   home: Scaffold(body: Center(child: child)),
 );
 
+Future<void> _chooseFromOverflow(WidgetTester tester, String label) async {
+  await tester.tap(find.byTooltip('Options'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(label).last);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('exposes relevant lyric actions and invokes callbacks', (
     tester,
@@ -41,10 +48,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Share lyrics excerpt'));
-    await tester.tap(find.byTooltip('Reset to default source'));
-    await tester.tap(find.byTooltip('Search LRCLIB'));
-    await tester.tap(find.byTooltip('Attach / Paste .lrc'));
+    await _chooseFromOverflow(tester, 'Share lyrics excerpt');
+    await _chooseFromOverflow(tester, 'Reset to default source');
+    await _chooseFromOverflow(tester, 'Search LRCLIB');
+    await _chooseFromOverflow(tester, 'Attach / Paste .lrc');
 
     expect(shared, isTrue);
     expect(reset, isTrue);
@@ -52,6 +59,38 @@ void main() {
     expect(edited, isTrue);
     expect(find.text('-0.5s'), findsOneWidget);
     expect(find.text('+0.5s'), findsNWidgets(2));
+  });
+
+  testWidgets('keeps every inline control at a 48dp touch target', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrap(
+        PlayerLyricsActionBar(
+          sourceType: LyricsSourceType.embedded,
+          policy: OnlineLyricsPolicy.automatic,
+          hasLyrics: true,
+          centered: false,
+          offsetMs: 0,
+          offsetLabel: '0.0s',
+          onNudgeOffset: (_) {},
+          onCycleFontScale: () {},
+          onToggleAlignment: () {},
+          onShare: () {},
+          onResetOverride: () {},
+          onSearchOnline: () {},
+          onEdit: () {},
+          showOffsetControls: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (final tooltip in ['Lyrics text size', 'Lyrics alignment', 'Options']) {
+      final size = tester.getSize(find.byTooltip(tooltip));
+      expect(size.width, greaterThanOrEqualTo(48));
+      expect(size.height, greaterThanOrEqualTo(48));
+    }
   });
 
   testWidgets(
@@ -78,10 +117,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byTooltip('Share lyrics excerpt'), findsNothing);
-      expect(find.byTooltip('Reset to default source'), findsNothing);
-      expect(find.byTooltip('Search LRCLIB'), findsNothing);
-      expect(find.byTooltip('Attach / Paste .lrc'), findsOneWidget);
+      await tester.tap(find.byTooltip('Options'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Share lyrics excerpt'), findsNothing);
+      expect(find.text('Reset to default source'), findsNothing);
+      expect(find.text('Search LRCLIB'), findsNothing);
+      expect(find.text('Attach / Paste .lrc'), findsOneWidget);
     },
   );
 }

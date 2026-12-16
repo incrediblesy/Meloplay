@@ -4,15 +4,16 @@ import 'package:meloplay/src/features/library/presentation/collection_grid_metri
 
 void main() {
   group('CollectionGridMetrics', () {
-    test('uses three columns at phone and tablet widths', () {
+    test('uses available width and text scale for artwork columns', () {
       expect(CollectionGridMetrics.crossAxisCount(360), 3);
-      expect(CollectionGridMetrics.crossAxisCount(720), 3);
-      expect(CollectionGridMetrics.crossAxisCount(900), 4);
+      expect(CollectionGridMetrics.crossAxisCount(360, textScale: 2), 2);
+      expect(CollectionGridMetrics.crossAxisCount(720), 6);
+      expect(CollectionGridMetrics.crossAxisCount(900), 8);
     });
 
     test('uses compact genre tile columns and scales their height', () {
-      expect(CollectionGridMetrics.genreCrossAxisCount(360), 1);
-      expect(CollectionGridMetrics.genreCrossAxisCount(720), 2);
+      expect(CollectionGridMetrics.genreCrossAxisCount(360), 2);
+      expect(CollectionGridMetrics.genreCrossAxisCount(720), 5);
       expect(
         CollectionGridMetrics.genreTileExtent(2),
         greaterThan(CollectionGridMetrics.genreTileExtent(1)),
@@ -32,7 +33,7 @@ void main() {
 
       expect(normal, greaterThan(artworkWidth));
       expect(enlarged, greaterThan(normal));
-      expect(normal - artworkWidth, closeTo(83.0, 0.01));
+      expect(normal - artworkWidth, closeTo(68.0, 0.01));
     });
   });
 }

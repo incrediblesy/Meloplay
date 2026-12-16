@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Compact icon + label action button used inside the player utility dock.
+/// A secondary player action with a 48dp touch target and accessible label.
 class PlayerDockAction extends StatelessWidget {
   const PlayerDockAction({
     super.key,
@@ -18,42 +18,28 @@ class PlayerDockAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final fg = isActive
-        ? colorScheme.primary
-        : colorScheme.onSurface.withValues(alpha: 0.72);
-
+    final colors = Theme.of(context).colorScheme;
+    final foreground = isActive
+        ? colors.primary
+        : colors.onSurface.withValues(alpha: 0.72);
     return Semantics(
       button: true,
       selected: isActive,
       label: label,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () {
-          HapticFeedback.selectionClick();
-          onTap();
-        },
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, size: 20, color: fg),
-                const SizedBox(height: 3),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
-                    color: fg,
-                  ),
-                ),
-              ],
+      child: Tooltip(
+        message: label,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap();
+          },
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Align(
+              alignment: const Alignment(0, 0.7),
+              child: Icon(icon, size: 22, color: foreground),
             ),
           ),
         ),

@@ -162,10 +162,11 @@ class _ArtistsViewState extends State<ArtistsView>
           },
           child: LayoutBuilder(
             builder: (context, constraints) {
+              final textScaler = MediaQuery.textScalerOf(context);
               final crossAxisCount = CollectionGridMetrics.crossAxisCount(
                 constraints.maxWidth,
+                textScale: textScaler.scale(14) / 14,
               );
-              final textScaler = MediaQuery.textScalerOf(context);
               final cellWidth =
                   (constraints.maxWidth - 32 - 16 * (crossAxisCount - 1)) /
                   crossAxisCount;

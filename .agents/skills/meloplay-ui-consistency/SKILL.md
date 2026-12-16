@@ -9,11 +9,17 @@ description: >-
 
 # Meloplay UI & Design Consistency
 
+## Now Playing and Themes
+
+- Keep the order consistent across player styles: artwork or lyrics, track details, utility dock, seek line and timestamps, then playback buttons. Preserve safe-area clearance and 48dp touch targets.
+- Treat artwork presentation and background tint as separate choices. Solid mode keeps the Immersive artwork layout, and lyrics occupy the same stage without moving the controls.
+- Keep appearance previews aligned with the live player. In Themes, show editable accents only in Fixed mode and explain any fallback when artwork colors are unavailable.
+
 ## 1. Material UI & Theming
 - **Always import `package:material_ui/material_ui.dart`**: Never import `package:flutter/material.dart` in `lib/` or `test/`.
 - **Use `Theme.of(context)` & `ThemeColors`**: Never hardcode theme colors or read `Hive.box(...)` inside `build()`. Use `Theme.of(context).colorScheme` and `ThemeColors` helpers (`lib/src/core/design_system/theme/theme_colors.dart`) so screens react cleanly to `ThemeBloc` (Light, Dark, System, Pure Black AMOLED, Material You `dynamic_color`, Follow Now Playing, Custom Seed Color, `Inter` typography, and Accent presets).
 - **Deterministic color precedence**: `Material You` → `Follow Now Playing` (artwork seed) → `Custom seed color` → `Accent preset` (Violet default). Selecting a preset clears `customSeedColor`.
-- **Player background & AMOLED**: Honor `ThemeState.playerBackgroundSolid` in `PlayerPage` so pure-black AMOLED or solid surface mode is never overridden by ambient artwork gradients.
+- **Player background & AMOLED**: Honor `ThemeState.playerBackgroundSolid` in `PlayerPage` so pure-black AMOLED or solid surface mode is never overridden by artwork-derived tonal surfaces.
 - **Density & Motion**: `ThemeState.compactDensity` controls `ThemeData.visualDensity` while keeping `48×48dp` interactive hit bounds. `ThemeState.reducedMotion` is merged into `MediaQueryData.disableAnimations` at `MyApp` so every screen honors both OS and app reduced-motion settings without forcing animations on.
 - **Consistent Scaffolds**: Use `ThemedScaffold` (`lib/src/core/design_system/widgets/themed_scaffold.dart`) for standard pages and `SmartCollectionScaffold` (`lib/src/shared/media/presentation/collections/smart_collection_scaffold.dart`) for collection detail pages.
 
@@ -30,6 +36,9 @@ description: >-
 - **Resilient library states**: Differentiate permission denied, empty library, and refresh error (with retry) without pruning user data.
 - **Performance**: Use `CurrentSongScope` (`InheritedModel`), `RepaintBoundary` on high-frequency progress widgets, generation-guarded `ArtworkMemoryCache` with byte budget and expiring negative cache, and latest-query-wins `SearchBloc`.
 - Localize all user-facing strings via `AppLocalizations.of(context).tr('<key>')` across `en`, `ru`, `uz`, `es`. Keep `DeveloperCard` `'Shokh'` and `'Software Engineer'` untranslated.
+
+- **Library grids**: Use available content width, text scale, and grid spacing to compute columns. Keep album artwork square, artist artwork circular, and genre cells typography-led. Resolve an album's actions and details through its canonical group key when available.
+- **Sheet scroll ownership**: Let long-content sheets supply their own list through the shared sheet's scroll option. Keep short action and form content inside the shared sheet scroll view.
 
 ## 4. Verification
 - Check Light, Dark, Pure Black (AMOLED), and dynamic themes plus long-string locales (`ru`, `es`, `uz`) and scaled fonts.

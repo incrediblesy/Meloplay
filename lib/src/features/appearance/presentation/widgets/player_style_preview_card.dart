@@ -1,11 +1,9 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/features/appearance/bloc/theme/theme_bloc.dart';
 
-/// Pure, non-interactive vertical Now Playing phone-frame preview that visually
-/// differentiates Classic, Immersive, Minimal, and Vinyl layouts alongside
-/// the player's solid background and background intensity preferences.
 class PlayerStylePreviewCard extends StatelessWidget {
   const PlayerStylePreviewCard({super.key, required this.state});
 
@@ -13,27 +11,36 @@ class PlayerStylePreviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final l10n = AppLocalizations.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final scaffoldBg = Theme.of(context).scaffoldBackgroundColor;
-    final glowAlpha = state.playerBackgroundSolid
+    final style = state.playerStyle;
+    final fullBleed = style == PlayerStyle.immersive;
+    final tintedImmersive =
+        fullBleed &&
+        !state.playerBackgroundSolid &&
+        !ThemeColors.isAmoled(context);
+    final tint = state.playerBackgroundSolid || ThemeColors.isAmoled(context)
         ? 0.0
-        : (0.14 + state.playerBackgroundIntensity * 0.34).clamp(0.0, 0.50);
-
-    final isImmersive = state.playerStyle == PlayerStyle.immersive;
-    final isMinimal = state.playerStyle == PlayerStyle.minimal;
-    final isVinyl = state.playerStyle == PlayerStyle.vinyl;
-
-    final frameBg = (isMinimal && isDark)
-        ? Colors.black
-        : (state.playerBackgroundSolid
-              ? scaffoldBg
-              : Color.alphaBlend(
-                  colorScheme.primary.withValues(alpha: glowAlpha),
-                  scaffoldBg,
-                ));
-
+        : switch (style) {
+                PlayerStyle.minimal => 0.0,
+                PlayerStyle.immersive => 0.34,
+                _ => 0.18,
+              } *
+              state.playerBackgroundIntensity;
+    final artworkSize = switch (style) {
+      PlayerStyle.immersive => 118.0,
+      PlayerStyle.minimal => 84.0,
+      _ => 104.0,
+    };
+    final surface = tintedImmersive
+        ? Color.alphaBlend(
+            colors.primary.withValues(
+              alpha: (state.playerBackgroundIntensity * 0.30).clamp(0.0, 0.45),
+            ),
+            const Color(0xFF101014),
+          )
+        : theme.scaffoldBackgroundColor;
     return Semantics(
       label: l10n.tr('playerAppearance'),
       child: MediaQuery.withClampedTextScaling(
@@ -41,432 +48,231 @@ class PlayerStylePreviewCard extends StatelessWidget {
         child: Center(
           child: Container(
             width: 196,
-            height: 276,
+            height: 282,
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(
-                color: colorScheme.onSurface.withValues(alpha: 0.14),
-                width: 1.5,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.14),
-                  blurRadius: 18,
-                  offset: const Offset(0, 8),
-                ),
-              ],
+              color: surface,
+              gradient: !fullBleed && tint > 0
+                  ? LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color.alphaBlend(
+                          colors.primary.withValues(alpha: tint),
+                          theme.scaffoldBackgroundColor,
+                        ),
+                        theme.scaffoldBackgroundColor,
+                      ],
+                    )
+                  : null,
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              border: Border.all(color: colors.outlineVariant),
             ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(22.5),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: frameBg,
-                  gradient: (state.playerBackgroundSolid || isMinimal)
-                      ? null
-                      : LinearGradient(
+            child: Column(
+              children: [
+                if (!fullBleed)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                    child: _PreviewHeader(label: l10n.tr('nowPlaying')),
+                  ),
+                if (fullBleed)
+                  Expanded(
+                    child: Container(
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                           colors: [
-                            Color.alphaBlend(
-                              colorScheme.primary.withValues(alpha: glowAlpha),
-                              scaffoldBg,
-                            ),
-                            scaffoldBg,
+                            Color.alphaBlend(Colors.black54, colors.primary),
+                            colors.tertiary,
+                            surface,
                           ],
+                          stops: const [0, 0.55, 1],
                         ),
-                ),
-                child: Stack(
-                  children: [
-                    // Full-bleed edge-to-edge artwork stage for Immersive
-                    if (isImmersive) ...[
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        height: 176,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                colorScheme.primary.withValues(alpha: 0.72),
-                                colorScheme.tertiary.withValues(alpha: 0.58),
-                              ],
-                            ),
-                          ),
-                          child: Center(
+                      ),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          const Center(
                             child: Icon(
                               Icons.album_rounded,
-                              size: 64,
-                              color: colorScheme.onPrimary.withValues(
-                                alpha: 0.85,
-                              ),
+                              size: 44,
+                              color: Colors.white70,
                             ),
                           ),
-                        ),
-                      ),
-                      Positioned.fill(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Colors.black.withValues(alpha: 0.68),
-                                Colors.black.withValues(alpha: 0.28),
-                                Colors.transparent,
-                                scaffoldBg.withValues(alpha: 0.78),
-                                scaffoldBg,
-                              ],
-                              stops: const [0.0, 0.16, 0.34, 0.64, 0.80],
+                          Positioned(
+                            top: 12,
+                            left: 12,
+                            right: 12,
+                            child: _PreviewHeader(
+                              label: l10n.tr('nowPlaying'),
+                              color: Colors.white,
                             ),
                           ),
-                        ),
-                      ),
-                    ],
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-                      child: Column(
-                        children: [
-                          // Top bar handle
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Container(
-                                width: 20,
-                                height: 20,
-                                decoration: isImmersive
-                                    ? BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: Colors.black.withValues(
-                                          alpha: 0.32,
-                                        ),
-                                      )
-                                    : null,
-                                child: Icon(
-                                  Icons.keyboard_arrow_down_rounded,
-                                  size: 15,
-                                  color: isImmersive
-                                      ? Colors.white
-                                      : ThemeColors.onSurfaceMuted(context),
-                                ),
-                              ),
-                              Container(
-                                width: 24,
-                                height: 3,
-                                decoration: BoxDecoration(
-                                  color:
-                                      (isImmersive
-                                              ? Colors.white
-                                              : colorScheme.onSurface)
-                                          .withValues(
-                                            alpha: isImmersive ? 0.55 : 0.25,
-                                          ),
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
-                              ),
-                              Container(
-                                width: 20,
-                                height: 20,
-                                decoration: isImmersive
-                                    ? BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: Colors.black.withValues(
-                                          alpha: 0.32,
-                                        ),
-                                      )
-                                    : null,
-                                child: Icon(
-                                  Icons.auto_awesome_mosaic_outlined,
-                                  size: 11,
-                                  color: isImmersive
-                                      ? Colors.white
-                                      : ThemeColors.onSurfaceMuted(context),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const Spacer(),
-                          if (isVinyl)
-                            const _VinylPreviewArtwork()
-                          else if (!isImmersive)
-                            _SquarePreviewArtwork(isMinimal: isMinimal),
-                          const Spacer(),
-                          // Track title + artist + favorite
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      l10n.tr('previewTrackTitle'),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: colorScheme.onSurface,
-                                      ),
-                                    ),
-                                    Text(
-                                      l10n.tr('previewTrackArtist'),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 10.5,
-                                        color: ThemeColors.onSurfaceMuted(
-                                          context,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Icon(
-                                Icons.favorite_rounded,
-                                size: 14,
-                                color: colorScheme.primary,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          // Seek bar
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(2),
-                            child: LinearProgressIndicator(
-                              value: 0.42,
-                              minHeight: 2.5,
-                              backgroundColor: colorScheme.onSurface.withValues(
-                                alpha: 0.16,
-                              ),
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                colorScheme.primary,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          // Transport controls
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Icon(
-                                Icons.shuffle_rounded,
-                                size: 13,
-                                color: ThemeColors.onSurfaceMuted(context),
-                              ),
-                              Icon(
-                                Icons.skip_previous_rounded,
-                                size: 18,
-                                color: colorScheme.onSurface,
-                              ),
-                              Container(
-                                width: 30,
-                                height: 30,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: colorScheme.primary,
-                                ),
-                                child: Icon(
-                                  Icons.play_arrow_rounded,
-                                  size: 18,
-                                  color: colorScheme.onPrimary,
-                                ),
-                              ),
-                              Icon(
-                                Icons.skip_next_rounded,
-                                size: 18,
-                                color: colorScheme.onSurface,
-                              ),
-                              Icon(
-                                Icons.repeat_rounded,
-                                size: 13,
-                                color: ThemeColors.onSurfaceMuted(context),
-                              ),
-                            ],
-                          ),
-                          if (!isMinimal) ...[
-                            const SizedBox(height: 8),
-                            // Subtle utility dock pill
-                            Container(
-                              height: 18,
-                              decoration: BoxDecoration(
-                                color: ThemeColors.surfaceSubtle(context),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceEvenly,
-                                children: [
-                                  Icon(
-                                    Icons.lyrics_outlined,
-                                    size: 10,
-                                    color: ThemeColors.onSurfaceMuted(context),
-                                  ),
-                                  Icon(
-                                    Icons.speed_rounded,
-                                    size: 10,
-                                    color: ThemeColors.onSurfaceMuted(context),
-                                  ),
-                                  Icon(
-                                    Icons.equalizer_rounded,
-                                    size: 10,
-                                    color: colorScheme.primary,
-                                  ),
-                                  Icon(
-                                    Icons.bedtime_outlined,
-                                    size: 10,
-                                    color: ThemeColors.onSurfaceMuted(context),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
                         ],
                       ),
                     ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _VinylPreviewArtwork extends StatelessWidget {
-  const _VinylPreviewArtwork();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final scaffoldBg = theme.scaffoldBackgroundColor;
-    return SizedBox(
-      width: 108,
-      height: 108,
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.center,
-        children: [
-          Container(
-            width: 108,
-            height: 108,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: const RadialGradient(
-                colors: [
-                  Color(0xFF202026),
-                  Color(0xFF121216),
-                  Color(0xFF1A1A20),
-                  Color(0xFF0C0C10),
-                ],
-                stops: [0.0, 0.50, 0.78, 1.0],
-              ),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.16),
-                width: 1.2,
-              ),
-            ),
-            child: Center(
-              child: Container(
-                width: 60,
-                height: 60,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      colorScheme.primary.withValues(alpha: 0.75),
-                      colorScheme.tertiary.withValues(alpha: 0.55),
-                    ],
-                  ),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.22),
-                    width: 1,
-                  ),
-                ),
-                child: Center(
-                  child: Container(
-                    width: 16,
-                    height: 16,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: scaffoldBg,
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.35),
-                        width: 1.5,
+                  )
+                else
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Container(
+                        width: artworkSize,
+                        height: artworkSize,
+                        decoration: BoxDecoration(
+                          color: style == PlayerStyle.vinyl
+                              ? const Color(0xFF17171A)
+                              : colors.primaryContainer,
+                          borderRadius: BorderRadius.circular(
+                            style == PlayerStyle.vinyl
+                                ? artworkSize / 2
+                                : style == PlayerStyle.immersive
+                                ? 24
+                                : 20,
+                          ),
+                          boxShadow: style == PlayerStyle.minimal
+                              ? const []
+                              : [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.18),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                        ),
+                        child: Center(
+                          child: Icon(
+                            Icons.album_rounded,
+                            size: style == PlayerStyle.vinyl
+                                ? artworkSize * 0.58
+                                : 44,
+                            color: style == PlayerStyle.vinyl
+                                ? colors.primaryContainer
+                                : colors.onPrimaryContainer,
+                          ),
+                        ),
                       ),
                     ),
                   ),
+                const SizedBox(height: AppSpacing.xs),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              l10n.tr('previewTrackTitle'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelMedium,
+                            ),
+                            Text(
+                              l10n.tr('previewTrackArtist'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelSmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        Icons.favorite_rounded,
+                        size: 14,
+                        color: colors.primary,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+                const SizedBox(height: AppSpacing.smMd),
+                const _PreviewIcons([
+                  Icons.lyrics_outlined,
+                  Icons.speed_rounded,
+                  Icons.equalizer_rounded,
+                  Icons.bedtime_outlined,
+                  Icons.queue_music_rounded,
+                ]),
+                const SizedBox(height: AppSpacing.sm),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12),
+                  child: Column(
+                    children: [
+                      LinearProgressIndicator(value: 0.42, minHeight: 2),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text('1:24', style: TextStyle(fontSize: 9)),
+                          Text('3:20', style: TextStyle(fontSize: 9)),
+                        ],
+                      ),
+                      SizedBox(height: AppSpacing.smMd),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Icon(Icons.shuffle_rounded, size: 16),
+                      const Icon(Icons.skip_previous_rounded, size: 16),
+                      CircleAvatar(
+                        radius: 14,
+                        backgroundColor: colors.primary,
+                        foregroundColor: colors.onPrimary,
+                        child: const Icon(Icons.play_arrow_rounded, size: 18),
+                      ),
+                      const Icon(Icons.skip_next_rounded, size: 16),
+                      const Icon(Icons.repeat_rounded, size: 16),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.smMd),
+              ],
             ),
           ),
-          // Miniature tonearm
-          Positioned(
-            top: -2,
-            right: -2,
-            child: Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: colorScheme.primary,
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.5),
-                  width: 1,
-                ),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _SquarePreviewArtwork extends StatelessWidget {
-  const _SquarePreviewArtwork({required this.isMinimal});
+class _PreviewIcons extends StatelessWidget {
+  const _PreviewIcons(this.icons);
 
-  final bool isMinimal;
+  final List<IconData> icons;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-    return Container(
-      width: isMinimal ? 82 : 108,
-      height: isMinimal ? 82 : 108,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            colorScheme.primary.withValues(alpha: isMinimal ? 0.28 : 0.65),
-            colorScheme.tertiary.withValues(alpha: isMinimal ? 0.16 : 0.45),
-          ],
+  Widget build(BuildContext context) => Row(
+    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+    children: [for (final icon in icons) Icon(icon, size: 16)],
+  );
+}
+
+class _PreviewHeader extends StatelessWidget {
+  const _PreviewHeader({required this.label, this.color});
+
+  final String label;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    children: [
+      Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: color),
+      Flexible(
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color),
         ),
-        borderRadius: BorderRadius.circular(isMinimal ? 12 : 16),
-        border: isMinimal
-            ? Border.all(
-                color: colorScheme.onSurface.withValues(
-                  alpha: isDark ? 0.18 : 0.12,
-                ),
-                width: 1,
-              )
-            : null,
       ),
-      child: Icon(
-        Icons.music_note_rounded,
-        size: isMinimal ? 30 : 42,
-        color: colorScheme.onPrimary.withValues(alpha: 0.9),
-      ),
-    );
-  }
+      Icon(Icons.auto_awesome_mosaic_outlined, size: 16, color: color),
+    ],
+  );
 }

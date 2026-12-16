@@ -60,22 +60,14 @@ class AppRouter {
   ) {
     return PageRouteBuilder<dynamic>(
       settings: settings,
-      transitionDuration: const Duration(milliseconds: 260),
-      reverseTransitionDuration: const Duration(milliseconds: 220),
+      transitionDuration: const Duration(milliseconds: 180),
+      reverseTransitionDuration: const Duration(milliseconds: 150),
       pageBuilder: (context, animation, secondaryAnimation) => builder(context),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        final curveTween = CurveTween(curve: Curves.easeOutCubic);
+        if (MediaQuery.disableAnimationsOf(context)) return child;
         return FadeTransition(
-          opacity: animation.drive(curveTween),
-          child: SlideTransition(
-            position: animation.drive(
-              Tween<Offset>(
-                begin: const Offset(0.04, 0),
-                end: Offset.zero,
-              ).chain(curveTween),
-            ),
-            child: child,
-          ),
+          opacity: animation.drive(CurveTween(curve: Curves.easeOutCubic)),
+          child: child,
         );
       },
     );

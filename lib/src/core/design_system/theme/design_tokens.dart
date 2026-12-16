@@ -19,6 +19,8 @@ class AppRadius {
 
   static const double sm = 8;
   static const double md = 12;
+  static const double artwork = 10;
+  static const double artworkLarge = 12;
   static const double card = 14;
   static const double sheet = 18;
   static const double lg = 20;
@@ -41,7 +43,7 @@ class AppSizing {
   static const double listTileExtent = 66;
   static const double songListExtent = 68;
   static const double bottomBarClearance = 100;
-  static const double miniPlayerContentExtent = 72;
+  static const double miniPlayerContentExtent = 68;
   static const double iconSm = 18;
   static const double iconMd = 20;
   static const double iconLg = 22;

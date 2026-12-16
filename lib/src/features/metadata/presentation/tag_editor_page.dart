@@ -197,6 +197,21 @@ class _TagEditorPageState extends State<TagEditorPage> {
     }
   }
 
+  Widget _sectionLabel(BuildContext context, String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.3,
+          color: Theme.of(context).colorScheme.primary,
+        ),
+      ),
+    );
+  }
+
   InputDecoration _fieldDecoration(BuildContext context, String label) {
     final colorScheme = Theme.of(context).colorScheme;
     return InputDecoration(
@@ -236,11 +251,11 @@ class _TagEditorPageState extends State<TagEditorPage> {
     ].join(' • ');
 
     return PopScope(
-      canPop: _allowDiscardPop || !_hasChanges || _isSaving,
+      canPop: _allowDiscardPop || (!_hasChanges && !_isSaving),
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _hasChanges && !_isSaving) {
-          _confirmDiscard();
-        }
+        if (didPop) return;
+        if (_isSaving) return;
+        if (_hasChanges) _confirmDiscard();
       },
       child: ThemedScaffold(
         title: l10n.tr('editTags'),
@@ -358,6 +373,7 @@ class _TagEditorPageState extends State<TagEditorPage> {
               ),
             ],
             const SizedBox(height: 16),
+            _sectionLabel(context, l10n.tr('tagSectionTrack')),
             TextField(
               controller: _titleController,
               onChanged: (_) => setState(() {}),
@@ -388,7 +404,8 @@ class _TagEditorPageState extends State<TagEditorPage> {
                 l10n.tr('albumArtistLabel'),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 20),
+            _sectionLabel(context, l10n.tr('tagSectionClassification')),
             TextField(
               controller: _genreController,
               onChanged: (_) => setState(() {}),

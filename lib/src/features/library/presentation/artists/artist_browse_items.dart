@@ -18,7 +18,7 @@ class ArtistBrowseCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     final l10n = AppLocalizations.of(context);
     final countLabel = _artistSubtitle(artist, l10n);
 
@@ -40,47 +40,17 @@ class ArtistBrowseCard extends StatelessWidget {
         children: [
           AspectRatio(
             aspectRatio: 1,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: colorScheme.onSurface.withValues(
-                    alpha: isDark ? 0.14 : 0.08,
-                  ),
+            child: Hero(
+              tag: 'artist_art_${artist.id}_${artist.artist}',
+              child: ClipOval(
+                child: CachedArtwork(
+                  id: artist.id,
+                  type: ArtworkKind.artist,
+                  size: null,
+                  decodeSize: 384,
+                  borderRadius: 0,
+                  placeholderIcon: Icons.person_rounded,
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.36 : 0.10),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Hero(
-                    tag: 'artist_art_${artist.id}_${artist.artist}',
-                    child: ClipOval(
-                      child: CachedArtwork(
-                        id: artist.id,
-                        type: ArtworkKind.artist,
-                        size: null,
-                        decodeSize: 512,
-                        borderRadius: 0,
-                        placeholderIcon: Icons.person_rounded,
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    right: 4,
-                    bottom: 4,
-                    child: QuickPlayButton(
-                      iconSize: 18,
-                      onTap: () => playCollection(context, fetchSongs),
-                    ),
-                  ),
-                ],
               ),
             ),
           ),
@@ -100,7 +70,7 @@ class ArtistBrowseCard extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             countLabel,
-            maxLines: 2,
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: TextStyle(

@@ -1,23 +1,25 @@
+import 'dart:math' as math;
+
 import 'package:audio_service/audio_service.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/app/navigation/player_sheet_controller.dart';
-import 'package:meloplay/src/shared/media/library/media_library.dart';
-import 'package:meloplay/src/shared/presentation/player/seek_bar.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/features/appearance/bloc/theme/theme_bloc.dart';
 import 'package:meloplay/src/features/playback/presentation/widgets/player_artwork_stage.dart';
 import 'package:meloplay/src/features/playback/presentation/widgets/player_controls_row.dart';
 import 'package:meloplay/src/features/playback/presentation/widgets/player_top_header.dart';
 import 'package:meloplay/src/features/playback/presentation/widgets/player_track_header.dart';
-import 'package:meloplay/src/features/playback/presentation/widgets/player_up_next_pill.dart';
 import 'package:meloplay/src/features/playback/presentation/widgets/player_utility_dock.dart';
 import 'package:meloplay/src/features/playback/presentation/widgets/sleep_timer_indicator.dart';
+import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
+import 'package:meloplay/src/shared/presentation/player/seek_bar.dart';
 
 class PlayerLayout extends StatelessWidget {
   const PlayerLayout({
+    super.key,
     required this.mediaItem,
     required this.songModel,
     required this.screenHeight,
-    required this.ambientColor,
     required this.showLyrics,
     required this.isLandscape,
     required this.onToggleLyrics,
@@ -25,21 +27,23 @@ class PlayerLayout extends StatelessWidget {
     required this.onDragUpdate,
     required this.onDragEnd,
     required this.onDragCancel,
+    this.style = PlayerStyle.classic,
+    this.immersiveArtwork = false,
+    this.immersiveSurface,
     this.overArtwork = false,
-    this.minimal = false,
-    super.key,
   });
 
-  static const List<double> _speedOptions = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+  static const _speedOptions = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
   final MediaItem mediaItem;
   final SongModel? songModel;
   final double screenHeight;
-  final Color? ambientColor;
   final bool showLyrics;
   final bool isLandscape;
+  final PlayerStyle style;
+  final bool immersiveArtwork;
+  final Color? immersiveSurface;
   final bool overArtwork;
-  final bool minimal;
   final VoidCallback onToggleLyrics;
   final GestureDragStartCallback onDragStart;
   final GestureDragUpdateCallback onDragUpdate;
@@ -47,210 +51,201 @@ class PlayerLayout extends StatelessWidget {
   final GestureDragCancelCallback onDragCancel;
 
   @override
-  Widget build(BuildContext context) => isLandscape
-      ? _buildLandscapeLayout(context)
-      : _buildPortraitLayout(context);
-
-  Widget _buildPortraitLayout(BuildContext context) {
-    return Column(
-      children: [
-        _StaggeredSheetChrome(
-          revealStart: 0.05,
-          slideOffsetY: -10,
-          child: GestureDetector(
+  Widget build(BuildContext context) {
+    final header = GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onVerticalDragStart: onDragStart,
+      onVerticalDragUpdate: onDragUpdate,
+      onVerticalDragEnd: onDragEnd,
+      onVerticalDragCancel: onDragCancel,
+      child: Padding(
+        padding: EdgeInsets.only(top: MediaQuery.viewPaddingOf(context).top),
+        child: PlayerTopHeader(
+          mediaItem: mediaItem,
+          songModel: songModel,
+          compact: isLandscape,
+          overArtwork: overArtwork,
+        ),
+      ),
+    );
+    final artwork = PlayerArtworkStage(
+      mediaItem: mediaItem,
+      songModel: songModel,
+      showLyrics: showLyrics,
+      isLandscape: isLandscape,
+      style: style,
+      showCover: !immersiveArtwork,
+    );
+    final dismissibleArtwork = showLyrics || isLandscape
+        ? artwork
+        : GestureDetector(
             behavior: HitTestBehavior.translucent,
             onVerticalDragStart: onDragStart,
             onVerticalDragUpdate: onDragUpdate,
             onVerticalDragEnd: onDragEnd,
             onVerticalDragCancel: onDragCancel,
-            child: PlayerTopHeader(
-              mediaItem: mediaItem,
-              songModel: songModel,
-              showLyrics: showLyrics,
-              overArtwork: overArtwork,
-            ),
-          ),
+            child: artwork,
+          );
+    final metadata = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+      child: PlayerTrackHeader(mediaItem: mediaItem, songModel: songModel),
+    );
+    final groupArtworkAndMetadata =
+        !isLandscape && !immersiveArtwork && screenHeight >= 500;
+    final controls = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!groupArtworkAndMetadata) metadata,
+        const SizedBox(height: AppSpacing.md),
+        const SleepTimerIndicator(),
+        PlayerUtilityDock(
+          showLyrics: showLyrics,
+          speedOptions: _speedOptions,
+          onToggleLyrics: onToggleLyrics,
         ),
-        Expanded(
-          child: PlayerArtworkStage(
-            mediaItem: mediaItem,
-            songModel: songModel,
-            showLyrics: showLyrics,
-            isLandscape: false,
-            ambientColor: ambientColor,
-          ),
-        ),
-        Flexible(
-          flex: 0,
-          child: _StaggeredSheetChrome(
-            revealStart: 0.08,
-            slideOffsetY: 18,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: screenHeight * 0.62),
-              child: SingleChildScrollView(
-                physics: const ClampingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  0,
-                  AppSpacing.lg,
-                  14,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    AnimatedSize(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
-                      child: showLyrics
-                          ? const SizedBox.shrink()
-                          : Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                PlayerTrackHeader(
-                                  mediaItem: mediaItem,
-                                  songModel: songModel,
-                                ),
-                                const SizedBox(height: AppSpacing.smMd),
-                              ],
-                            ),
-                    ),
-                    const SeekBar(),
-                    const SizedBox(height: 14),
-                    const PlayerControlsRow(),
-                    const SleepTimerIndicator(),
-                    const SizedBox(height: 14),
-                    PlayerUtilityDock(
-                      mediaItem: mediaItem,
-                      songModel: songModel,
-                      showLyrics: showLyrics,
-                      speedOptions: _speedOptions,
-                      onToggleLyrics: onToggleLyrics,
-                      minimal: minimal,
-                    ),
-                    const PlayerUpNextPill(),
-                  ],
-                ),
-              ),
-            ),
-          ),
+        const SizedBox(height: AppSpacing.smMd),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+          child: Column(children: [SeekBar(), PlayerControlsRow()]),
         ),
       ],
     );
-  }
-
-  Widget _buildLandscapeLayout(BuildContext context) {
-    return Column(
-      children: [
-        GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onVerticalDragStart: onDragStart,
-          onVerticalDragUpdate: onDragUpdate,
-          onVerticalDragEnd: onDragEnd,
-          onVerticalDragCancel: onDragCancel,
-          child: PlayerTopHeader(
-            mediaItem: mediaItem,
-            songModel: songModel,
-            showLyrics: showLyrics,
-            compact: true,
-          ),
-        ),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.xs,
-              AppSpacing.lg,
-              AppSpacing.smMd,
-            ),
-            child: Row(
+    final paddedControls = SingleChildScrollView(
+      physics: const ClampingScrollPhysics(),
+      padding: EdgeInsets.only(
+        bottom: isLandscape ? AppSpacing.md : AppSpacing.lg,
+      ),
+      child: controls,
+    );
+    if (immersiveArtwork) {
+      return Column(
+        children: [
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                Expanded(
-                  flex: showLyrics ? 3 : 2,
-                  child: PlayerArtworkStage(
-                    mediaItem: mediaItem,
-                    songModel: songModel,
-                    showLyrics: showLyrics,
-                    isLandscape: true,
-                    ambientColor: ambientColor,
+                if (showLyrics)
+                  ColoredBox(
+                    color:
+                        immersiveSurface ??
+                        Theme.of(context).scaffoldBackgroundColor,
+                  )
+                else
+                  _ImmersiveArtwork(
+                    id: int.tryParse(mediaItem.id) ?? 0,
+                    surface:
+                        immersiveSurface ??
+                        Theme.of(context).scaffoldBackgroundColor,
                   ),
-                ),
-                const SizedBox(width: AppSpacing.lg),
-                Expanded(
-                  flex: 3,
-                  child: Center(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          PlayerTrackHeader(
-                            mediaItem: mediaItem,
-                            songModel: songModel,
-                          ),
-                          const SizedBox(height: 10),
-                          const SeekBar(),
-                          const SizedBox(height: 10),
-                          const PlayerControlsRow(),
-                          const SleepTimerIndicator(),
-                          const SizedBox(height: 10),
-                          PlayerUtilityDock(
-                            mediaItem: mediaItem,
-                            songModel: songModel,
-                            showLyrics: showLyrics,
-                            speedOptions: _speedOptions,
-                            onToggleLyrics: onToggleLyrics,
-                            minimal: minimal,
-                          ),
-                          const PlayerUpNextPill(),
-                        ],
-                      ),
-                    ),
-                  ),
+                Column(
+                  children: [
+                    header,
+                    Expanded(child: dismissibleArtwork),
+                  ],
                 ),
               ],
             ),
           ),
-        ),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: screenHeight * 0.65),
+            child: paddedControls,
+          ),
+        ],
+      );
+    }
+    return Column(
+      children: [
+        header,
+        if (isLandscape)
+          Expanded(
+            child: Row(
+              children: [
+                Expanded(child: dismissibleArtwork),
+                Expanded(flex: 2, child: Center(child: paddedControls)),
+              ],
+            ),
+          )
+        else ...[
+          if (groupArtworkAndMetadata)
+            Expanded(
+              child: Column(
+                children: [
+                  Flexible(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: math.min(
+                          MediaQuery.sizeOf(context).width +
+                              (style == PlayerStyle.immersive ? 4 : -32),
+                          switch (style) {
+                            PlayerStyle.minimal => 274.0,
+                            PlayerStyle.immersive => 404.0,
+                            _ => 364.0,
+                          },
+                        ),
+                      ),
+                      child: SizedBox.expand(child: dismissibleArtwork),
+                    ),
+                  ),
+                  metadata,
+                ],
+              ),
+            )
+          else
+            Expanded(child: dismissibleArtwork),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: screenHeight * 0.65),
+            child: paddedControls,
+          ),
+        ],
       ],
     );
   }
 }
 
-/// Staggers the reveal of [PlayerPage] chrome during the expandable sheet
-/// transition so the morphing artwork leads and controls glide smoothly in.
-class _StaggeredSheetChrome extends StatelessWidget {
-  const _StaggeredSheetChrome({
-    required this.revealStart,
-    required this.slideOffsetY,
-    required this.child,
-  });
+/// A single, full-width cover fades into the controls' surface.
+class _ImmersiveArtwork extends StatelessWidget {
+  const _ImmersiveArtwork({required this.id, required this.surface});
 
-  final double revealStart;
-  final double slideOffsetY;
-  final Widget child;
+  final int id;
+  final Color surface;
 
   @override
-  Widget build(BuildContext context) {
-    final controller = PlayerSheetScope.maybeOf(context);
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    if (controller == null || reduceMotion) return child;
-
-    return ValueListenableBuilder<double>(
-      valueListenable: controller.progress,
-      child: child,
-      builder: (_, progress, content) {
-        final span = (1.0 - revealStart).clamp(0.05, 1.0);
-        final localT = ((progress - revealStart) / span).clamp(0.0, 1.0);
-        final curved = Curves.easeOutCubic.transform(localT);
-        return Opacity(
-          opacity: curved,
-          child: Transform.translate(
-            offset: Offset(0, slideOffsetY * (1.0 - curved)),
-            child: content,
+  Widget build(BuildContext context) => IgnorePointer(
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        AnimatedSwitcher(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 150),
+          child: CachedArtwork(
+            key: ValueKey(id),
+            id: id,
+            type: ArtworkKind.audio,
+            size: null,
+            decodeSize: 720,
+            borderRadius: 0,
           ),
-        );
-      },
-    );
-  }
+        ),
+        AnimatedContainer(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 150),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.black.withValues(alpha: 0.68),
+                Colors.black.withValues(alpha: 0.05),
+                surface.withValues(alpha: 0.55),
+                surface,
+              ],
+              stops: const [0, 0.32, 0.72, 1],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }

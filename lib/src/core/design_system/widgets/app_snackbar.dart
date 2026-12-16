@@ -8,7 +8,7 @@ class AppSnackBar {
     BuildContext context,
     String message, {
     bool isError = false,
-    Duration duration = const Duration(seconds: 2),
+    Duration? duration,
     String? actionLabel,
     VoidCallback? onAction,
   }) {
@@ -46,7 +46,9 @@ class AppSnackBar {
             borderRadius: BorderRadius.circular(12),
           ),
           margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          duration: duration,
+          duration:
+              duration ??
+              Duration(seconds: isError || onAction != null ? 5 : 2),
         ),
       );
   }

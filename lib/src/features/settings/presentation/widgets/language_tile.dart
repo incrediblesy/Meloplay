@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 
 /// Selectable language option row for the Language picker bottom sheet.
 class LanguageTile extends StatelessWidget {
@@ -18,7 +19,9 @@ class LanguageTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListTile(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
       title: Text(
         label,
         style: TextStyle(

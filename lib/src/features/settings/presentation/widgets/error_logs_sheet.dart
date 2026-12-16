@@ -81,6 +81,14 @@ class _ErrorLogsSheetContentState extends State<ErrorLogsSheetContent> {
       if (!mounted) return;
       setState(() => _logText = '');
       AppSnackBar.show(context, AppLocalizations.of(context).tr('logsCleared'));
+    } catch (_) {
+      if (mounted) {
+        AppSnackBar.show(
+          context,
+          AppLocalizations.of(context).tr('logsClearFailed'),
+          isError: true,
+        );
+      }
     } finally {
       if (mounted) setState(() => _isBusy = false);
     }

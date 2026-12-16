@@ -8,6 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/app/di/service_locator.dart';
 import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/features/backup/data/backup_service.dart';
 import 'package:meloplay/src/core/updates/update_check_service.dart';
@@ -188,14 +189,17 @@ class _SettingsPageState extends State<SettingsPage>
       await SharePlus.instance.share(
         ShareParams(files: [XFile(file.path)], subject: 'meloplay_backup.json'),
       );
-    } catch (e) {
+    } catch (error, stack) {
       if (mounted) {
         AppSnackBar.show(
           context,
-          '${AppLocalizations.of(context).tr('backupExportFailed')}: $e',
+          AppLocalizations.of(context).tr('backupExportFailed'),
           isError: true,
         );
       }
+      unawaited(
+        ErrorLogger.instance.recordError(error, stack, context: 'ExportBackup'),
+      );
     } finally {
       if (mounted) setState(() => _isExportingBackup = false);
     }

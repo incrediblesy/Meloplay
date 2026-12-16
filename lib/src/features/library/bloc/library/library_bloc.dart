@@ -33,7 +33,7 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
       } catch (e, s) {
         debugPrintStack(label: e.toString(), stackTrace: s);
 
-        emit(state.copyWith(isLoading: false, error: e.toString()));
+        emit(state.copyWith(isLoading: false, error: 'libraryLoadFailed'));
       }
     });
 
@@ -57,7 +57,7 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
       } catch (e, s) {
         debugPrintStack(label: e.toString(), stackTrace: s);
 
-        emit(state.copyWith(isLoading: false, error: e.toString()));
+        emit(state.copyWith(isLoading: false, error: 'libraryLoadFailed'));
       }
     });
 
@@ -76,7 +76,7 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
       } catch (e, s) {
         debugPrintStack(label: e.toString(), stackTrace: s);
 
-        emit(state.copyWith(isLoading: false, error: e.toString()));
+        emit(state.copyWith(isLoading: false, error: 'libraryLoadFailed'));
       }
     });
 
@@ -95,7 +95,7 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
       } catch (e, s) {
         debugPrintStack(label: e.toString(), stackTrace: s);
 
-        emit(state.copyWith(isLoading: false, error: e.toString()));
+        emit(state.copyWith(isLoading: false, error: 'libraryLoadFailed'));
       }
     });
 
@@ -114,7 +114,7 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
       } catch (e, s) {
         debugPrintStack(label: e.toString(), stackTrace: s);
 
-        emit(state.copyWith(isLoading: false, error: e.toString()));
+        emit(state.copyWith(isLoading: false, error: 'libraryLoadFailed'));
       }
     });
   }

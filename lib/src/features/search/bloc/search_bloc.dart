@@ -4,6 +4,7 @@ import 'package:bloc/bloc.dart';
 // ignore: depend_on_referenced_packages
 import 'package:meta/meta.dart';
 
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 import 'package:meloplay/src/features/search/data/models/search_result.dart';
 import 'package:meloplay/src/features/search/data/repositories/search_repository.dart';
 
@@ -97,9 +98,16 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
         final result = await repository.search(query);
         if (generation != _generation || emit.isDone) return;
         emit(SearchLoaded(searchResult: result, query: query));
-      } catch (e) {
+      } catch (error, stack) {
         if (generation != _generation || emit.isDone) return;
-        emit(SearchError(message: 'Search failed: $e', query: query));
+        unawaited(
+          ErrorLogger.instance.recordError(
+            error,
+            stack,
+            context: 'LibrarySearch',
+          ),
+        );
+        emit(SearchError(query: query));
       }
     }, transformer: _debounceRestartable(debounceDuration));
   }

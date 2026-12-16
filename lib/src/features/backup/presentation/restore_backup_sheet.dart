@@ -1,3 +1,6 @@
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/core/design_system/widgets/sheets/app_dialog.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -153,22 +156,12 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
     try {
       if (mode == BackupRestoreMode.replace) {
         final l10n = AppLocalizations.of(context);
-        final confirmed = await showDialog<bool>(
+        final confirmed = await showAppConfirmDialog(
           context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: Text(l10n.tr('replaceBackup')),
-            content: Text(l10n.tr('replaceBackupConfirm')),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: Text(l10n.tr('cancel')),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: Text(l10n.tr('restore')),
-              ),
-            ],
-          ),
+          title: l10n.tr('replaceBackup'),
+          message: l10n.tr('replaceBackupConfirm'),
+          confirmLabel: l10n.tr('restore'),
+          isDestructive: true,
         );
         if (confirmed != true || !mounted) return;
       }
@@ -236,6 +229,12 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        OutlinedButton.icon(
+          onPressed: _isLoading ? null : _browseFile,
+          icon: const Icon(Icons.folder_open_rounded, size: 18),
+          label: Text(l10n.tr('browseFile')),
+        ),
+        const SizedBox(height: 10),
         TextField(
           controller: _controller,
           enabled: !_isLoading,
@@ -247,7 +246,9 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
           minLines: 3,
           decoration: InputDecoration(
             hintText: l10n.tr('restoreBackupHint'),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.card),
+            ),
             suffixIcon: IconButton(
               icon: const Icon(Icons.content_paste_rounded, size: 20),
               tooltip: l10n.tr('paste'),
@@ -290,7 +291,7 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.surfaceContainerHighest
                   .withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(AppRadius.md),
             ),
             child: Text(
               l10n.tr('backupPreviewSummary', {
@@ -305,12 +306,6 @@ class _RestoreBackupSheetContentState extends State<RestoreBackupSheetContent> {
             ),
           ),
         ],
-        const SizedBox(height: 10),
-        OutlinedButton.icon(
-          onPressed: _isLoading ? null : _browseFile,
-          icon: const Icon(Icons.folder_open_rounded, size: 18),
-          label: Text(l10n.tr('browseFile')),
-        ),
         const SizedBox(height: 10),
         FilledButton.icon(
           onPressed: canRestore ? _restore : null,

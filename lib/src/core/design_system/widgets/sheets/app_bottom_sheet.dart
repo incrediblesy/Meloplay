@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 
 /// Displays a consistent Material 3 modal bottom sheet with a drag handle,
 /// optional title/subtitle header, and safe-area padding.
@@ -10,6 +9,7 @@ Future<T?> showAppBottomSheet<T>({
   String? subtitle,
   Widget? trailing,
   bool isScrollControlled = true,
+  bool scrollContent = true,
   EdgeInsetsGeometry contentPadding = const EdgeInsets.fromLTRB(16, 10, 16, 16),
 }) {
   final colorScheme = Theme.of(context).colorScheme;
@@ -24,9 +24,8 @@ Future<T?> showAppBottomSheet<T>({
       maxHeight: MediaQuery.sizeOf(context).height * 0.9,
       maxWidth: 640,
     ),
-    shape: RoundedRectangleBorder(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-      side: BorderSide(color: ThemeColors.borderColor(context), width: 0.8),
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (sheetContext) {
       return SafeArea(
@@ -61,7 +60,7 @@ Future<T?> showAppBottomSheet<T>({
                           children: [
                             Text(
                               title,
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 17,
@@ -74,7 +73,7 @@ Future<T?> showAppBottomSheet<T>({
                               const SizedBox(height: 1.5),
                               Text(
                                 subtitle,
-                                maxLines: 1,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 12.5,
@@ -100,10 +99,15 @@ Future<T?> showAppBottomSheet<T>({
                 ),
               ],
               Flexible(
-                child: SingleChildScrollView(
-                  padding: contentPadding,
-                  child: builder(sheetContext),
-                ),
+                child: scrollContent
+                    ? SingleChildScrollView(
+                        padding: contentPadding,
+                        child: builder(sheetContext),
+                      )
+                    : Padding(
+                        padding: contentPadding,
+                        child: builder(sheetContext),
+                      ),
               ),
             ],
           ),

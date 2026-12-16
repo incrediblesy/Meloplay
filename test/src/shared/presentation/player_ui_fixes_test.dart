@@ -1,12 +1,14 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:just_audio/just_audio.dart' show LoopMode;
+import 'package:flutter_localizations/flutter_localizations.dart'
+    show GlobalWidgetsLocalizations;
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/app/navigation/player_sheet_controller.dart';
 import 'package:meloplay/src/app/navigation/show_player_sheet.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
 import 'package:meloplay/src/shared/media/presentation/collections/library_section_bar.dart';
 import 'package:meloplay/src/shared/presentation/player/player_bottom_app_bar.dart';
 import 'package:meloplay/src/shared/presentation/player/seek_bar.dart';
@@ -14,11 +16,39 @@ import 'package:meloplay/src/core/design_system/theme/app_theme_data.dart';
 import 'package:meloplay/src/core/design_system/theme/app_accent.dart';
 import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/features/playback/presentation/player_page.dart';
+import 'package:meloplay/src/features/lyrics/presentation/player_lyrics_view.dart';
 import 'package:meloplay/src/features/playback/presentation/widgets/player_artwork_stage.dart';
-import 'package:meloplay/src/features/playback/presentation/widgets/player_up_next_pill.dart';
+import 'package:meloplay/src/features/playback/presentation/widgets/player_controls_row.dart';
+import 'package:meloplay/src/features/playback/presentation/widgets/player_utility_dock.dart';
+import 'package:meloplay/src/features/playback/presentation/widgets/player_layout.dart';
 import 'package:meloplay/src/features/appearance/bloc/theme/theme_bloc.dart';
+import 'package:meloplay/src/features/equalizer/bloc/equalizer/equalizer_cubit.dart';
+import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
+import 'package:meloplay/src/features/library/data/repositories/library_repository.dart';
+import 'package:meloplay/src/features/library/presentation/genres/genres_view.dart';
+import 'package:meloplay/src/features/playlists/bloc/song/song_bloc.dart';
 
 import '../../../helpers/fake_storage.dart';
+
+class _GenreRepository implements LibraryRepository {
+  @override
+  Future<List<GenreModel>> getGenres() async => [
+    GenreModel({'_id': 1, 'name': 'Ambient', 'num_of_songs': 1}),
+    GenreModel({
+      '_id': 2,
+      'name': 'Post-industrial experimental rock',
+      'num_of_songs': 2,
+    }),
+  ];
+
+  @override
+  Future<List<SongModel>> getSongsByGenre(int genreId) async => [
+    _song(genreId, 'Track'),
+  ];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _FakePlayerBloc extends Bloc<PlayerEvent, PlayerState>
     implements PlayerBloc {
@@ -35,10 +65,33 @@ class _RecordingPlayerBloc extends Bloc<PlayerEvent, PlayerState>
 
   final List<PlayerEvent> events = <PlayerEvent>[];
 
+  void update(PlayerState state) => emit(state);
+
   @override
   void add(PlayerEvent event) {
     events.add(event);
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeSongBloc extends Bloc<SongEvent, SongState> implements SongBloc {
+  _FakeSongBloc() : super(SongInitial());
+
+  @override
+  bool isFavorite(String songId) => false;
+
+  @override
+  Stream<Set<String>> get favoritesStream => const Stream<Set<String>>.empty();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeEqualizerCubit extends Cubit<EqualizerState>
+    implements EqualizerCubit {
+  _FakeEqualizerCubit() : super(const EqualizerState());
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -54,6 +107,45 @@ SongModel _song(int id, String title) => SongModel({
 
 void main() {
   group('Player & Library UI regression tests', () {
+    testWidgets('genres use a typography-led grid without artwork', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final bloc = LibraryBloc(repository: _GenreRepository());
+      addTearDown(bloc.close);
+      await tester.pumpWidget(
+        BlocProvider.value(
+          value: bloc,
+          child: const MaterialApp(
+            localizationsDelegates: [AppLocalizations.delegate],
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: GenresView()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final first = find
+          .ancestor(of: find.text('Ambient'), matching: find.byType(InkWell))
+          .first;
+      final second = find
+          .ancestor(
+            of: find.text('Post-industrial experimental rock'),
+            matching: find.byType(InkWell),
+          )
+          .first;
+      expect(tester.getTopLeft(first).dy, tester.getTopLeft(second).dy);
+      expect(
+        tester.getTopLeft(second).dx,
+        greaterThan(tester.getTopLeft(first).dx),
+      );
+      expect(find.byType(SliverGrid), findsOneWidget);
+      expect(find.byType(CachedArtwork), findsNothing);
+    });
+
     testWidgets('SeekBar formats durations >= 1 hour as H:MM:SS', (
       tester,
     ) async {
@@ -81,66 +173,6 @@ void main() {
       expect(find.text('1:05:09'), findsAtLeastNWidgets(1));
       expect(find.text('1:15:03'), findsOneWidget);
     });
-
-    testWidgets(
-      'PlayerUpNextPill wraps to first song on last track when LoopMode.all',
-      (tester) async {
-        final playlist = [_song(1, 'Opening Track'), _song(2, 'Closing Track')];
-        final bloc = _FakePlayerBloc(
-          PlayerState(
-            playlist: playlist,
-            currentIndex: 1,
-            loopMode: LoopMode.all,
-            isShuffleEnabled: false,
-          ),
-        );
-        addTearDown(bloc.close);
-
-        await tester.pumpWidget(
-          BlocProvider<PlayerBloc>.value(
-            value: bloc,
-            child: const MaterialApp(
-              localizationsDelegates: [AppLocalizations.delegate],
-              supportedLocales: AppLocalizations.supportedLocales,
-              home: Scaffold(body: Center(child: PlayerUpNextPill())),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.text('Opening Track'), findsOneWidget);
-      },
-    );
-
-    testWidgets(
-      'PlayerUpNextPill shows Shuffle instead of sequential track when shuffle is on',
-      (tester) async {
-        final playlist = [_song(1, 'Track A'), _song(2, 'Track B')];
-        final bloc = _FakePlayerBloc(
-          PlayerState(
-            playlist: playlist,
-            currentIndex: 0,
-            isShuffleEnabled: true,
-          ),
-        );
-        addTearDown(bloc.close);
-
-        await tester.pumpWidget(
-          BlocProvider<PlayerBloc>.value(
-            value: bloc,
-            child: const MaterialApp(
-              localizationsDelegates: [AppLocalizations.delegate],
-              supportedLocales: AppLocalizations.supportedLocales,
-              home: Scaffold(body: Center(child: PlayerUpNextPill())),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.text('Shuffle'), findsOneWidget);
-        expect(find.text('Track B'), findsNothing);
-      },
-    );
 
     testWidgets(
       'LibrarySectionBar uses List/Grid view tooltip instead of Sort on toggle button',
@@ -182,14 +214,20 @@ void main() {
         ),
       );
       final themeBloc = ThemeBloc(storage: FakeAppStorage());
+      final songBloc = _FakeSongBloc();
+      final equalizerCubit = _FakeEqualizerCubit();
       addTearDown(playerBloc.close);
       addTearDown(themeBloc.close);
+      addTearDown(songBloc.close);
+      addTearDown(equalizerCubit.close);
 
       await tester.pumpWidget(
         MultiBlocProvider(
           providers: [
             BlocProvider<PlayerBloc>.value(value: playerBloc),
             BlocProvider<ThemeBloc>.value(value: themeBloc),
+            BlocProvider<SongBloc>.value(value: songBloc),
+            BlocProvider<EqualizerCubit>.value(value: equalizerCubit),
           ],
           child: const MaterialApp(
             localizationsDelegates: [AppLocalizations.delegate],
@@ -212,7 +250,7 @@ void main() {
 
       tester.view.physicalSize = const Size(320, 800);
       await tester.pumpAndSettle();
-      expect(find.byIcon(Icons.skip_previous_rounded), findsNothing);
+      expect(find.byIcon(Icons.skip_previous_rounded), findsOneWidget);
       expect(find.byIcon(Icons.skip_next_rounded), findsOneWidget);
       expect(find.byIcon(Icons.queue_music_rounded), findsNothing);
       semanticsHandle.dispose();
@@ -227,14 +265,20 @@ void main() {
         ),
       );
       final themeBloc = ThemeBloc(storage: FakeAppStorage());
+      final songBloc = _FakeSongBloc();
+      final equalizerCubit = _FakeEqualizerCubit();
       addTearDown(playerBloc.close);
       addTearDown(themeBloc.close);
+      addTearDown(songBloc.close);
+      addTearDown(equalizerCubit.close);
 
       await tester.pumpWidget(
         MultiBlocProvider(
           providers: [
             BlocProvider<PlayerBloc>.value(value: playerBloc),
             BlocProvider<ThemeBloc>.value(value: themeBloc),
+            BlocProvider<SongBloc>.value(value: songBloc),
+            BlocProvider<EqualizerCubit>.value(value: equalizerCubit),
           ],
           child: MaterialApp(
             theme: AppThemeData.build(
@@ -250,269 +294,393 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final bar = tester.widget<AnimatedContainer>(
-        find.byType(AnimatedContainer).first,
+      final bar = tester.widget<Material>(
+        find.byKey(const ValueKey('mini_player_surface')),
       );
-      final decoration = bar.decoration! as BoxDecoration;
-      expect(decoration.color, const Color(0xFF000000));
-      expect(decoration.boxShadow, isEmpty);
+      expect(bar.color, const Color(0xFF000000));
+      expect(bar.elevation, 0);
     });
 
-    testWidgets(
-      'InteractivePlayerSheetDrag holds smoothly in the middle without auto-opening',
-      (tester) async {
-        InteractivePlayerSheetDrag? activeDrag;
-        final bloc = _FakePlayerBloc(const PlayerState());
-        addTearDown(bloc.close);
-
-        await tester.pumpWidget(
-          BlocProvider<PlayerBloc>.value(
-            value: bloc,
-            child: MaterialApp(
-              localizationsDelegates: const [AppLocalizations.delegate],
-              supportedLocales: AppLocalizations.supportedLocales,
-              home: Scaffold(
-                body: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Builder(
-                    builder: (ctx) => GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onVerticalDragUpdate: (d) {
-                        final h = MediaQuery.sizeOf(ctx).height;
-                        activeDrag ??= InteractivePlayerSheetDrag.start(
-                          context: ctx,
-                          vsync: tester,
-                        );
-                        activeDrag!.update(-d.delta.dy / h);
-                      },
-                      onVerticalDragEnd: (_) {
-                        activeDrag?.finish(
-                          open: (activeDrag?.progress ?? 0) > 0.32,
-                        );
-                      },
-                      child: const SizedBox(
-                        width: 300,
-                        height: 60,
-                        child: Text('MiniBar'),
-                      ),
+    for (final reducedMotion in [false, true]) {
+      testWidgets(
+        'single player route supports rapid open and dismissal ($reducedMotion)',
+        (tester) async {
+          final bloc = _RecordingPlayerBloc(
+            const PlayerState(
+              currentSong: MediaItem(id: '1', title: 'Track'),
+            ),
+          );
+          final songs = _FakeSongBloc();
+          final eq = _FakeEqualizerCubit();
+          addTearDown(bloc.close);
+          addTearDown(songs.close);
+          addTearDown(eq.close);
+          await tester.pumpWidget(
+            MultiBlocProvider(
+              providers: [
+                BlocProvider<PlayerBloc>.value(value: bloc),
+                BlocProvider<SongBloc>.value(value: songs),
+                BlocProvider<EqualizerCubit>.value(value: eq),
+              ],
+              child: MaterialApp(
+                routes: {
+                  '/queue': (context) => Scaffold(
+                    body: TextButton(
+                      onPressed: () => showPlayerSheet(context),
+                      child: const Text('Return to player'),
                     ),
                   ),
+                },
+                localizationsDelegates: const [AppLocalizations.delegate],
+                supportedLocales: AppLocalizations.supportedLocales,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(disableAnimations: reducedMotion),
+                  child: child!,
                 ),
-              ),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        final gesture = await tester.startGesture(
-          tester.getCenter(find.text('MiniBar')),
-        );
-        // Drag up 300px on a 600px viewport -> 50% and hold!
-        await gesture.moveBy(const Offset(0, -20));
-        await tester.pump();
-        await gesture.moveBy(const Offset(0, -280));
-        await tester.pump(const Duration(milliseconds: 500));
-
-        expect(activeDrag, isNotNull);
-        expect(activeDrag!.progress, closeTo(0.5, 0.08));
-
-        // Drag back down 180px -> 20% and release (should glide back closed).
-        await gesture.moveBy(const Offset(0, 180));
-        await tester.pump();
-        expect(activeDrag!.progress, closeTo(0.2, 0.08));
-
-        await gesture.up();
-        await tester.pumpAndSettle();
-        expect(activeDrag!.progress, 0.0);
-      },
-    );
-
-    testWidgets(
-      'buildPlayerSheetFrame layers sourceOverlay in front of collapsing sheet and hides it when expanded',
-      (tester) async {
-        const sourceRect = Rect.fromLTWH(8, 520, 384, 62);
-        const sheetKey = ValueKey('sheet_child');
-        const overlayKey = ValueKey('mini_overlay');
-
-        Future<void> pumpAtProgress(double progress) async {
-          await tester.pumpWidget(
-            MaterialApp(
-              home: Builder(
-                builder: (ctx) => buildPlayerSheetFrame(
-                  context: ctx,
-                  progress: progress,
-                  sourceRect: sourceRect,
-                  sourceOverlay: const SizedBox.expand(key: overlayKey),
-                  child: const SizedBox.expand(key: sheetKey),
+                home: Scaffold(
+                  body: Builder(
+                    builder: (context) => TextButton(
+                      onPressed: () {
+                        showPlayerSheet(context);
+                        showPlayerSheet(context);
+                      },
+                      child: const Text('Open'),
+                    ),
+                  ),
+                  bottomNavigationBar: const PlayerBottomAppBar(),
                 ),
               ),
             ),
           );
-        }
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Open'));
+          await tester.pump();
+          final page = find.byType(PlayerPage, skipOffstage: false);
+          expect(page, findsOneWidget);
+          final route =
+              ModalRoute.of(tester.element(page))! as TransitionRoute<void>;
+          expect(
+            route.transitionDuration,
+            reducedMotion ? Duration.zero : const Duration(milliseconds: 180),
+          );
+          expect(
+            route.reverseTransitionDuration,
+            reducedMotion ? Duration.zero : const Duration(milliseconds: 150),
+          );
+          await tester.pumpAndSettle();
+          final playQueue = find.descendant(
+            of: page,
+            matching: find.byTooltip('Play Queue'),
+          );
+          debugPrint('Page count before queue tap: ${page.evaluate().length}');
+          debugPrint('Queue tooltip count: ${playQueue.evaluate().length}');
+          await tester.tap(playQueue);
+          await tester.pumpAndSettle();
+          expect(ModalRoute.isCurrentOf(tester.element(page)), isFalse);
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          expect(ModalRoute.isCurrentOf(tester.element(page)), isTrue);
+          await tester.tap(playQueue);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Return to player'));
+          await tester.pumpAndSettle();
+          expect(page, findsOneWidget);
+          expect(ModalRoute.isCurrentOf(tester.element(page)), isTrue);
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          expect(page, findsNothing);
 
-        await pumpAtProgress(0.15);
-        expect(find.byKey(sheetKey), findsOneWidget);
-        expect(find.byKey(overlayKey), findsOneWidget);
-
-        // Verify the overlay is painted AFTER (on top of) the shrinking sheet
-        // inside the expanding ClipRRect container.
-        final innerStack = tester.widget<Stack>(
-          find.descendant(
-            of: find.byType(ClipRRect),
-            matching: find.byType(Stack),
-          ),
-        );
-        expect(innerStack.children.length, 2);
-
-        // Fully expanded: overlay is omitted so the full player is unobstructed.
-        await pumpAtProgress(1.0);
-        expect(find.byKey(sheetKey), findsOneWidget);
-        expect(find.byKey(overlayKey), findsNothing);
-      },
-    );
-
-    testWidgets(
-      'PlayerSheetRoute opens and collapses cleanly while syncing PlayerSheetController',
-      (tester) async {
-        final controller = PlayerSheetController();
-        addTearDown(controller.dispose);
-        final bloc = _FakePlayerBloc(const PlayerState());
-        addTearDown(bloc.close);
-
-        await tester.pumpWidget(
-          PlayerSheetScope(
-            controller: controller,
-            child: BlocProvider<PlayerBloc>.value(
-              value: bloc,
-              child: MaterialApp(
-                localizationsDelegates: const [AppLocalizations.delegate],
-                supportedLocales: AppLocalizations.supportedLocales,
-                home: Scaffold(
-                  body: Builder(
-                    builder: (ctx) => ElevatedButton(
-                      onPressed: () => showPlayerSheet(
-                        ctx,
-                        sourceRect: const Rect.fromLTWH(8, 520, 384, 62),
-                      ),
-                      child: const Text('OpenPlayer'),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-
-        await tester.pumpAndSettle();
-        expect(controller.progress.value, 0.0);
-        await tester.tap(find.text('OpenPlayer'));
-        // Allow the time-based open animation to settle (PlayerPage renders a
-        // spinner when currentSong is null, so pump bounded frames rather than
-        // settle).
-        for (var i = 0; i < 40; i++) {
-          await tester.pump(const Duration(milliseconds: 20));
-        }
-        expect(controller.progress.value, closeTo(1.0, 0.01));
-
-        // Pop the route via Navigator and verify the collapse settles to 0.0.
-        final nav = tester.state<NavigatorState>(find.byType(Navigator));
-        nav.pop();
-        for (var i = 0; i < 40; i++) {
-          await tester.pump(const Duration(milliseconds: 20));
-        }
-        expect(controller.progress.value, 0.0);
-        expect(nav.userGestureInProgress, isFalse);
-        expect(find.text('OpenPlayer'), findsOneWidget);
-
-        // Re-open, drag down to dismiss, and attempt startDrag mid-pop to
-        // verify the route finalizes cleanly and never freezes Navigator.
-        await tester.tap(find.text('OpenPlayer'));
-        for (var i = 0; i < 40; i++) {
-          await tester.pump(const Duration(milliseconds: 20));
-        }
-        final route = PlayerSheetRoute.of(
-          tester.element(find.byType(PlayerPage)),
-        )!;
-        route.startDrag();
-        expect(nav.userGestureInProgress, isTrue);
-        route.updateDrag(-0.45);
-        await tester.pump();
-        // Drag fully to the bottom edge (value would hit 0.0 without the clamp,
-        // which previously left the route un-finalized and froze the screen).
-        route.updateDrag(-5.0);
-        await tester.pump();
-        expect(route.animation!.value, greaterThan(0.0));
-        route.endDrag(open: false, velocityPxPerSec: 600);
-        // Simulate accidental touch/drag while already dismissing.
-        route.startDrag();
-        for (var i = 0; i < 40; i++) {
-          await tester.pump(const Duration(milliseconds: 20));
-        }
-        expect(controller.progress.value, 0.0);
-        expect(nav.userGestureInProgress, isFalse);
-        expect(find.byType(PlayerPage), findsNothing);
-        expect(find.text('OpenPlayer'), findsOneWidget);
-
-        // Verify no ModalBarrier was left behind by tapping OpenPlayer again.
-        await tester.tap(find.text('OpenPlayer'));
-        for (var i = 0; i < 40; i++) {
-          await tester.pump(const Duration(milliseconds: 20));
-        }
-        expect(find.byType(PlayerPage), findsOneWidget);
-      },
-    );
+          await tester.fling(find.text('Track'), const Offset(0, -100), 600);
+          await tester.pumpAndSettle();
+          expect(page, findsOneWidget);
+          await tester.fling(
+            find.byTooltip('Close'),
+            const Offset(0, 100),
+            600,
+          );
+          await tester.pumpAndSettle();
+          expect(page, findsNothing);
+          expect(find.text('Open'), findsOneWidget);
+        },
+      );
+    }
 
     testWidgets(
-      'PlayerSheetRoute keeps decorative tickers paused until fully open',
+      'mini-player commands, seek and track updates keep its bounds',
       (tester) async {
-        final controller = PlayerSheetController();
-        addTearDown(controller.dispose);
-        final bloc = _FakePlayerBloc(const PlayerState());
+        final bloc = _RecordingPlayerBloc(
+          const PlayerState(
+            currentSong: MediaItem(id: '1', title: 'First'),
+            duration: Duration(seconds: 100),
+          ),
+        );
         addTearDown(bloc.close);
-
         await tester.pumpWidget(
-          PlayerSheetScope(
-            controller: controller,
-            child: BlocProvider<PlayerBloc>.value(
-              value: bloc,
-              child: MaterialApp(
-                localizationsDelegates: const [AppLocalizations.delegate],
-                supportedLocales: AppLocalizations.supportedLocales,
-                home: Scaffold(
-                  body: Builder(
-                    builder: (ctx) => ElevatedButton(
-                      onPressed: () => showPlayerSheet(
-                        ctx,
-                        sourceRect: const Rect.fromLTWH(8, 520, 384, 62),
-                      ),
-                      child: const Text('OpenPlayer'),
-                    ),
-                  ),
-                ),
-              ),
+          BlocProvider<PlayerBloc>.value(
+            value: bloc,
+            child: const MaterialApp(
+              localizationsDelegates: [AppLocalizations.delegate],
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(bottomNavigationBar: PlayerBottomAppBar()),
             ),
           ),
         );
         await tester.pumpAndSettle();
+        final bar = find.byKey(const ValueKey('mini_player_surface'));
+        final bounds = tester.getRect(bar);
+        await tester.tap(find.byTooltip('Play'));
+        await tester.tap(find.byTooltip('Previous'));
+        await tester.tap(find.byTooltip('Next'));
+        await tester.tapAt(tester.getCenter(find.byType(Slider)));
+        expect(bloc.events.whereType<PlayerPlay>(), hasLength(1));
+        expect(bloc.events.whereType<PlayerPrevious>(), hasLength(1));
+        expect(bloc.events.whereType<PlayerNext>(), hasLength(1));
+        expect(bloc.events.whereType<PlayerSeek>(), hasLength(1));
 
-        TickerMode sheetTicker() => tester.widget<TickerMode>(
-          find
-              .ancestor(
-                of: find.byType(PlayerPage),
-                matching: find.byType(TickerMode),
-              )
-              .first,
+        bloc.update(
+          bloc.state.copyWith(
+            currentSong: const MediaItem(id: '2', title: 'Second'),
+            isPlaying: true,
+          ),
         );
-
-        await tester.tap(find.text('OpenPlayer'));
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 80));
-        expect(sheetTicker().enabled, isFalse);
+        expect(find.text('First'), findsNothing);
+        expect(find.text('Second'), findsOneWidget);
+        bloc.update(
+          bloc.state.copyWith(
+            currentSong: const MediaItem(id: '2', title: 'Edited title'),
+          ),
+        );
+        await tester.pump();
+        expect(find.text('Edited title'), findsOneWidget);
+        expect(tester.getRect(bar), bounds);
+        final coverFinder = find.byKey(const ValueKey(2));
+        final cover = tester.widget<CachedArtwork>(coverFinder);
+        bloc.update(bloc.state.copyWith(position: const Duration(seconds: 12)));
+        await tester.pump();
+        expect(tester.widget<CachedArtwork>(coverFinder), same(cover));
+        await tester.tap(find.byTooltip('Pause'));
+        expect(bloc.events.whereType<PlayerPause>(), hasLength(1));
+      },
+    );
 
-        for (var i = 0; i < 40; i++) {
-          await tester.pump(const Duration(milliseconds: 20));
+    testWidgets(
+      'all styles share controls in four locales and responsive themes',
+      (tester) async {
+        final bloc = _RecordingPlayerBloc(
+          PlayerState(
+            currentSong: const MediaItem(
+              id: '1',
+              title: 'A track title long enough to overflow on a small device',
+              album: 'An album title long enough to overflow on a small device',
+              artist: 'A very long artist credit for the new player',
+            ),
+            playlist: [_song(1, 'Track')],
+            duration: const Duration(minutes: 3),
+          ),
+        );
+        final eq = _FakeEqualizerCubit();
+        final songs = _FakeSongBloc();
+        final theme = ThemeBloc(storage: FakeAppStorage());
+        addTearDown(bloc.close);
+        addTearDown(eq.close);
+        addTearDown(songs.close);
+        addTearDown(theme.close);
+        tester.view.devicePixelRatio = 1;
+        tester.view.viewPadding = const FakeViewPadding(top: 48, bottom: 24);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetViewPadding);
+        addTearDown(tester.view.resetPhysicalSize);
+
+        for (final (language, brightness, amoled) in [
+          ('en', Brightness.light, false),
+          ('ru', Brightness.dark, false),
+          ('uz', Brightness.dark, true),
+          ('es', Brightness.light, false),
+        ]) {
+          for (final size in [
+            const Size(320, 480),
+            const Size(390, 844),
+            const Size(280, 420),
+            const Size(480, 280),
+            const Size(680, 320),
+          ]) {
+            tester.view.physicalSize = size;
+            await tester.pumpWidget(
+              MultiBlocProvider(
+                providers: [
+                  BlocProvider<PlayerBloc>.value(value: bloc),
+                  BlocProvider<ThemeBloc>.value(value: theme),
+                  BlocProvider<SongBloc>.value(value: songs),
+                  BlocProvider<EqualizerCubit>.value(value: eq),
+                ],
+                child: MaterialApp(
+                  locale: Locale(language),
+                  localizationsDelegates: const [
+                    AppLocalizations.delegate,
+                    GlobalMaterialLocalizations.delegate,
+                    GlobalWidgetsLocalizations.delegate,
+                    AppLocalizations.fallbackCupertinoDelegate,
+                  ],
+                  supportedLocales: AppLocalizations.supportedLocales,
+                  theme: AppThemeData.build(
+                    accent: AppAccents.violet,
+                    brightness: brightness,
+                    amoledBlack: amoled,
+                    dynamicColorScheme: language == 'es'
+                        ? ColorScheme.fromSeed(seedColor: Colors.teal)
+                        : null,
+                  ),
+                  builder: (context, child) => MediaQuery(
+                    data: MediaQuery.of(context).copyWith(
+                      disableAnimations: true,
+                      textScaler: const TextScaler.linear(1.7),
+                      padding: const EdgeInsets.only(bottom: 24),
+                    ),
+                    child: child!,
+                  ),
+                  home: const PlayerPage(),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            for (final style in PlayerStyle.values) {
+              theme.add(ChangePlayerStyle(style));
+              await tester.pumpAndSettle();
+              expect(
+                tester
+                    .widget<PlayerArtworkStage>(find.byType(PlayerArtworkStage))
+                    .style,
+                style,
+              );
+              expect(find.byType(SeekBar), findsOneWidget);
+              expect(find.byIcon(Icons.skip_previous_rounded), findsOneWidget);
+              expect(find.byIcon(Icons.skip_next_rounded), findsOneWidget);
+              expect(find.byIcon(Icons.lyrics_outlined), findsOneWidget);
+              final immersiveLayout = tester
+                  .widget<PlayerLayout>(find.byType(PlayerLayout))
+                  .immersiveArtwork;
+              final cover = immersiveLayout
+                  ? find.byType(CachedArtwork)
+                  : find.descendant(
+                      of: find.byType(PlayerArtworkStage),
+                      matching: find.byType(CachedArtwork),
+                    );
+              final rect = tester.getRect(cover);
+              if (immersiveLayout) {
+                expect(rect.top, 0);
+                expect(
+                  tester
+                      .getTopLeft(
+                        find.byIcon(Icons.keyboard_arrow_down_rounded),
+                      )
+                      .dy,
+                  greaterThanOrEqualTo(48),
+                );
+                expect(find.byIcon(Icons.lyrics_outlined), findsOneWidget);
+                expect(find.text('lyrics'), findsNothing);
+                expect(
+                  tester.getTopLeft(find.byType(PlayerUtilityDock)).dy,
+                  lessThan(tester.getTopLeft(find.byType(SeekBar)).dy),
+                );
+                expect(
+                  tester.getTopLeft(find.byType(SeekBar)).dy,
+                  lessThan(
+                    tester.getTopLeft(find.byType(PlayerControlsRow)).dy,
+                  ),
+                );
+                if (size == const Size(320, 480)) {
+                  final dockRect = tester.getRect(
+                    find.byType(PlayerUtilityDock),
+                  );
+                  final seekRect = tester.getRect(find.byType(SeekBar));
+                  final controlsRect = tester.getRect(
+                    find.byType(PlayerControlsRow),
+                  );
+                  final lyricsRect = tester.getRect(
+                    find.byIcon(Icons.lyrics_outlined),
+                  );
+                  final sliderRect = tester.getRect(
+                    find.descendant(
+                      of: find.byType(SeekBar),
+                      matching: find.byType(Slider),
+                    ),
+                  );
+                  expect(seekRect.top - dockRect.bottom, closeTo(12, 0.1));
+                  expect(
+                    controlsRect.top - seekRect.bottom,
+                    lessThanOrEqualTo(3),
+                  );
+                  expect(
+                    sliderRect.center.dy - 8 - lyricsRect.bottom,
+                    lessThanOrEqualTo(38),
+                  );
+                  expect(
+                    tester.getRect(find.text('03:00')).top -
+                        (sliderRect.center.dy - 8),
+                    closeTo(8, 1),
+                  );
+                  expect(480 - controlsRect.bottom, greaterThanOrEqualTo(16));
+                }
+                final overlay = tester
+                    .widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+                      find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
+                    );
+                expect(overlay.value.systemNavigationBarColor, isNotNull);
+              }
+              if (language == 'en' &&
+                  (size == const Size(320, 480) ||
+                      size == const Size(390, 844))) {
+                final dockTop = tester
+                    .getTopLeft(find.byType(PlayerUtilityDock))
+                    .dy;
+                final seekTop = tester.getTopLeft(find.byType(SeekBar)).dy;
+                final controlsTop = tester
+                    .getTopLeft(find.byType(PlayerControlsRow))
+                    .dy;
+                final artworkRect = tester.getRect(
+                  find.byType(PlayerArtworkStage),
+                );
+                await tester.tap(find.byIcon(Icons.lyrics_outlined));
+                await tester.pump(const Duration(milliseconds: 100));
+                expect(find.byType(PlayerLyricsView), findsOneWidget);
+                expect(cover, findsNothing);
+                expect(
+                  tester.getTopLeft(find.byType(PlayerUtilityDock)).dy,
+                  dockTop,
+                );
+                expect(tester.getTopLeft(find.byType(SeekBar)).dy, seekTop);
+                expect(
+                  tester.getTopLeft(find.byType(PlayerControlsRow)).dy,
+                  controlsTop,
+                );
+                expect(
+                  tester.getRect(find.byType(PlayerArtworkStage)),
+                  artworkRect,
+                );
+                expect(find.byIcon(Icons.lyrics_rounded), findsOneWidget);
+                await tester.tap(find.byIcon(Icons.lyrics_rounded));
+                await tester.pump(const Duration(milliseconds: 100));
+              }
+              bloc.update(bloc.state.copyWith(isPlaying: true));
+              await tester.pump();
+              expect(tester.getRect(cover), rect);
+              if (style == PlayerStyle.vinyl) {
+                final rotation = tester.widget<RotationTransition>(
+                  find.descendant(
+                    of: find.byType(PlayerArtworkStage),
+                    matching: find.byType(RotationTransition),
+                  ),
+                );
+                expect(rotation.turns.isAnimating, isFalse);
+              }
+              bloc.update(bloc.state.copyWith(isPlaying: false));
+              await tester.pump();
+            }
+          }
         }
-        expect(sheetTicker().enabled, isTrue);
       },
     );
 
@@ -544,7 +712,6 @@ void main() {
                     songModel: song,
                     showLyrics: false,
                     isLandscape: false,
-                    ambientColor: Colors.blue,
                   ),
                 ),
               ),

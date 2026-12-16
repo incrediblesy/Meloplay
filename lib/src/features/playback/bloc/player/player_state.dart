@@ -99,6 +99,9 @@ class PlayerState extends Equatable {
   List<Object?> get props => [
     playlist,
     currentSong,
+    currentSong?.title,
+    currentSong?.artist,
+    currentSong?.album,
     currentIndex,
     isPlaying,
     isShuffleEnabled,

@@ -59,11 +59,8 @@ class ExcludedFoldersSectionState extends State<ExcludedFoldersSection> {
               .toList();
 
     return Material(
-      color: ThemeColors.cardSurface(context),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.sheet),
-        side: BorderSide(color: ThemeColors.borderColor(context)),
-      ),
+      color: ThemeColors.surfaceSubtle(context),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.md),
@@ -176,11 +173,11 @@ class ExcludedFoldersSectionState extends State<ExcludedFoldersSection> {
                     ),
                     subtitle: Text(
                       '$countLabel • ${_formatFolderPath(folder.path, l10n)}',
-                      maxLines: 1,
+                      maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12,
-                        color: colorScheme.onSurface.withValues(alpha: 0.55),
+                        color: colorScheme.onSurfaceVariant,
                       ),
                     ),
                     activeTrackColor: colorScheme.error,
@@ -223,11 +220,8 @@ class ScanFilterSection extends StatelessWidget {
     final isCustomSelected = !options.containsKey(selectedValue);
 
     return Material(
-      color: ThemeColors.cardSurface(context),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.sheet),
-        side: BorderSide(color: ThemeColors.borderColor(context)),
-      ),
+      color: ThemeColors.surfaceSubtle(context),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.md),

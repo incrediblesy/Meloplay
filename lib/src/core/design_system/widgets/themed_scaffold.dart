@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 
-/// Shared themed scaffold with Meloplay's gradient background and consistent AppBar.
+/// Shared scaffold with the theme background and consistent app bar.
 class ThemedScaffold extends StatelessWidget {
   const ThemedScaffold({
     super.key,
@@ -45,16 +44,10 @@ class ThemedScaffold extends StatelessWidget {
               actions: actions,
             )
           : null,
-      body: DecoratedBox(
-        decoration: BoxDecoration(gradient: ThemeColors.gradient(context)),
-        child: Material(
-          type: MaterialType.transparency,
-          child: SafeArea(
-            bottom: !extendBody,
-            child: SizedBox.expand(
-              child: Padding(padding: padding, child: body),
-            ),
-          ),
+      body: SafeArea(
+        bottom: !extendBody,
+        child: SizedBox.expand(
+          child: Padding(padding: padding, child: body),
         ),
       ),
       bottomNavigationBar: bottomNavigationBar,

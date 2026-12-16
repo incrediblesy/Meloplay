@@ -127,6 +127,7 @@ Future<void> showUpNextSheet(BuildContext context) {
       },
     ),
     contentPadding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+    scrollContent: false,
     builder: (_) => const _UpNextBody(),
   );
 }
@@ -196,6 +197,13 @@ class _UpNextBodyState extends State<_UpNextBody> {
             );
           }
 
+          final occurrences = <int, int>{};
+          final keys = [
+            for (final song in playlist)
+              ValueKey(
+                'upnext_${song.id}_${occurrences.update(song.id, (count) => count + 1, ifAbsent: () => 0)}',
+              ),
+          ];
           return ReorderableListView.builder(
             scrollController: _scrollController,
             itemCount: playlist.length,
@@ -207,14 +215,9 @@ class _UpNextBodyState extends State<_UpNextBody> {
             itemBuilder: (context, index) {
               final song = playlist[index];
               final isCurrent = index == state.currentIndex;
-              var occurrence = 0;
-              for (var i = 0; i < index; i++) {
-                if (playlist[i].id == song.id) occurrence++;
-              }
-
               final itemL10n = AppLocalizations.of(context);
               return Semantics(
-                key: ValueKey('upnext_${song.id}_$occurrence'),
+                key: keys[index],
                 customSemanticsActions: {
                   if (index > 0)
                     CustomSemanticsAction(label: itemL10n.tr('moveUp')): () =>

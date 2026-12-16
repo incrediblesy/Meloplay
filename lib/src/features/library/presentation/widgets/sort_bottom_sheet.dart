@@ -95,8 +95,6 @@ class _SortBottomSheetState extends State<SortBottomSheet> {
             final selected = _currentSortType == sortType.index;
             final label = songSortFieldLabel(sortType, l10n);
             return ChoiceChip(
-              visualDensity: VisualDensity.compact,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               avatar: Icon(
                 songSortFieldIcon(sortType),
                 size: 15,

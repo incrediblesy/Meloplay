@@ -139,7 +139,10 @@ class _SearchPageState extends State<SearchPage> {
     return TextField(
       controller: _controller,
       onChanged: _onQueryChanged,
-      onSubmitted: _saveSearchTerm,
+      onSubmitted: (term) {
+        _saveSearchTerm(term);
+        FocusScope.of(context).unfocus();
+      },
       textInputAction: TextInputAction.search,
       style: TextStyle(color: colorScheme.onSurface, fontSize: 14),
       decoration: InputDecoration(
@@ -160,6 +163,7 @@ class _SearchPageState extends State<SearchPage> {
                   _controller.clear();
                   _onQueryChanged('');
                 },
+                tooltip: AppLocalizations.of(context).tr('clear'),
                 icon: const Icon(Icons.close_rounded, size: 18),
               )
             : null,

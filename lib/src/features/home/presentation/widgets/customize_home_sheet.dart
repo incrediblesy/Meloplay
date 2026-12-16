@@ -100,11 +100,9 @@ Future<void> showCustomizeHomeSheet(
                         children: [
                           ReorderableDragStartListener(
                             index: index,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 12,
-                              ),
+                            child: SizedBox(
+                              width: 48,
+                              height: 48,
                               child: Icon(
                                 Icons.drag_handle_rounded,
                                 size: 20,
@@ -141,11 +139,10 @@ Future<void> showCustomizeHomeSheet(
                               size: 20,
                             ),
                             tooltip: l10n.tr('moveUp'),
-                            visualDensity: VisualDensity.compact,
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints.tightFor(
-                              width: 32,
-                              height: 32,
+                              width: 48,
+                              height: 48,
                             ),
                           ),
                           IconButton(
@@ -163,11 +160,10 @@ Future<void> showCustomizeHomeSheet(
                               size: 20,
                             ),
                             tooltip: l10n.tr('moveDown'),
-                            visualDensity: VisualDensity.compact,
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints.tightFor(
-                              width: 32,
-                              height: 32,
+                              width: 48,
+                              height: 48,
                             ),
                           ),
                           Switch(

@@ -208,7 +208,7 @@ class _SongsViewState extends State<SongsView>
             return EmptyStateView(
               icon: Icons.error_outline_rounded,
               title: l10n.tr('error'),
-              subtitle: state.error!,
+              subtitle: l10n.tr(state.error!),
               action: FilledButton.icon(
                 onPressed: () =>
                     context.read<LibraryBloc>().add(GetSongsEvent()),

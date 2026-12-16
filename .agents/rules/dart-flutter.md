@@ -20,6 +20,7 @@ description: Dart and Flutter static analysis, performance, lifecycle, and testi
 - Keep `PlayerBloc` stream subscriptions attached *before* `await _player.init()` and cross-check transient index events against `MusicPlayer.currentMediaItem`.
 
 ## 3. Testing Requirements
+- For visual changes, inspect a rendered screen at representative size and text scale. Check the visible line, labels, and icons as well as widget bounds and touch targets. Report widget renders and on-device verification separately.
 - Mirror `lib/src/` structure under `test/src/` and test pure Kotlin native logic under `android/app/src/test/kotlin/com/sy/meloplay/`.
 - **When to test (required):**
   - Pure-Dart logic, parsers, helpers, and repositories (`BackupService`, `PlaylistDB`, `M3uHelper`, `LrcParser`, `SongRepository`, `PlayCountTracker`, `UpdateCheckService`, `ErrorLogger`).

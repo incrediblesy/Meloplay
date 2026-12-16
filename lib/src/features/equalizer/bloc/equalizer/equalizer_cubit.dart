@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 import 'package:meloplay/src/core/storage/app_storage.dart';
 import 'package:meloplay/src/core/storage/hive_box.dart';
 import 'package:meloplay/src/features/playback/engine/music_player.dart';
@@ -124,13 +126,15 @@ class EqualizerCubit extends Cubit<EqualizerState> {
           customPresets: customPresets,
         ),
       );
-    } catch (e) {
-      emit(
-        state.copyWith(
-          status: EqualizerStatus.error,
-          errorMessage: 'Failed to load equalizer: $e',
+    } catch (error, stack) {
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'EqualizerLoad',
         ),
       );
+      emit(state.copyWith(status: EqualizerStatus.error, errorMessage: null));
     }
   }
 
@@ -138,13 +142,15 @@ class EqualizerCubit extends Cubit<EqualizerState> {
     try {
       await _musicPlayer.setEqualizerEnabled(enabled);
       emit(state.copyWith(enabled: enabled));
-    } catch (e) {
-      emit(
-        state.copyWith(
-          status: EqualizerStatus.error,
-          errorMessage: 'Failed to update equalizer: $e',
+    } catch (error, stack) {
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'EqualizerToggle',
         ),
       );
+      emit(state.copyWith(status: EqualizerStatus.error, errorMessage: null));
     }
   }
 

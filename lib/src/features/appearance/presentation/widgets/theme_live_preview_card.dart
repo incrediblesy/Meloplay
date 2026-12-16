@@ -1,124 +1,123 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/shared/media/library/media_library.dart';
-import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
+import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
 
 class ThemeLivePreviewCard extends StatelessWidget {
   const ThemeLivePreviewCard({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    PlayerState? playerState;
-    try {
-      playerState = context.watch<PlayerBloc>().state;
-    } catch (_) {}
-
+    final theme = Theme.of(context);
+    final track = context
+        .select<
+          PlayerBloc?,
+          ({String? id, String? title, String? artist, bool playing})
+        >((bloc) {
+          final state = bloc?.state;
+          return (
+            id: state?.currentSong?.id,
+            title: state?.currentSong?.title,
+            artist: state?.currentSong?.artist,
+            playing: state?.isPlaying ?? false,
+          );
+        });
     final l10n = AppLocalizations.of(context);
-    final currentSong = playerState?.currentSong;
-    final songId = currentSong != null ? int.tryParse(currentSong.id) : null;
-    final title = currentSong?.title ?? l10n.tr('previewTrackTitle');
-    final artist = currentSong?.artist ?? l10n.tr('previewTrackArtist');
-    final isPlaying = playerState?.isPlaying ?? false;
-    final durationMs = playerState?.duration.inMilliseconds ?? 0;
-    final positionMs = playerState?.position.inMilliseconds ?? 0;
-    final progress = durationMs > 0
-        ? (positionMs / durationMs).clamp(0.0, 1.0)
-        : 0.62;
-
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 280),
-      padding: const EdgeInsets.all(AppSpacing.smMd),
-      decoration: BoxDecoration(
-        color: ThemeColors.miniPlayerSurface(context),
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: ThemeColors.borderColor(context)),
-      ),
-      child: Column(
-        children: [
-          Row(
+    return Material(
+      color: ThemeColors.miniPlayerSurface(context),
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      child: SizedBox(
+        height: 54,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+          child: Column(
             children: [
-              if (songId != null)
-                CachedArtwork(
-                  id: songId,
-                  type: ArtworkKind.audio,
-                  size: AppSizing.miniPlayerArtwork,
-                  decodeSize: 128,
-                  borderRadius: 10,
-                )
-              else
-                Container(
-                  width: AppSizing.miniPlayerArtwork,
-                  height: AppSizing.miniPlayerArtwork,
-                  decoration: BoxDecoration(
-                    color: colorScheme.primary.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(
-                    Icons.music_note_rounded,
-                    color: colorScheme.primary,
-                    size: AppSizing.iconMd,
-                  ),
-                ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              SizedBox(
+                height: 48,
+                child: Row(
                   children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: colorScheme.onSurface,
+                    CachedArtwork(
+                      id: int.tryParse(track.id ?? '') ?? 0,
+                      type: ArtworkKind.audio,
+                      size: 36,
+                      borderRadius: AppRadius.sm,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: MediaQuery.withClampedTextScaling(
+                        maxScaleFactor: 1.4,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              track.title ?? l10n.tr('previewTrackTitle'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleSmall,
+                            ),
+                            Text(
+                              track.artist ?? l10n.tr('previewTrackArtist'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    Text(
-                      artist,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: AppSizing.caption,
-                        color: colorScheme.onSurface.withValues(alpha: 0.6),
+                    const SizedBox(
+                      width: 32,
+                      child: Icon(Icons.skip_previous_rounded),
+                    ),
+                    SizedBox(
+                      width: 32,
+                      child: Icon(
+                        track.playing
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        color: theme.colorScheme.primary,
                       ),
+                    ),
+                    const SizedBox(
+                      width: 32,
+                      child: Icon(Icons.skip_next_rounded),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: colorScheme.primary,
-                ),
-                child: Icon(
-                  isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                  size: AppSizing.iconMd,
-                  color: colorScheme.onPrimary,
-                ),
-              ),
+              const Expanded(child: Center(child: _PreviewProgress())),
             ],
           ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppSpacing.xs),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 4,
-              backgroundColor: colorScheme.onSurface.withValues(alpha: 0.1),
-              valueColor: AlwaysStoppedAnimation<Color>(colorScheme.primary),
-            ),
-          ),
-        ],
+        ),
       ),
+    );
+  }
+}
+
+class _PreviewProgress extends StatelessWidget {
+  const _PreviewProgress();
+
+  @override
+  Widget build(BuildContext context) {
+    final value = context.select<PlayerBloc?, double>((bloc) {
+      final state = bloc?.state;
+      final total = state?.duration.inMilliseconds ?? 0;
+      return total > 0
+          ? (state!.position.inMilliseconds / total).clamp(0.0, 1.0)
+          : 0.62;
+    });
+    return LinearProgressIndicator(
+      value: value,
+      minHeight: 2,
+      color: Theme.of(context).colorScheme.primary,
+      backgroundColor: Theme.of(context).colorScheme.outlineVariant,
     );
   }
 }

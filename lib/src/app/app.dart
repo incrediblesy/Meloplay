@@ -7,11 +7,8 @@ import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/shared/media/artwork/artwork_color_extractor.dart';
-import 'package:meloplay/src/shared/media/library/media_library.dart';
-import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/app/navigation/app_router.dart';
-import 'package:meloplay/src/app/navigation/player_sheet_controller.dart';
 import 'package:meloplay/src/shared/presentation/player/current_song_scope.dart';
 import 'package:meloplay/src/core/design_system/theme/app_accent.dart';
 import 'package:meloplay/src/core/design_system/theme/app_theme_data.dart';
@@ -31,13 +28,17 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   ColorScheme? _lightDynamic;
   ColorScheme? _darkDynamic;
   int? _lastArtworkSongId;
-  final PlayerSheetController _playerSheetController = PlayerSheetController();
+  int _artworkRequest = 0;
 
   void _syncArtworkAccent(String? songIdRaw) {
     final songId = songIdRaw != null ? int.tryParse(songIdRaw) : null;
-    if (songId == null || songId == _lastArtworkSongId) return;
+    if (songId == _lastArtworkSongId) return;
     _lastArtworkSongId = songId;
-    _prewarmPlayerArtwork(songId);
+    final request = ++_artworkRequest;
+    if (songId == null) {
+      context.read<ThemeBloc>().add(UpdateArtworkColor(null));
+      return;
+    }
 
     final cached = ArtworkColorExtractor.peek(songId);
     if (cached != null) {
@@ -47,18 +48,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
     unawaited(
       ArtworkColorExtractor.extractForSong(songId).then((color) {
-        if (!mounted || _lastArtworkSongId != songId) return;
+        if (!mounted || _artworkRequest != request) return;
         context.read<ThemeBloc>().add(UpdateArtworkColor(color));
       }),
-    );
-  }
-
-  /// Pre-fetches the full-size artwork the expandable player sheet paints so
-  /// the first tap-open never blocks on a MediaStore query. The bytes re-enter
-  /// the bounded [ArtworkMemoryCache], so this costs one lookup per track.
-  void _prewarmPlayerArtwork(int songId) {
-    unawaited(
-      ArtworkMemoryCache.load(id: songId, type: ArtworkKind.audio, size: 900),
     );
   }
 
@@ -66,13 +58,15 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (context.read<ThemeBloc>().state.useArtworkColor) {
+      _syncArtworkAccent(context.read<PlayerBloc>().state.currentSong?.id);
+    }
     unawaited(_refreshDynamicPalette());
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _playerSheetController.dispose();
     super.dispose();
   }
 
@@ -129,14 +123,31 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                 ? AppAccent(name: 'Artwork', seedColor: state.artworkSeedColor!)
                 : baseAccent;
 
-            return BlocListener<PlayerBloc, PlayerState>(
-              listenWhen: (prev, curr) =>
-                  prev.currentSong?.id != curr.currentSong?.id,
-              listener: (context, playerState) {
-                if (state.useArtworkColor) {
-                  _syncArtworkAccent(playerState.currentSong?.id);
-                }
-              },
+            return MultiBlocListener(
+              listeners: [
+                BlocListener<ThemeBloc, ThemeState>(
+                  listenWhen: (previous, current) =>
+                      previous.useArtworkColor != current.useArtworkColor,
+                  listener: (context, theme) {
+                    _lastArtworkSongId = null;
+                    _artworkRequest++;
+                    if (theme.useArtworkColor) {
+                      _syncArtworkAccent(
+                        context.read<PlayerBloc>().state.currentSong?.id,
+                      );
+                    }
+                  },
+                ),
+                BlocListener<PlayerBloc, PlayerState>(
+                  listenWhen: (prev, curr) =>
+                      prev.currentSong?.id != curr.currentSong?.id,
+                  listener: (context, playerState) {
+                    if (context.read<ThemeBloc>().state.useArtworkColor) {
+                      _syncArtworkAccent(playerState.currentSong?.id);
+                    }
+                  },
+                ),
+              ],
               child: MaterialApp(
                 debugShowCheckedModeBanner: false,
                 title: 'Meloplay',
@@ -149,6 +160,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                   AppLocalizations.fallbackCupertinoDelegate,
                 ],
                 themeMode: state.themeMode,
+                themeAnimationDuration: state.reducedMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 120),
                 theme: AppThemeData.build(
                   accent: effectiveAccent,
                   brightness: Brightness.light,
@@ -177,19 +191,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                   return BlocSelector<PlayerBloc, PlayerState, String?>(
                     selector: (playerState) => playerState.currentSong?.id,
                     builder: (context, currentSongId) {
-                      if (!state.useArtworkColor) {
-                        _lastArtworkSongId = null;
-                      } else if (currentSongId != null) {
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (mounted) _syncArtworkAccent(currentSongId);
-                        });
-                      }
-                      return PlayerSheetScope(
-                        controller: _playerSheetController,
-                        child: CurrentSongScope(
-                          currentSongId: currentSongId,
-                          child: motionChild,
-                        ),
+                      return CurrentSongScope(
+                        currentSongId: currentSongId,
+                        child: motionChild,
                       );
                     },
                   );

@@ -8,6 +8,7 @@ import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/app/navigation/app_router.dart';
 import 'package:meloplay/src/features/listening_history/data/listening_stats.dart';
 import 'package:meloplay/src/core/design_system/widgets/app_segmented_button.dart';
+import 'package:meloplay/src/core/design_system/widgets/sheets/app_dialog.dart';
 import 'package:meloplay/src/core/design_system/widgets/themed_scaffold.dart';
 import 'package:meloplay/src/shared/media/presentation/songs/song_list_tile.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
@@ -50,6 +51,7 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
   int? _selectedBarIndex;
   StreamSubscription<void>? _statsSub;
   bool _loading = true;
+  bool _loadFailed = false;
   int _loadGeneration = 0;
   bool _clearing = false;
 
@@ -93,10 +95,14 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
         _playCounts = insights.counts;
         _selectedBarIndex = null;
         _loading = false;
+        _loadFailed = false;
       });
     } catch (_) {
       if (mounted && generation == _loadGeneration) {
-        setState(() => _loading = false);
+        setState(() {
+          _loading = false;
+          _loadFailed = true;
+        });
       }
     }
   }
@@ -105,24 +111,15 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
     final repo = _repo;
     if (repo == null || _clearing) return;
     final l10n = AppLocalizations.of(context);
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showAppConfirmDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.tr('clearStats')),
-        content: Text(l10n.tr('clearStatsConfirm')),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(l10n.tr('cancel')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(l10n.tr('clearStats')),
-          ),
-        ],
-      ),
+      title: l10n.tr('clearStats'),
+      message: l10n.tr('clearStatsConfirm'),
+      confirmLabel: l10n.tr('clearStats'),
+      isDestructive: true,
+      icon: Icons.delete_outline_rounded,
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     _clearing = true;
     try {
       await repo.clearListeningStats();
@@ -130,10 +127,53 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
       AppSnackBar.show(context, l10n.tr('statsCleared'));
       await _loadData();
     } catch (_) {
-      if (mounted) AppSnackBar.show(context, l10n.tr('statsClearFailed'));
+      if (mounted) {
+        AppSnackBar.show(context, l10n.tr('statsClearFailed'), isError: true);
+      }
     } finally {
       _clearing = false;
     }
+  }
+
+  Widget _buildLoadFailure(BuildContext context, AppLocalizations l10n) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.query_stats_rounded,
+              size: 36,
+              color: ThemeColors.onSurfaceMuted(context),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              l10n.tr('statsLoadFailed'),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13.5,
+                height: 1.4,
+                color: colorScheme.onSurface.withValues(alpha: 0.74),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            OutlinedButton.icon(
+              onPressed: () {
+                setState(() {
+                  _loading = true;
+                  _loadFailed = false;
+                });
+                unawaited(_loadData());
+              },
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: Text(l10n.tr('retry')),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   String _formatDuration(AppLocalizations l10n, Duration d) {
@@ -179,6 +219,8 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
       ],
       body: _loading
           ? const Center(child: CircularProgressIndicator())
+          : _loadFailed
+          ? _buildLoadFailure(context, l10n)
           : ListView(
               padding: const EdgeInsets.fromLTRB(
                 0,
@@ -268,7 +310,8 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
                             child: ListeningSummaryTile(
                               icon: Icons.play_circle_outline_rounded,
                               label: l10n.tr('totalPlays'),
-                              value: '${_summary.plays}',
+                              value: MaterialLocalizations.of(context)
+                                  .formatDecimal(_summary.plays),
                               deltaLabel:
                                   _period == ListeningStatsPeriod.allTime
                                   ? null
@@ -285,7 +328,7 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
                       ),
                       const SizedBox(height: AppSpacing.md),
                       Container(
-                        padding: const EdgeInsets.all(AppSpacing.md),
+                        padding: const EdgeInsets.all(AppSpacing.smMd),
                         decoration: BoxDecoration(
                           color: ThemeColors.surfaceSubtle(context),
                           borderRadius: BorderRadius.circular(AppRadius.card),

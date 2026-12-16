@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/app/di/service_locator.dart';
 import 'package:meloplay/src/shared/media/models/song_model_extensions.dart';
 import 'package:meloplay/src/shared/media/artwork/artwork_color_extractor.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/shared/media/presentation/collections/media_collection_header.dart';
@@ -128,7 +130,7 @@ class _AlbumPageState extends State<AlbumPage> {
         title: widget.album.album,
         subtitle: subtitleParts.join(' • '),
         songs: _songs,
-        artworkSize: 210,
+        artworkSize: 196,
         ambientColor: _ambientColor,
       ),
       itemBuilder: (context, song, index) => SongListTile(
@@ -137,6 +139,56 @@ class _AlbumPageState extends State<AlbumPage> {
         showAlbumArt: false,
         trackNumber: _displayTrackNumber(song, index),
         discNumber: isMultiDisc ? song.resolvedDiscNumber : null,
+      ),
+      rowLeadingBuilder: isMultiDisc
+          ? (context, index) {
+              final disc = _songs[index].resolvedDiscNumber;
+              final startsDisc =
+                  index == 0 || _songs[index - 1].resolvedDiscNumber != disc;
+              if (!startsDisc) return const SizedBox.shrink();
+              return _DiscDivider(disc: disc);
+            }
+          : null,
+    );
+  }
+}
+
+/// Compact disc separator shown between tracks of a multi-disc album.
+class _DiscDivider extends StatelessWidget {
+  const _DiscDivider({required this.disc});
+
+  final int disc;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        16,
+        AppSpacing.smMd,
+        16,
+        AppSpacing.xs,
+      ),
+      child: Row(
+        children: [
+          Text(
+            '${l10n.tr('discLabel')} $disc',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.2,
+              color: colorScheme.primary,
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Divider(
+              height: 1,
+              color: ThemeColors.dividerSubtle(context),
+            ),
+          ),
+        ],
       ),
     );
   }

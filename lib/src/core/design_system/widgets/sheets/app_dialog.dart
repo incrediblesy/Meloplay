@@ -37,14 +37,12 @@ Future<bool> showAppConfirmDialog({
           letterSpacing: -0.2,
         ),
       ),
-      content: SingleChildScrollView(
-        child: Text(
-          message,
-          style: TextStyle(
-            fontSize: 14.5,
-            height: 1.4,
-            color: colorScheme.onSurface.withValues(alpha: 0.78),
-          ),
+      content: Text(
+        message,
+        style: TextStyle(
+          fontSize: 14.5,
+          height: 1.4,
+          color: colorScheme.onSurface.withValues(alpha: 0.78),
         ),
       ),
       actionsPadding: const EdgeInsets.fromLTRB(20, 4, 20, 18),

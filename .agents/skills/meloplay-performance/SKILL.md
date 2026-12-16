@@ -25,3 +25,4 @@ description: >-
 ## 3. Measurement Recipe
 - **Synthetic stress benchmarks**: Run `flutter test test/src/core/performance/performance_and_edge_cases_test.dart` (covers 10,000-song folder grouping, 2,000-line LRC parsing, 5,000-track M3U, 5,000-song Most Played sort, and 10,000-track `SmartPlaylistEvaluator`).
 - **On-device profiling**: Measure frame times, startup, and memory in `--profile` or `--release` mode on a real Android device (`flutter run --profile -d <device-id>`), never debug mode alone.
+- For player changes, record device, refresh rate, build mode, and actual UI/raster frame timings for opening and closing Now Playing, fast track changes, and play/pause. Animation duration and widget tests do not establish frame performance.

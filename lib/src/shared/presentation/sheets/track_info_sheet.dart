@@ -32,6 +32,8 @@ Future<void> showTrackInfoSheet(BuildContext context, SongModel song) {
       (l10n.tr('discLabel'), song.discNumber!)
     else if (song.explicitDiscNumber != null)
       (l10n.tr('discLabel'), '${song.explicitDiscNumber}'),
+  ];
+  final technical = <(String, String)>[
     (l10n.tr('durationLabel'), duration),
     (l10n.tr('sizeLabel'), '$sizeMb MB'),
     if (formatParts.isNotEmpty)
@@ -46,42 +48,31 @@ Future<void> showTrackInfoSheet(BuildContext context, SongModel song) {
     title: l10n.tr('trackDetails'),
     subtitle: song.artist ?? l10n.tr('unknownArtist'),
     builder: (sheetContext) {
-      final colorScheme = Theme.of(sheetContext).colorScheme;
-      return SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: rows.map((row) {
-            final (label, value) = row;
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 7),
-              child: Row(
+      final theme = Theme.of(sheetContext);
+      Widget details(List<(String, String)> entries) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (label, value) in entries)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(
-                    width: 92,
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: colorScheme.onSurface.withValues(alpha: 0.55),
-                      ),
+                  Text(
+                    label,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  Expanded(
-                    child: SelectableText(
-                      value,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        color: colorScheme.onSurface,
-                      ),
-                    ),
-                  ),
+                  SelectableText(value, style: theme.textTheme.bodyMedium),
                 ],
               ),
-            );
-          }).toList(),
-        ),
+            ),
+        ],
+      );
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [details(rows), const Divider(), details(technical)],
       );
     },
   );

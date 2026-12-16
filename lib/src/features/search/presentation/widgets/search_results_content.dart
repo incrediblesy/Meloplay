@@ -91,7 +91,7 @@ class SearchResultsContent extends StatelessWidget {
       return EmptyStateView(
         icon: Icons.error_outline_rounded,
         title: l10n.tr('error'),
-        subtitle: currentState.message,
+        subtitle: l10n.tr('searchFailed'),
         action: FilledButton.tonalIcon(
           onPressed: () => onRetryQuery(query),
           icon: const Icon(Icons.refresh_rounded, size: 18),

@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
 import 'package:meloplay/src/features/playlists/data/m3u_helper.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
@@ -151,14 +154,17 @@ class _ImportM3uSheetContentState extends State<ImportM3uSheetContent> {
           }),
         );
       }
-    } catch (e) {
+    } catch (error, stack) {
       if (mounted) {
         AppSnackBar.show(
           context,
-          '${AppLocalizations.of(context).tr('importM3uFailed')}: $e',
+          AppLocalizations.of(context).tr('importM3uFailed'),
           isError: true,
         );
       }
+      unawaited(
+        ErrorLogger.instance.recordError(error, stack, context: 'ImportM3u'),
+      );
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -183,7 +189,9 @@ class _ImportM3uSheetContentState extends State<ImportM3uSheetContent> {
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
             labelText: l10n.tr('playlistName'),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.card),
+            ),
           ),
         ),
         const SizedBox(height: 12),
@@ -194,7 +202,9 @@ class _ImportM3uSheetContentState extends State<ImportM3uSheetContent> {
           minLines: 2,
           decoration: InputDecoration(
             hintText: l10n.tr('importM3uHint'),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.card),
+            ),
             suffixIcon: IconButton(
               icon: const Icon(Icons.content_paste_rounded, size: 20),
               tooltip: l10n.tr('paste'),

@@ -41,7 +41,7 @@ void main() {
     });
 
     testWidgets(
-      'action bar shows 5 labeled actions including Share and disables while busy',
+      'action bar keeps common actions visible and disables its menu while busy',
       (tester) async {
         final calls = <String>[];
 
@@ -63,15 +63,20 @@ void main() {
         expect(find.text('Play Next'), findsOneWidget);
         expect(find.text('Queue'), findsOneWidget);
         expect(find.text('Playlist'), findsOneWidget);
-        expect(find.text('Share'), findsOneWidget);
-        expect(find.text('Delete'), findsOneWidget);
+        expect(find.text('Share'), findsNothing);
+        expect(find.byTooltip('Options'), findsOneWidget);
 
         await tester.tap(find.text('Play Next'));
         await tester.tap(find.text('Queue'));
         await tester.tap(find.text('Playlist'));
+        await tester.tap(find.byTooltip('Options'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Share'));
-        await tester.tap(find.text('Delete'));
-
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Options'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete Song'));
+        await tester.pumpAndSettle();
         expect(calls, ['playNext', 'queue', 'playlist', 'share', 'delete']);
 
         // When busy, taps must be ignored (single-flight guard).
@@ -90,41 +95,48 @@ void main() {
           ),
         );
 
-        await tester.tap(find.text('Share'));
-        await tester.tap(find.text('Delete'));
+        expect(
+          tester
+              .widget<PopupMenuButton<VoidCallback>>(
+                find.byType(PopupMenuButton<VoidCallback>),
+              )
+              .enabled,
+          isFalse,
+        );
         expect(calls, isEmpty);
       },
     );
 
-    testWidgets(
-      'action bar shows Remove instead of Delete when onRemoveFromPlaylist is provided',
-      (tester) async {
-        var removedFromPlaylist = false;
-        var deletedFromDevice = false;
+    testWidgets('playlist menu distinguishes removal from device deletion', (
+      tester,
+    ) async {
+      var removedFromPlaylist = false;
+      var deletedFromDevice = false;
 
-        await tester.pumpWidget(
-          _wrap(
-            SongSelectionActionBar(
-              hasSelection: true,
-              isBusy: false,
-              onPlayNext: () {},
-              onAddToQueue: () {},
-              onAddToPlaylist: () {},
-              onShare: () {},
-              onDelete: () => deletedFromDevice = true,
-              onRemoveFromPlaylist: () => removedFromPlaylist = true,
-            ),
+      await tester.pumpWidget(
+        _wrap(
+          SongSelectionActionBar(
+            hasSelection: true,
+            isBusy: false,
+            onPlayNext: () {},
+            onAddToQueue: () {},
+            onAddToPlaylist: () {},
+            onShare: () {},
+            onDelete: () => deletedFromDevice = true,
+            onRemoveFromPlaylist: () => removedFromPlaylist = true,
           ),
-        );
-        await tester.pumpAndSettle();
+        ),
+      );
+      await tester.pumpAndSettle();
 
-        expect(find.text('Remove'), findsOneWidget);
-        expect(find.text('Delete'), findsNothing);
-
-        await tester.tap(find.text('Remove'));
-        expect(removedFromPlaylist, isTrue);
-        expect(deletedFromDevice, isFalse);
-      },
-    );
+      await tester.tap(find.byTooltip('Options'));
+      await tester.pumpAndSettle();
+      expect(find.text('Remove from playlist'), findsOneWidget);
+      expect(find.text('Delete Song'), findsOneWidget);
+      await tester.tap(find.text('Remove from playlist'));
+      await tester.pumpAndSettle();
+      expect(removedFromPlaylist, isTrue);
+      expect(deletedFromDevice, isFalse);
+    });
   });
 }

@@ -1,3 +1,4 @@
+import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meloplay/src/features/playlists/data/storage/playlist_db.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
@@ -6,6 +7,12 @@ import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart'
 class _FakePlaylistDB implements PlaylistDB {
   final List<Playlist> _items = [];
   int _nextId = 1;
+  final additions = <(int, int)>[];
+
+  @override
+  Future<void> addToPlaylist(int playlistId, SongModel song) async {
+    additions.add((playlistId, song.id));
+  }
 
   @override
   Future<List<Playlist>> getPlaylists() async => List.of(_items);
@@ -53,6 +60,16 @@ void main() {
 
     tearDown(() => cubit.close());
 
+    test('create-and-add uses the new ID when playlist names match', () async {
+      final original = await db.createPlaylist('Favorites');
+      final created = await cubit.createPlaylistWithSongs('Favorites', [
+        SongModel({'_id': 42, 'title': 'Track'}),
+      ]);
+
+      expect(created, isNotNull);
+      expect(created, isNot(original));
+      expect(db.additions, [(created, 42)]);
+    });
     test(
       'createPlaylist, queryPlaylists, and deletePlaylist update state',
       () async {

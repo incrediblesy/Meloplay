@@ -22,5 +22,6 @@ Mirror `lib/src/` under `test/src/` and pure Kotlin logic under `android/app/src
 - **Widgets & Accessibility**: Test shared widgets/screens (`SeekBar`, `UpNextSheet`, `MostPlayedPage`, `AlphabetScrubber`, `ErrorLogsSheet`) for semantics, adaptive sizing, and zero overflow. Verify hardware/OS behavior (audio focus, battery stats, TalkBack, system bars, widget) on a physical Android device in release/profile mode.
 
 ## 3. Iteration & Documentation Hygiene
+- For Now Playing, cover all four styles, portrait and landscape, large text, reduced motion, and Immersive with Solid enabled. Check lyrics swaps preserve control bounds and preview cards reflect the live layout.
 - Run targeted tests while iterating; run full `dart format`, `flutter analyze --fatal-infos`, `flutter test`, and `./gradlew :app:testDebugUnitTest` at batch boundaries and before handoff.
 - Update `README.md` and `.agents/` docs in place so claims match actual implemented behavior.

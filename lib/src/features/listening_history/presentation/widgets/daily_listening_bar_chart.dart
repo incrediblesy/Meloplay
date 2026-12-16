@@ -34,9 +34,12 @@ class DailyListeningBarChart extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final isShortRange = series.length <= 7;
-          const dailySlotWidth = 24.0;
+          const dailySlotWidth = 48.0;
+          final slotWidth = isShortRange
+              ? math.max(constraints.maxWidth / series.length, dailySlotWidth)
+              : dailySlotWidth;
           final chartWidth = isShortRange
-              ? constraints.maxWidth
+              ? slotWidth * series.length
               : math.max(constraints.maxWidth, series.length * dailySlotWidth);
           final bars = List<Widget>.generate(series.length, (index) {
             final entry = series[index];
@@ -56,7 +59,7 @@ class DailyListeningBarChart extends StatelessWidget {
                 index == series.length - 1 ||
                 entry.date.day == 1;
             final slot = SizedBox(
-              width: isShortRange ? chartWidth / series.length : dailySlotWidth,
+              width: slotWidth,
               child: Semantics(
                 button: true,
                 selected: isSelected,
@@ -73,7 +76,7 @@ class DailyListeningBarChart extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
                       Container(
-                        width: isShortRange ? 18 : 10,
+                        width: isShortRange ? 18 : 14,
                         height: barHeight,
                         decoration: BoxDecoration(
                           color: barColor,

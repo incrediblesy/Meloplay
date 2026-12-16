@@ -2,7 +2,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
-import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 
 /// Minimal pinned top bar shown while multi-selecting songs.
 class SongSelectionHeaderBar extends StatelessWidget {
@@ -76,8 +75,7 @@ class SongSelectionHeaderBar extends StatelessWidget {
   }
 }
 
-/// Floating Material 3 bottom action bar with 5 thumb-reachable labeled actions
-/// (`Play Next`, `Queue`, `Playlist`, `Share`, `Delete` or `Remove`).
+/// Selection actions with secondary operations in a menu.
 class SongSelectionActionBar extends StatelessWidget {
   const SongSelectionActionBar({
     super.key,
@@ -116,14 +114,6 @@ class SongSelectionActionBar extends StatelessWidget {
         decoration: BoxDecoration(
           color: colorScheme.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(AppRadius.sheet),
-          border: Border.all(color: ThemeColors.borderColor(context)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.24),
-              blurRadius: 18,
-              offset: const Offset(0, 6),
-            ),
-          ],
         ),
         child: Row(
           children: [
@@ -145,28 +135,27 @@ class SongSelectionActionBar extends StatelessWidget {
               enabled: enabled,
               onTap: onAddToPlaylist,
             ),
-            _ActionItem(
-              icon: Icons.share_rounded,
-              label: l10n.tr('share'),
+            PopupMenuButton<VoidCallback>(
+              tooltip: l10n.tr('options'),
               enabled: enabled,
-              onTap: onShare,
+              icon: const Icon(Icons.more_vert),
+              onSelected: (action) => action(),
+              itemBuilder: (_) => [
+                PopupMenuItem(value: onShare, child: Text(l10n.tr('share'))),
+                if (onRemoveFromPlaylist case final remove?)
+                  PopupMenuItem(
+                    value: remove,
+                    child: Text(l10n.tr('removeFromPlaylist')),
+                  ),
+                PopupMenuItem(
+                  value: onDelete,
+                  child: Text(
+                    l10n.tr('deleteSongTitle'),
+                    style: TextStyle(color: colorScheme.error),
+                  ),
+                ),
+              ],
             ),
-            if (onRemoveFromPlaylist != null)
-              _ActionItem(
-                icon: Icons.playlist_remove_rounded,
-                label: l10n.tr('remove'),
-                color: colorScheme.error,
-                enabled: enabled,
-                onTap: onRemoveFromPlaylist!,
-              )
-            else
-              _ActionItem(
-                icon: Icons.delete_outline_rounded,
-                label: l10n.tr('delete'),
-                color: colorScheme.error,
-                enabled: enabled,
-                onTap: onDelete,
-              ),
           ],
         ),
       ),
@@ -180,20 +169,18 @@ class _ActionItem extends StatelessWidget {
     required this.label,
     required this.enabled,
     required this.onTap,
-    this.color,
   });
 
   final IconData icon;
   final String label;
   final bool enabled;
   final VoidCallback onTap;
-  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final fg = enabled
-        ? (color ?? colorScheme.onSurface)
+        ? colorScheme.onSurface
         : colorScheme.onSurface.withValues(alpha: 0.34);
 
     return Expanded(
@@ -205,10 +192,11 @@ class _ActionItem extends StatelessWidget {
                 onTap();
               }
             : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(icon, size: 21, color: fg),
               const SizedBox(height: 3),

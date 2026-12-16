@@ -170,10 +170,11 @@ class _AlbumsViewState extends State<AlbumsView>
           },
           child: LayoutBuilder(
             builder: (context, constraints) {
+              final textScaler = MediaQuery.textScalerOf(context);
               final crossAxisCount = CollectionGridMetrics.crossAxisCount(
                 constraints.maxWidth,
+                textScale: textScaler.scale(14) / 14,
               );
-              final textScaler = MediaQuery.textScalerOf(context);
               final horizontalPadding = _isGridView ? 32.0 : 24.0;
               final cellWidth =
                   (constraints.maxWidth -

@@ -28,6 +28,7 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
             isLoading: false,
             songs: songs,
             sortType: repository.currentSortType,
+            sortOrder: repository.currentOrderType,
           ),
         );
       } catch (e, s) {
@@ -52,6 +53,7 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
             isLoading: false,
             songs: songs,
             sortType: event.sortField,
+            sortOrder: event.sortOrder,
           ),
         );
       } catch (e, s) {

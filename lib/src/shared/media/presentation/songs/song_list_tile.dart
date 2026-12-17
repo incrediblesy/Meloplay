@@ -11,7 +11,7 @@ import 'package:meloplay/src/shared/presentation/player/current_song_scope.dart'
 import 'package:meloplay/src/shared/presentation/sheets/song_options_sheet.dart';
 import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
 import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
-import 'package:meloplay/src/features/appearance/bloc/theme/theme_bloc.dart';
+import 'package:meloplay/src/shared/presentation/layout/song_row_metrics.dart';
 import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
 
 class SongListTile extends StatefulWidget {
@@ -57,49 +57,37 @@ class SongListTile extends StatefulWidget {
 class _SongListTileState extends State<SongListTile> {
   @override
   Widget build(BuildContext context) {
+    final metrics = SongRowMetrics.of(context);
     if (widget.isSelectionMode) {
-      return _buildSelectionTile();
+      return _buildSelectionTile(metrics);
     }
 
     final songId = widget.song.id.toString();
     final scopedIsCurrent = CurrentSongScope.maybeIsCurrent(context, songId);
     if (scopedIsCurrent != null) {
-      return _buildNormalTile(scopedIsCurrent);
+      return _buildNormalTile(scopedIsCurrent, metrics);
     }
 
     return BlocSelector<PlayerBloc, PlayerState, bool>(
       selector: (state) => state.currentSong?.id == songId,
       builder: (context, isCurrent) {
-        return _buildNormalTile(isCurrent);
+        return _buildNormalTile(isCurrent, metrics);
       },
     );
   }
 
-  DensityLevel _density(BuildContext context) {
-    try {
-      return context.select<ThemeBloc, DensityLevel>(
-        (bloc) => bloc.state.densityLevel,
-      );
-    } catch (_) {
-      return DensityLevel.comfortable;
-    }
-  }
-
-  Widget _buildNormalTile(bool isCurrent) {
-    final density = _density(context);
-    final outerV = switch (density) {
-      DensityLevel.compact => 1.0,
-      DensityLevel.comfortable => 2.0,
-      DensityLevel.spacious => 3.5,
-    };
-    final innerV = switch (density) {
-      DensityLevel.compact => 4.5,
-      DensityLevel.comfortable => 7.0,
-      DensityLevel.spacious => 10.5,
-    };
-
+  bool get _inlineDuration =>
+      !widget.isQueueMode &&
+      widget.trackNumber == null &&
+      widget.trailingBadge == null;
+  Widget _buildNormalTile(bool isCurrent, SongRowMetrics metrics) {
     final tile = Padding(
-      padding: EdgeInsets.fromLTRB(8, outerV, 4, outerV),
+      padding: EdgeInsetsDirectional.fromSTEB(
+        8,
+        metrics.outerPadding,
+        4,
+        metrics.outerPadding,
+      ),
       child: Material(
         color: isCurrent
             ? ThemeColors.activeTrackSurface(context)
@@ -124,11 +112,16 @@ class _SongListTileState extends State<SongListTile> {
             }
           },
           child: Padding(
-            padding: EdgeInsets.fromLTRB(8, innerV, 0, innerV),
+            padding: EdgeInsetsDirectional.fromSTEB(
+              8,
+              metrics.innerPadding,
+              0,
+              metrics.innerPadding,
+            ),
             child: Row(
               children: [
                 if (widget.showAlbumArt) ...[
-                  _buildLeading(isCurrent, density: density),
+                  _buildLeading(isCurrent, artSize: metrics.artwork),
                   const SizedBox(width: 12),
                 ] else if (widget.trackNumber != null) ...[
                   _buildTrackNumberLeading(isCurrent),
@@ -140,8 +133,8 @@ class _SongListTileState extends State<SongListTile> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _buildTitle(isCurrent, context),
-                      const SizedBox(height: 2),
-                      _buildSubtitle(),
+                      const SizedBox(height: SongRowMetrics.textGap),
+                      _buildSubtitleLine(),
                     ],
                   ),
                 ),
@@ -156,11 +149,16 @@ class _SongListTileState extends State<SongListTile> {
     return tile;
   }
 
-  Widget _buildSelectionTile() {
+  Widget _buildSelectionTile(SongRowMetrics metrics) {
     final colorScheme = Theme.of(context).colorScheme;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 2, 4, 2),
+      padding: EdgeInsetsDirectional.fromSTEB(
+        8,
+        metrics.outerPadding,
+        4,
+        metrics.outerPadding,
+      ),
       child: Material(
         color: widget.isSelected
             ? colorScheme.primary.withValues(alpha: 0.14)
@@ -170,7 +168,12 @@ class _SongListTileState extends State<SongListTile> {
           borderRadius: BorderRadius.circular(14),
           onTap: () => widget.onSelectionChanged?.call(!widget.isSelected),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 7, 0, 7),
+            padding: EdgeInsetsDirectional.fromSTEB(
+              8,
+              metrics.innerPadding,
+              0,
+              metrics.innerPadding,
+            ),
             child: Row(
               children: [
                 if (widget.showAlbumArt) ...[
@@ -178,7 +181,7 @@ class _SongListTileState extends State<SongListTile> {
                     id: widget.song.albumId ?? 0,
                     type: ArtworkKind.album,
                     fallbackAudioId: widget.song.id,
-                    size: 48,
+                    size: metrics.artwork,
                     decodeSize: 128,
                     borderRadius: 10,
                   ),
@@ -194,7 +197,8 @@ class _SongListTileState extends State<SongListTile> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 15,
+                          fontSize: SongRowMetrics.titleSize,
+                          height: SongRowMetrics.lineHeight,
                           fontWeight: widget.isSelected
                               ? FontWeight.w700
                               : FontWeight.w500,
@@ -203,18 +207,21 @@ class _SongListTileState extends State<SongListTile> {
                               : colorScheme.onSurface,
                         ),
                       ),
-                      const SizedBox(height: 2.5),
-                      _buildSubtitle(),
+                      const SizedBox(height: SongRowMetrics.textGap),
+                      _buildSubtitleLine(),
                     ],
                   ),
                 ),
-                Checkbox(
-                  value: widget.isSelected,
-                  onChanged: widget.onSelectionChanged,
-                  activeColor: colorScheme.primary,
-                  checkColor: colorScheme.onPrimary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(5),
+                SizedBox.square(
+                  dimension: 48,
+                  child: Checkbox(
+                    value: widget.isSelected,
+                    onChanged: widget.onSelectionChanged,
+                    activeColor: colorScheme.primary,
+                    checkColor: colorScheme.onPrimary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(5),
+                    ),
                   ),
                 ),
               ],
@@ -269,16 +276,8 @@ class _SongListTileState extends State<SongListTile> {
     );
   }
 
-  Widget _buildLeading(
-    bool isCurrent, {
-    DensityLevel density = DensityLevel.comfortable,
-  }) {
+  Widget _buildLeading(bool isCurrent, {required double artSize}) {
     final colorScheme = Theme.of(context).colorScheme;
-    final artSize = switch (density) {
-      DensityLevel.compact => 44.0,
-      DensityLevel.comfortable => 48.0,
-      DensityLevel.spacious => 52.0,
-    };
 
     return SizedBox(
       width: artSize,
@@ -327,23 +326,41 @@ class _SongListTileState extends State<SongListTile> {
       style: TextStyle(
         fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
         color: isCurrent ? colorScheme.primary : colorScheme.onSurface,
-        fontSize: 15,
+        fontSize: SongRowMetrics.titleSize,
+        height: SongRowMetrics.lineHeight,
         letterSpacing: -0.1,
       ),
     );
   }
 
-  Widget _buildSubtitle() {
+  Widget _buildSubtitleLine() {
     final artist =
         widget.song.artist ?? AppLocalizations.of(context).tr('unknown');
-    return Text(
+    final text = Text(
       artist,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
-        fontSize: 12.5,
+        fontSize: SongRowMetrics.subtitleSize,
+        height: SongRowMetrics.lineHeight,
         color: ThemeColors.onSurfaceMuted(context),
       ),
+    );
+    if (!_inlineDuration || (widget.song.duration ?? 0) <= 0) return text;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return Row(
+          children: [
+            Expanded(child: text),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: constraints.maxWidth * 0.72,
+              ),
+              child: _buildDurationLabel(context),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -351,11 +368,14 @@ class _SongListTileState extends State<SongListTile> {
     final duration = widget.song.duration ?? 0;
     if (duration <= 0) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(left: 8),
+      padding: const EdgeInsetsDirectional.only(start: 6),
       child: Text(
         duration.toHms(),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontSize: 12,
+          height: SongRowMetrics.lineHeight,
           fontWeight: FontWeight.w500,
           fontFeatures: const [FontFeature.tabularFigures()],
           color: Theme.of(context).colorScheme.onSurface
@@ -436,7 +456,7 @@ class _SongListTileState extends State<SongListTile> {
           ),
           const SizedBox(width: 6),
         ],
-        _buildDurationLabel(context),
+        if (!_inlineDuration) _buildDurationLabel(context),
         IconButton(
           icon: Icon(
             Icons.more_vert_rounded,

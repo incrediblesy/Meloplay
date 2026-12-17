@@ -208,6 +208,7 @@ class CachedArtwork extends StatefulWidget {
     this.decodeSize = 128,
     this.borderRadius = 10,
     this.placeholderIcon = Icons.music_note_rounded,
+    this.fit = BoxFit.cover,
   });
 
   final int id;
@@ -217,6 +218,7 @@ class CachedArtwork extends StatefulWidget {
   final int decodeSize;
   final double borderRadius;
   final IconData placeholderIcon;
+  final BoxFit fit;
 
   @override
   State<CachedArtwork> createState() => _CachedArtworkState();
@@ -309,7 +311,7 @@ class _CachedArtworkState extends State<CachedArtwork> {
                 image: _provider!,
                 width: boxSize ?? double.infinity,
                 height: boxSize ?? double.infinity,
-                fit: BoxFit.cover,
+                fit: widget.fit,
                 gaplessPlayback: true,
                 filterQuality: (boxSize == null || boxSize >= 120)
                     ? FilterQuality.high

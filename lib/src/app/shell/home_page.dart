@@ -322,6 +322,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         children: [
           PrimaryTabHeader(
             title: l10n.tr('library'),
+            titleSize: 26,
             onOpenSettings: _openSettings,
             trailingAction: IconButton(
               icon: const Icon(Icons.tune_rounded, size: 21),
@@ -344,8 +345,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
             },
             isScrollable: true,
             tabAlignment: TabAlignment.start,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            labelPadding: const EdgeInsets.symmetric(horizontal: 12),
             indicatorSize: TabBarIndicatorSize.label,
             indicatorWeight: 3,
             indicatorColor: colorScheme.primary,
@@ -363,7 +364,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
               fontWeight: FontWeight.w500,
             ),
             tabs: _visibleLibraryTabs
-                .map((id) => Tab(height: 40, text: libraryTabLabel(l10n, id)))
+                .map((id) => Tab(height: 48, text: libraryTabLabel(l10n, id)))
                 .toList(),
           ),
           Expanded(

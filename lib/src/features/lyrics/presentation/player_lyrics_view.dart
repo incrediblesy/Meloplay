@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:meloplay/src/features/lyrics/presentation/widgets/synced_lyrics_panel.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/app/di/service_locator.dart';
 import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
 import 'package:meloplay/src/features/lyrics/data/lrc_parser.dart';
+import 'package:meloplay/src/features/lyrics/data/current_track_lyrics_cache.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/features/lyrics/data/lyrics_resolver.dart';
 import 'package:meloplay/src/core/storage/app_storage.dart';
@@ -34,6 +36,8 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
   final ScrollController _scrollController = ScrollController();
   final OnlineLyricsService _onlineService = OnlineLyricsService();
   late final LyricsResolver _resolver;
+  CurrentTrackLyricsCache? get _cache =>
+      context.read<CurrentTrackLyricsCache?>();
 
   List<LrcLine> _lines = const [];
   String? _plainLyrics;
@@ -124,6 +128,15 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
         ? sl<AppStorage>().getValue<int>(_offsetStorageKey, defaultValue: 0)
         : 0;
 
+    final cache = _cache;
+    if (forceOnline) cache?.clear();
+    final cached = forceOnline ? null : cache?.peek(song, _resolver);
+    if (cached != null) {
+      _offsetMs = savedOffset.clamp(-10000, 10000);
+      _applyResolution(cached);
+      return;
+    }
+
     setState(() {
       _isLoading = true;
       _isFetchingOnline =
@@ -132,9 +145,15 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
       _offsetMs = savedOffset.clamp(-10000, 10000);
     });
 
-    final resolution = await _resolver.resolve(song, forceOnline: forceOnline);
+    final resolution = !forceOnline && cache != null
+        ? await cache.resolve(song, _resolver)
+        : await _resolver.resolve(song, forceOnline: forceOnline);
     if (!mounted || epoch != _loadEpoch) return;
+    if (forceOnline) cache?.store(song, _resolver, resolution);
+    _applyResolution(resolution);
+  }
 
+  void _applyResolution(LyricsResolution resolution) {
     setState(() {
       _lines = resolution.lines;
       _plainLyrics = resolution.plainText;
@@ -148,13 +167,17 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
   }
 
   Future<void> _resetUserOverride() async {
-    await _resolver.clearUserOverride(widget.song.id);
-    if (!mounted) return;
+    final id = widget.song.id;
+    ++_loadEpoch;
+    _cache?.clear();
+    await _resolver.clearUserOverride(id);
+    if (!mounted || widget.song.id != id) return;
     await _loadLyrics();
   }
 
   Future<void> _searchCandidatesAndPick() async {
     if (_resolver.getPolicy() == OnlineLyricsPolicy.off) return;
+    _cache?.clear();
     final epoch = ++_loadEpoch;
     final song = widget.song;
     setState(() {
@@ -188,6 +211,7 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
           candidates.first.result,
         );
         if (!mounted || epoch != _loadEpoch) return;
+        _cache?.store(song, _resolver, applied);
         setState(() {
           _lines = applied.lines;
           _plainLyrics = applied.plainText;
@@ -238,6 +262,7 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
       if (chosen == null || !mounted || epoch != _loadEpoch) return;
       final applied = await _resolver.applySelectedCandidate(song.id, chosen);
       if (!mounted || epoch != _loadEpoch) return;
+      _cache?.store(song, _resolver, applied);
       setState(() {
         _lines = applied.lines;
         _plainLyrics = applied.plainText;
@@ -312,16 +337,19 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
     }
 
     final parsed = LrcParser.parse(content);
+    if (widget.song.id == targetSongId) {
+      ++_loadEpoch;
+      _cache?.clear();
+    }
     await _resolver.saveUserOverride(targetSongId, content);
     if (!mounted || widget.song.id != targetSongId) return;
-    setState(() {
-      _lines = parsed;
-      _plainLyrics = parsed.isEmpty ? content : null;
-      _sourceType = LyricsSourceType.userOverride;
-      _sourceKey = 'lyricsSourceUserOverride';
-      _isInstrumental = false;
-      _errorMessage = null;
-    });
+    final resolution = LyricsResolution(
+      sourceType: LyricsSourceType.userOverride,
+      lines: parsed,
+      plainText: parsed.isEmpty ? content : null,
+    );
+    _cache?.store(widget.song, _resolver, resolution);
+    _applyResolution(resolution);
   }
 
   void _nudgeOffset(int deltaMs) {

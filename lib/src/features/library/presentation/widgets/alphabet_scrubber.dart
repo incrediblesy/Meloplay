@@ -1,4 +1,6 @@
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
 
 /// Vertical quick-jump scrubber bar overlaid on the songs list.
 class AlphabetScrubber extends StatelessWidget {
@@ -116,8 +118,15 @@ class AlphabetScrubber extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     return Semantics(
-      label: 'Alphabet jump bar',
+      label: AppLocalizations.of(context).tr('alphabetJump'),
       value: activeLetter,
+      customSemanticsActions: {
+        for (final letter in letters)
+          CustomSemanticsAction(label: letter): () {
+            onLetterChanged(letter);
+            onLetterChanged(null);
+          },
+      },
       child: LayoutBuilder(
         builder: (context, constraints) {
           return GestureDetector(

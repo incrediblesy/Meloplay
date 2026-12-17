@@ -1,40 +1,34 @@
-import 'dart:math' as math;
-
 import 'package:audio_service/audio_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/features/appearance/bloc/theme/theme_bloc.dart';
 import 'package:meloplay/src/features/playback/presentation/widgets/player_artwork_stage.dart';
 import 'package:meloplay/src/features/playback/presentation/widgets/player_controls_row.dart';
-import 'package:meloplay/src/features/playback/presentation/widgets/player_top_header.dart';
 import 'package:meloplay/src/features/playback/presentation/widgets/player_track_header.dart';
 import 'package:meloplay/src/features/playback/presentation/widgets/player_utility_dock.dart';
+import 'package:meloplay/src/features/playback/presentation/widgets/player_up_next_row.dart';
 import 'package:meloplay/src/features/playback/presentation/widgets/sleep_timer_indicator.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
 import 'package:meloplay/src/shared/presentation/player/seek_bar.dart';
 
-class PlayerLayout extends StatelessWidget {
-  const PlayerLayout({
+class ArtworkPlayerBody extends StatelessWidget {
+  const ArtworkPlayerBody({
     super.key,
+    required this.header,
     required this.mediaItem,
     required this.songModel,
     required this.screenHeight,
     required this.showLyrics,
     required this.isLandscape,
+    required this.style,
+    required this.immersiveArtwork,
+    required this.immersiveSurface,
     required this.onToggleLyrics,
-    required this.onDragStart,
-    required this.onDragUpdate,
-    required this.onDragEnd,
-    required this.onDragCancel,
-    this.style = PlayerStyle.classic,
-    this.immersiveArtwork = false,
-    this.immersiveSurface,
-    this.overArtwork = false,
+    required this.speedOptions,
   });
 
-  static const _speedOptions = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
-
+  final Widget header;
   final MediaItem mediaItem;
   final SongModel? songModel;
   final double screenHeight;
@@ -43,31 +37,11 @@ class PlayerLayout extends StatelessWidget {
   final PlayerStyle style;
   final bool immersiveArtwork;
   final Color? immersiveSurface;
-  final bool overArtwork;
   final VoidCallback onToggleLyrics;
-  final GestureDragStartCallback onDragStart;
-  final GestureDragUpdateCallback onDragUpdate;
-  final GestureDragEndCallback onDragEnd;
-  final GestureDragCancelCallback onDragCancel;
+  final List<double> speedOptions;
 
   @override
   Widget build(BuildContext context) {
-    final header = GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onVerticalDragStart: onDragStart,
-      onVerticalDragUpdate: onDragUpdate,
-      onVerticalDragEnd: onDragEnd,
-      onVerticalDragCancel: onDragCancel,
-      child: Padding(
-        padding: EdgeInsets.only(top: MediaQuery.viewPaddingOf(context).top),
-        child: PlayerTopHeader(
-          mediaItem: mediaItem,
-          songModel: songModel,
-          compact: isLandscape,
-          overArtwork: overArtwork,
-        ),
-      ),
-    );
     final artwork = PlayerArtworkStage(
       mediaItem: mediaItem,
       songModel: songModel,
@@ -76,45 +50,37 @@ class PlayerLayout extends StatelessWidget {
       style: style,
       showCover: !immersiveArtwork,
     );
-    final dismissibleArtwork = showLyrics || isLandscape
-        ? artwork
-        : GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onVerticalDragStart: onDragStart,
-            onVerticalDragUpdate: onDragUpdate,
-            onVerticalDragEnd: onDragEnd,
-            onVerticalDragCancel: onDragCancel,
-            child: artwork,
-          );
-    final metadata = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-      child: PlayerTrackHeader(mediaItem: mediaItem, songModel: songModel),
+    final compact = screenHeight < 600 || isLandscape;
+    final wideSquare = style == PlayerStyle.classic && !isLandscape;
+    final gutter = compact ? AppSpacing.sm : AppSpacing.lg;
+    final sectionGap = compact ? AppSpacing.sm : AppSpacing.smMd;
+    Widget inset(Widget child) => Padding(
+      padding: EdgeInsets.symmetric(horizontal: gutter),
+      child: child,
     );
-    final groupArtworkAndMetadata =
-        !isLandscape && !immersiveArtwork && screenHeight >= 500;
     final controls = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (!groupArtworkAndMetadata) metadata,
-        const SizedBox(height: AppSpacing.md),
-        const SleepTimerIndicator(),
+        SizedBox(height: sectionGap),
+        inset(PlayerTrackHeader(mediaItem: mediaItem, songModel: songModel)),
+        SizedBox(height: sectionGap),
+        inset(const SleepTimerIndicator()),
         PlayerUtilityDock(
+          gutter: gutter,
+          song: songModel,
           showLyrics: showLyrics,
-          speedOptions: _speedOptions,
+          speedOptions: speedOptions,
           onToggleLyrics: onToggleLyrics,
         ),
-        const SizedBox(height: AppSpacing.smMd),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-          child: Column(children: [SeekBar(), PlayerControlsRow()]),
-        ),
+        inset(const SeekBar()),
+        inset(const PlayerControlsRow()),
+        SizedBox(height: sectionGap),
+        inset(const PlayerUpNextRow()),
       ],
     );
     final paddedControls = SingleChildScrollView(
       physics: const ClampingScrollPhysics(),
-      padding: EdgeInsets.only(
-        bottom: isLandscape ? AppSpacing.md : AppSpacing.lg,
-      ),
+      padding: EdgeInsets.only(bottom: sectionGap),
       child: controls,
     );
     if (immersiveArtwork) {
@@ -140,14 +106,18 @@ class PlayerLayout extends StatelessWidget {
                 Column(
                   children: [
                     header,
-                    Expanded(child: dismissibleArtwork),
+                    Expanded(child: artwork),
                   ],
                 ),
               ],
             ),
           ),
           ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: screenHeight * 0.65),
+            constraints: BoxConstraints(
+              maxHeight:
+                  (screenHeight - MediaQuery.viewPaddingOf(context).top - 152)
+                      .clamp(0, screenHeight),
+            ),
             child: paddedControls,
           ),
         ],
@@ -160,43 +130,37 @@ class PlayerLayout extends StatelessWidget {
           Expanded(
             child: Row(
               children: [
-                Expanded(child: dismissibleArtwork),
+                Expanded(child: artwork),
                 Expanded(flex: 2, child: Center(child: paddedControls)),
               ],
             ),
           )
-        else ...[
-          if (groupArtworkAndMetadata)
-            Expanded(
-              child: Column(
-                children: [
-                  Flexible(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxHeight: math.min(
-                          MediaQuery.sizeOf(context).width +
-                              (style == PlayerStyle.immersive ? 4 : -32),
-                          switch (style) {
-                            PlayerStyle.minimal => 274.0,
-                            PlayerStyle.immersive => 404.0,
-                            _ => 364.0,
-                          },
-                        ),
-                      ),
-                      child: SizedBox.expand(child: dismissibleArtwork),
+        else
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, body) {
+                return Column(
+                  children: [
+                    Expanded(
+                      child: wideSquare
+                          ? Padding(
+                              padding: EdgeInsets.symmetric(horizontal: gutter),
+                              child: artwork,
+                            )
+                          : artwork,
                     ),
-                  ),
-                  metadata,
-                ],
-              ),
-            )
-          else
-            Expanded(child: dismissibleArtwork),
-          ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: screenHeight * 0.65),
-            child: paddedControls,
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: (body.maxHeight - (compact ? 88 : 100))
+                            .clamp(0, body.maxHeight),
+                      ),
+                      child: paddedControls,
+                    ),
+                  ],
+                );
+              },
+            ),
           ),
-        ],
       ],
     );
   }

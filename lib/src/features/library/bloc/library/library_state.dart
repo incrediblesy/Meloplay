@@ -9,6 +9,7 @@ class LibraryState {
   final List<AlbumModel> albums;
   final List<GenreModel> genres;
   final int sortType;
+  final int sortOrder;
 
   final String? error;
 
@@ -20,6 +21,7 @@ class LibraryState {
     this.albums = const [],
     this.genres = const [],
     this.sortType = 0,
+    this.sortOrder = 0,
     this.error,
   });
 
@@ -30,6 +32,7 @@ class LibraryState {
     List<AlbumModel>? albums,
     List<GenreModel>? genres,
     int? sortType,
+    int? sortOrder,
     String? error,
   }) {
     return LibraryState(
@@ -39,6 +42,7 @@ class LibraryState {
       albums: albums ?? this.albums,
       genres: genres ?? this.genres,
       sortType: sortType ?? this.sortType,
+      sortOrder: sortOrder ?? this.sortOrder,
       error: error,
     );
   }

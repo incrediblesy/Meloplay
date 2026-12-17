@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -21,6 +22,16 @@ import 'package:meloplay/src/shared/presentation/player/seek_bar.dart';
 class PlayerBottomAppBar extends StatelessWidget {
   const PlayerBottomAppBar({super.key});
 
+  static double _trackBandHeight(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context);
+    final textHeight =
+        (scale.scale(14) * 1.2).ceil() + (scale.scale(12) * 1.2).ceil();
+    return math.max(48.0, textHeight + 4);
+  }
+
+  static double _contentHeight(BuildContext context) =>
+      AppSizing.miniPlayerContentExtent + _trackBandHeight(context) - 48;
+
   /// Vertical space reserved by the docked or floating mini-player, including
   /// the system bottom inset. List surfaces use this so the final row is never
   /// hidden behind the player.
@@ -32,7 +43,11 @@ class PlayerBottomAppBar extends StatelessWidget {
       );
     } catch (_) {}
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    return AppSizing.miniPlayerContentExtent +
+    final hasTrack = context.select<PlayerBloc?, bool>(
+      (bloc) => bloc?.state.currentSong != null,
+    );
+    if (!hasTrack) return bottomInset;
+    return _contentHeight(context) +
         bottomInset +
         (floating ? AppSpacing.sm : 0);
   }
@@ -89,35 +104,46 @@ class _MiniPlayer extends StatelessWidget {
           clipBehavior: Clip.hardEdge,
           child: LayoutBuilder(
             builder: (context, constraints) {
+              const detailsChrome =
+                  AppSizing.miniPlayerArtwork + 2 * AppSpacing.sm;
+              final queueFits =
+                  constraints.maxWidth - 4 * 48 - detailsChrome >= 96;
+              final colors = Theme.of(context).colorScheme;
               return SizedBox(
-                height: AppSizing.miniPlayerContentExtent,
+                height: PlayerBottomAppBar._contentHeight(context),
                 child: Column(
                   children: [
                     SizedBox(
-                      height: 48,
+                      height: PlayerBottomAppBar._trackBandHeight(context),
                       child: Row(
                         children: [
                           Expanded(child: _MiniTrackDetails(item: item)),
                           const PreviousButton(iconSize: AppSizing.iconLg),
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Theme.of(context).colorScheme.primary
-                                  .withValues(alpha: 0.16),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const PlayPauseButton(
-                              width: AppSizing.iconLg,
-                              padding: EdgeInsets.zero,
-                              constraints: BoxConstraints.tightFor(
-                                width: 48,
-                                height: 48,
+                          Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              SizedBox.square(
+                                dimension: 42,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: colors.primary,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
                               ),
-                            ),
+                              PlayPauseButton(
+                                width: AppSizing.iconLg,
+                                color: colors.onPrimary,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints.tightFor(
+                                  width: 48,
+                                  height: 48,
+                                ),
+                              ),
+                            ],
                           ),
                           const NextButton(iconSize: AppSizing.iconLg),
-                          if (preference.queue &&
-                              !isQueueRoute &&
-                              constraints.maxWidth >= 332)
+                          if (preference.queue && !isQueueRoute && queueFits)
                             IconButton(
                               constraints: const BoxConstraints.tightFor(
                                 width: 48,
@@ -168,10 +194,8 @@ class _MiniTrackDetailsState extends State<_MiniTrackDetails> {
     final theme = Theme.of(context);
     final item = widget.item;
     final id = int.tryParse(item.id) ?? 0;
-    final subtitle = [
-      item.artist ?? AppLocalizations.of(context).tr('unknownArtist'),
-      if (item.album case final album? when album.isNotEmpty) album,
-    ].join(' · ');
+    final subtitle =
+        item.artist ?? AppLocalizations.of(context).tr('unknownArtist');
     return GestureDetector(
       onVerticalDragStart: (_) => _drag = 0,
       onVerticalDragUpdate: (details) => _drag += details.primaryDelta ?? 0,
@@ -209,20 +233,32 @@ class _MiniTrackDetailsState extends State<_MiniTrackDetails> {
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
-                child: MediaQuery.withClampedTextScaling(
-                  maxScaleFactor: 1.4,
-                  child: Column(
+                child: LayoutBuilder(
+                  builder: (context, constraints) => Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       MarqueeText(
                         item.title,
-                        style: theme.textTheme.titleSmall,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontSize: 14,
+                          height: 1.2,
+                        ),
                       ),
-                      MarqueeText(
-                        subtitle,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                      Semantics(
+                        label: subtitle,
+                        excludeSemantics: true,
+                        child: MarqueeText(
+                          constraints.maxWidth >= 112
+                              ? subtitle
+                              : item.artist ??
+                                    AppLocalizations.of(context)
+                                        .tr('unknownArtist'),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 12,
+                            height: 1.2,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ],

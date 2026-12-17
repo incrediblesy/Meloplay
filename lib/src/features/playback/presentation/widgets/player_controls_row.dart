@@ -11,7 +11,7 @@ class PlayerControlsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final row = Row(
+    Widget row(double playSize) => Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         const SizedBox(
@@ -25,21 +25,20 @@ class PlayerControlsRow extends StatelessWidget {
           child: Center(child: PreviousButton()),
         ),
         Container(
-          width: 64,
-          height: 64,
+          width: playSize,
+          height: playSize,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: colorScheme.primary,
-            boxShadow: [
-              BoxShadow(
-                color: colorScheme.primary.withValues(alpha: 0.34),
-                blurRadius: 16,
-                offset: const Offset(0, 5),
-              ),
-            ],
           ),
-          child: Center(
-            child: PlayPauseButton(width: 26, color: colorScheme.onPrimary),
+          child: PlayPauseButton(
+            width: 28,
+            color: colorScheme.onPrimary,
+            padding: EdgeInsets.zero,
+            constraints: BoxConstraints.tightFor(
+              width: playSize,
+              height: playSize,
+            ),
           ),
         ),
         const SizedBox(
@@ -56,10 +55,11 @@ class PlayerControlsRow extends StatelessWidget {
     );
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth >= 256) return row;
+        if (constraints.maxWidth >= 264) return row(72);
+        if (constraints.maxWidth >= 256) return row(64);
         return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          child: SizedBox(width: 256, child: row),
+          child: SizedBox(width: 256, child: row(64)),
         );
       },
     );

@@ -251,6 +251,11 @@ class LibraryRepository {
     return const [];
   }
 
+  int get currentOrderType => _storage.getValue<int>(
+    HiveBox.songOrderTypeKey,
+    defaultValue: SortOrder.ascending.index,
+  );
+
   int get currentSortType => _storage.getValue<int>(
     HiveBox.songSortTypeKey,
     defaultValue: SongSortField.title.index,

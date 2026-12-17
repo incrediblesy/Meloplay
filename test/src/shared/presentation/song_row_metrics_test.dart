@@ -29,7 +29,7 @@ void main() {
         ),
       );
 
-      expect(normalExtent, 68);
+      expect(normalExtent, 66);
       expect(scaledExtent, greaterThan(normalExtent));
       expect(scaledExtent, greaterThanOrEqualTo(78));
     },

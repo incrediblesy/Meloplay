@@ -5,6 +5,13 @@ Unreleased changes on `main` are listed under **Unreleased** and are not shipped
 
 ## [Unreleased]
 
+## [2.4.6] - 2026-12-17
+
+- Split Now Playing into shared artwork and minimal layouts, added a compact Up Next row, and added playback option controls to the compact player.
+- Unified song row metrics across Library views, made the Songs toolbar responsive with separate count and duration lines, and improved alphabet jump accuracy.
+- Refined synced lyrics tracking and caching, artwork coloring, and player surface theming.
+- Improved mini-player spacing, scroll insets, and localized accessibility labels.
+
 ## [2.4.5] - 2026-12-16
 
 - Replaced the custom Now Playing transition with a single full-screen slide and instant navigation when reduced motion is enabled.

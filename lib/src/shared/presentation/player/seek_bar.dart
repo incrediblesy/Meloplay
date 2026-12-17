@@ -86,6 +86,7 @@ class _SeekBarState extends State<SeekBar> {
     child: BlocListener<PlayerBloc, PlayerState>(
       listenWhen: (previous, current) =>
           previous.currentSong?.id != current.currentSong?.id ||
+          previous.currentIndex != current.currentIndex ||
           (_pending != null &&
               previous.position != current.position &&
               (current.position.inMilliseconds - _pending!).abs() < 1200),
@@ -123,7 +124,7 @@ class _SeekBarState extends State<SeekBar> {
                   trackHeight: widget.compact ? 2 : 3.5,
                   padding: widget.compact
                       ? const EdgeInsets.symmetric(horizontal: AppSpacing.sm)
-                      : const EdgeInsets.fromLTRB(6, 0, 6, 16),
+                      : const EdgeInsets.fromLTRB(6, 12, 6, 0),
                   activeTrackColor: widget.compact
                       ? SliderTheme.of(context).activeTrackColor
                       : colors.primary,
@@ -163,25 +164,19 @@ class _SeekBarState extends State<SeekBar> {
                   : _showRemaining
                   ? '-${_format(progress.duration - position)}'
                   : _format(progress.duration);
-              return Stack(
+              return Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  PositionedDirectional(
-                    start: 0,
-                    end: 0,
-                    top: 0,
-                    height: 48,
-                    child: slider,
-                  ),
+                  SizedBox(height: 48, child: slider),
                   Padding(
-                    // Begin the time toggle below the track center at 16dp.
-                    padding: const EdgeInsets.fromLTRB(4, 19, 4, 0),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Flexible(
                           child: Padding(
-                            padding: const EdgeInsets.only(top: 5),
+                            padding: const EdgeInsets.only(top: 6),
                             child: Text(_format(position), style: timeStyle),
                           ),
                         ),
@@ -201,7 +196,7 @@ class _SeekBarState extends State<SeekBar> {
                                   widthFactor: 1,
                                   heightFactor: 1,
                                   child: Padding(
-                                    padding: const EdgeInsets.only(top: 5),
+                                    padding: const EdgeInsets.only(top: 6),
                                     child: Text(endLabel, style: timeStyle),
                                   ),
                                 ),

@@ -11,18 +11,20 @@ class PrimaryTabHeader extends StatelessWidget {
     required this.title,
     this.onOpenSettings,
     this.trailingAction,
+    this.titleSize = 22,
   });
 
   final String title;
   final VoidCallback? onOpenSettings;
   final Widget? trailingAction;
+  final double titleSize;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
     final hasTrailing = trailingAction != null || onOpenSettings != null;
-    final titleFontSize = MediaQuery.textScalerOf(context).scale(22);
+    final titleFontSize = MediaQuery.textScalerOf(context).scale(titleSize);
     final headerHeight = math.max(50.0, titleFontSize + 16);
 
     return SizedBox(
@@ -37,7 +39,7 @@ class PrimaryTabHeader extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 22,
+                  fontSize: titleSize,
                   fontWeight: FontWeight.w800,
                   letterSpacing: -0.5,
                   color: colorScheme.onSurface,

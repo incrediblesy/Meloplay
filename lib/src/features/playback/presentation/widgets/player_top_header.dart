@@ -8,6 +8,8 @@ import 'package:meloplay/src/app/navigation/app_router.dart';
 import 'package:meloplay/src/core/design_system/widgets/marquee_text.dart';
 import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
 import 'package:meloplay/src/features/playback/presentation/widgets/player_style_sheet.dart';
+import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/shared/media/library/media_library_index.dart';
 
 void _openAlbumFromPlayer(
   BuildContext context,
@@ -22,21 +24,35 @@ void _openAlbumFromPlayer(
     return;
   }
   HapticFeedback.selectionClick();
+  if (songModel != null && sl.isRegistered<MediaLibraryIndex>()) {
+    final groups = sl<MediaLibraryIndex>().currentSnapshot?.groupedAlbums;
+    if (groups != null) {
+      for (final group in groups) {
+        if (group.songs.any(
+          (song) => song.id == songModel.id && song.data == songModel.data,
+        )) {
+          Navigator.of(context)
+              .pushNamed(AppRouter.albumRoute, arguments: group.album);
+          return;
+        }
+      }
+    }
+  }
   final homeAlbums = context.read<LibraryBloc>().state.albums;
   final normTitle = albumTitle.toLowerCase();
   AlbumModel? matched;
   if (albumId != null && albumId != 0) {
-    for (final album in homeAlbums) {
-      if (album.id == albumId) {
-        matched = album;
-        break;
-      }
-    }
+    final candidates = homeAlbums.where(
+      (album) =>
+          album.id == albumId && album.album.trim().toLowerCase() == normTitle,
+    );
+    if (candidates.length == 1) matched = candidates.single;
   }
-  matched ??= homeAlbums.cast<AlbumModel?>().firstWhere(
-    (album) => album!.album.trim().toLowerCase() == normTitle,
-    orElse: () => null,
+  final namesakes = homeAlbums.where(
+    (album) => album.album.trim().toLowerCase() == normTitle,
   );
+  if (matched == null && namesakes.length > 1) return;
+  if (namesakes.length == 1) matched ??= namesakes.single;
   final target =
       matched ??
       AlbumModel({
@@ -56,12 +72,14 @@ class PlayerTopHeader extends StatelessWidget {
     required this.songModel,
     this.compact = false,
     this.overArtwork = false,
+    this.showNowPlayingLabel = true,
   });
 
   final MediaItem mediaItem;
   final SongModel? songModel;
   final bool compact;
   final bool overArtwork;
+  final bool showNowPlayingLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -127,20 +145,21 @@ class PlayerTopHeader extends StatelessWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          l10n.tr('nowPlaying'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: fg.withValues(
-                              alpha: overArtwork ? 0.80 : 0.52,
+                        if (showNowPlayingLabel)
+                          Text(
+                            l10n.tr('nowPlaying'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: fg.withValues(
+                                alpha: overArtwork ? 0.80 : 0.52,
+                              ),
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.2,
+                              shadows: textShadows,
                             ),
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.2,
-                            shadows: textShadows,
                           ),
-                        ),
                         if (mediaItem.album != null &&
                             mediaItem.album!.isNotEmpty)
                           GestureDetector(
@@ -162,7 +181,7 @@ class PlayerTopHeader extends StatelessWidget {
                                   color: fg.withValues(
                                     alpha: overArtwork ? 0.96 : 0.85,
                                   ),
-                                  fontSize: 13,
+                                  fontSize: showNowPlayingLabel ? 13 : 16,
                                   fontWeight: FontWeight.w600,
                                   shadows: textShadows,
                                 ),

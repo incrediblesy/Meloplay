@@ -70,6 +70,12 @@ Feature owners include `library/` (LibraryBloc, filter policy, scan, favorites, 
 
 Album and artist grids use the available width and text scale to size square and circular artwork. Album grid and list action menus pass the same canonical group key used by album details. The Genres tab uses a lazy tonal grid and resolves tracks only when a collection action needs them.
 
+Songs reads both sort field and direction from `LibraryState`. The toolbar gives count and duration their own lines. Fixed lists and song tiles share `SongRowMetrics`, and the alphabet jump uses the measured toolbar extent and a cached first occurrence per letter.
+
 ### Now Playing presentation
 
 `showPlayerSheet.dart` opens one full-screen player route and guards against repeated opens. The shell, mini-player, and Now Playing share the existing `PlayerBloc`. Seek and lyric position listeners stay scoped to the widgets that consume position. Artwork, track details, and navigation do not depend on position ticks.
+
+`layouts/` splits the artwork-first styles (Classic, Immersive, Vinyl) from Minimal while sharing header, transport, seek, and utility widgets. The player route owns a `CurrentTrackLyricsCache` keyed by track metadata, path, modification time, and online policy so the row, lyrics stage, and overflow actions reuse one resolved request.
+
+The Up Next row derives its display from the current queue occurrence and repeat mode. When shuffle order is unknown it opens the same queue route without predicting a track.

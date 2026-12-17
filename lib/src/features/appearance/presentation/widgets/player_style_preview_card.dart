@@ -15,6 +15,7 @@ class PlayerStylePreviewCard extends StatelessWidget {
     final colors = theme.colorScheme;
     final l10n = AppLocalizations.of(context);
     final style = state.playerStyle;
+    if (style == PlayerStyle.minimal) return const _MinimalStylePreview();
     final fullBleed = style == PlayerStyle.immersive;
     final tintedImmersive =
         fullBleed &&
@@ -31,7 +32,8 @@ class PlayerStylePreviewCard extends StatelessWidget {
     final artworkSize = switch (style) {
       PlayerStyle.immersive => 118.0,
       PlayerStyle.minimal => 84.0,
-      _ => 104.0,
+      PlayerStyle.classic => 170.0,
+      PlayerStyle.vinyl => 104.0,
     };
     final surface = tintedImmersive
         ? Color.alphaBlend(
@@ -48,7 +50,7 @@ class PlayerStylePreviewCard extends StatelessWidget {
         child: Center(
           child: Container(
             width: 196,
-            height: 282,
+            height: style == PlayerStyle.classic ? 376 : 330,
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               color: surface,
@@ -180,23 +182,19 @@ class PlayerStylePreviewCard extends StatelessWidget {
                           ],
                         ),
                       ),
-                      Icon(
-                        Icons.favorite_rounded,
-                        size: 14,
-                        color: colors.primary,
-                      ),
+                      const Icon(Icons.favorite_border_rounded, size: 14),
                     ],
                   ),
                 ),
                 const SizedBox(height: AppSpacing.smMd),
-                const _PreviewIcons([
-                  Icons.lyrics_outlined,
-                  Icons.speed_rounded,
-                  Icons.equalizer_rounded,
-                  Icons.bedtime_outlined,
-                  Icons.queue_music_rounded,
+                _PreviewDock([
+                  (Icons.lyrics_outlined, l10n.tr('lyrics')),
+                  (Icons.speed_rounded, '1×'),
+                  (Icons.equalizer_rounded, l10n.tr('eq')),
+                  (Icons.bedtime_outlined, l10n.tr('timer')),
+                  (Icons.info_outline_rounded, l10n.tr('info')),
                 ]),
-                const SizedBox(height: AppSpacing.sm),
+                const SizedBox(height: AppSpacing.xs),
                 const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 12),
                   child: Column(
@@ -209,7 +207,7 @@ class PlayerStylePreviewCard extends StatelessWidget {
                           Text('3:20', style: TextStyle(fontSize: 9)),
                         ],
                       ),
-                      SizedBox(height: AppSpacing.smMd),
+                      SizedBox(height: 4),
                     ],
                   ),
                 ),
@@ -231,7 +229,24 @@ class PlayerStylePreviewCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: AppSpacing.smMd),
+                const SizedBox(height: AppSpacing.sm),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          l10n.tr('upNext'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall,
+                        ),
+                      ),
+                      const Icon(Icons.queue_music_rounded, size: 14),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
               ],
             ),
           ),
@@ -241,15 +256,177 @@ class PlayerStylePreviewCard extends StatelessWidget {
   }
 }
 
-class _PreviewIcons extends StatelessWidget {
-  const _PreviewIcons(this.icons);
+class _MinimalStylePreview extends StatelessWidget {
+  const _MinimalStylePreview();
 
-  final List<IconData> icons;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final l10n = AppLocalizations.of(context);
+    return Semantics(
+      label: l10n.tr('playerAppearance'),
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.15,
+        child: Center(
+          child: Container(
+            width: 196,
+            height: 330,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: theme.scaffoldBackgroundColor,
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              border: Border.all(color: colors.outlineVariant),
+            ),
+            child: Column(
+              children: [
+                _PreviewHeader(label: l10n.tr('playerLayoutMinimal')),
+                Expanded(
+                  child: Align(
+                    alignment: const Alignment(0, 0.22),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: colors.surfaceContainerHigh,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: const Icon(Icons.album_outlined, size: 18),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    l10n.tr('previewTrackTitle'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelMedium,
+                                  ),
+                                  Text(
+                                    l10n.tr('previewTrackArtist'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelSmall,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Icon(Icons.favorite_border_rounded, size: 14),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        const LinearProgressIndicator(
+                          value: 0.42,
+                          minHeight: 2,
+                        ),
+                        const Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text('1:24', style: TextStyle(fontSize: 9)),
+                            Text('3:20', style: TextStyle(fontSize: 9)),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Icon(Icons.shuffle_rounded, size: 16),
+                            const Icon(Icons.skip_previous_rounded, size: 16),
+                            CircleAvatar(
+                              radius: 15,
+                              backgroundColor: colors.primary,
+                              foregroundColor: colors.onPrimary,
+                              child: const Icon(
+                                Icons.play_arrow_rounded,
+                                size: 18,
+                              ),
+                            ),
+                            const Icon(Icons.skip_next_rounded, size: 16),
+                            const Icon(Icons.repeat_rounded, size: 16),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            for (final (icon, label) in [
+                              (Icons.lyrics_outlined, l10n.tr('lyrics')),
+                              (
+                                Icons.queue_music_rounded,
+                                l10n.tr('queueLabel'),
+                              ),
+                              (Icons.more_horiz_rounded, l10n.tr('playerMore')),
+                            ])
+                              Expanded(
+                                child: Column(
+                                  children: [
+                                    Icon(icon, size: 12),
+                                    Text(
+                                      label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 8),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PreviewDock extends StatelessWidget {
+  const _PreviewDock(this.actions);
+
+  final List<(IconData, String)> actions;
 
   @override
   Widget build(BuildContext context) => Row(
-    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-    children: [for (final icon in icons) Icon(icon, size: 16)],
+    children: [
+      for (final (icon, label) in actions)
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.onSurface
+                    .withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Column(
+                  children: [
+                    Icon(icon, size: 12),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 8),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+    ],
   );
 }
 

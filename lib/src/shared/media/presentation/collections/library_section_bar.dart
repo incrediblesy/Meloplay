@@ -11,48 +11,70 @@ class SortPillButton extends StatelessWidget {
     this.label,
     this.icon = Icons.swap_vert_rounded,
     this.maxLabelWidth = 132,
+    this.tooltip,
   });
 
   final VoidCallback onTap;
   final String? label;
   final IconData icon;
   final double maxLabelWidth;
+  final String? tooltip;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return Material(
-      color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.48),
-      borderRadius: BorderRadius.circular(18),
+    return Tooltip(
+      message: tooltip ?? label ?? AppLocalizations.of(context).tr('sort'),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
         onTap: () {
           HapticFeedback.selectionClick();
           onTap();
         },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 15, color: colorScheme.primary),
-              if (label != null && label!.isNotEmpty) ...[
-                const SizedBox(width: 4),
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: maxLabelWidth),
-                  child: Text(
-                    label!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: colorScheme.onSurface.withValues(alpha: 0.85),
-                    ),
-                  ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          child: Center(
+            widthFactor: 1,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colorScheme.surfaceContainerHighest.withValues(
+                  alpha: 0.48,
                 ),
-              ],
-            ],
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 15, color: colorScheme.primary),
+                    if (label != null &&
+                        label!.isNotEmpty &&
+                        maxLabelWidth > 0) ...[
+                      const SizedBox(width: 4),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: maxLabelWidth),
+                        child: Text(
+                          label!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: colorScheme.onSurface.withValues(
+                              alpha: 0.85,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -102,9 +124,10 @@ class LibrarySectionBar extends StatelessWidget {
             ),
           ),
           if (onSort != null)
-            Tooltip(
-              message: sortTooltip ?? l10n.tr('sort'),
-              child: SortPillButton(label: sortLabel, onTap: onSort!),
+            SortPillButton(
+              label: sortLabel,
+              onTap: onSort!,
+              tooltip: sortTooltip ?? l10n.tr('sort'),
             ),
           if (onToggleView != null && isGridView != null) ...[
             const SizedBox(width: 4),

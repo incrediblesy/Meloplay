@@ -18,14 +18,38 @@ class SleepTimerIndicator extends StatefulWidget {
 class _SleepTimerIndicatorState extends State<SleepTimerIndicator> {
   Timer? _uiTick;
   DateTime? _trackedEndsAt;
+  late final AppLifecycleListener _lifecycle;
 
-  void _syncTicker(DateTime? endsAt) {
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onStateChange: (_) => _syncTicker());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncTicker();
+  }
+
+  void _syncTicker() {
+    final state = context.read<PlayerBloc>().state;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    final visible =
+        ModalRoute.isCurrentOf(context) != false &&
+        TickerMode.valuesOf(context).enabled &&
+        (lifecycle == null || lifecycle == AppLifecycleState.resumed);
+    final endsAt =
+        visible && state.isSleepTimerActive && !state.sleepAtEndOfTrack
+        ? state.sleepTimerEndsAt
+        : null;
     if (endsAt == _trackedEndsAt) return;
     _trackedEndsAt = endsAt;
     _uiTick?.cancel();
     _uiTick = null;
     if (endsAt != null) {
-      _uiTick = Timer.periodic(const Duration(seconds: 1), (_) {
+      _uiTick = Timer.periodic(const Duration(seconds: 1), (timer) {
+        if (!endsAt.isAfter(DateTime.now())) timer.cancel();
         if (mounted) setState(() {});
       });
     }
@@ -34,6 +58,7 @@ class _SleepTimerIndicatorState extends State<SleepTimerIndicator> {
   @override
   void dispose() {
     _uiTick?.cancel();
+    _lifecycle.dispose();
     super.dispose();
   }
 
@@ -41,19 +66,18 @@ class _SleepTimerIndicatorState extends State<SleepTimerIndicator> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
-    return BlocBuilder<PlayerBloc, PlayerState>(
+    return BlocConsumer<PlayerBloc, PlayerState>(
+      listenWhen: (prev, curr) =>
+          prev.isSleepTimerActive != curr.isSleepTimerActive ||
+          prev.sleepAtEndOfTrack != curr.sleepAtEndOfTrack ||
+          prev.sleepTimerEndsAt != curr.sleepTimerEndsAt,
+      listener: (_, _) => _syncTicker(),
       buildWhen: (prev, curr) =>
           prev.isSleepTimerActive != curr.isSleepTimerActive ||
           prev.sleepAtEndOfTrack != curr.sleepAtEndOfTrack ||
           prev.sleepTimerEndsAt != curr.sleepTimerEndsAt ||
           prev.sleepTimerRemaining != curr.sleepTimerRemaining,
       builder: (context, state) {
-        final activeDeadline =
-            state.isSleepTimerActive && !state.sleepAtEndOfTrack
-            ? state.sleepTimerEndsAt
-            : null;
-        _syncTicker(activeDeadline);
-
         final remaining = state.effectiveSleepTimerRemaining;
         if (!state.isSleepTimerActive ||
             (!state.sleepAtEndOfTrack && remaining == null)) {
@@ -71,8 +95,7 @@ class _SleepTimerIndicatorState extends State<SleepTimerIndicator> {
         }
 
         return Container(
-          margin: const EdgeInsets.only(top: 12),
-          padding: const EdgeInsets.fromLTRB(14, 3, 6, 3),
+          padding: const EdgeInsets.only(left: 14),
           decoration: BoxDecoration(
             color: colorScheme.primary.withValues(alpha: 0.16),
             borderRadius: BorderRadius.circular(20),
@@ -82,13 +105,15 @@ class _SleepTimerIndicatorState extends State<SleepTimerIndicator> {
             children: [
               Icon(Icons.bedtime_rounded, size: 15, color: colorScheme.primary),
               const SizedBox(width: 8),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                  color: colorScheme.onSurface,
-                  fontWeight: FontWeight.w600,
+              Flexible(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: colorScheme.onSurface,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
               const SizedBox(width: 2),
@@ -101,8 +126,8 @@ class _SleepTimerIndicatorState extends State<SleepTimerIndicator> {
                     HapticFeedback.selectionClick();
                     context.read<PlayerBloc>().add(CancelSleepTimer());
                   },
-                  child: Padding(
-                    padding: const EdgeInsets.all(6),
+                  child: SizedBox.square(
+                    dimension: 48,
                     child: Icon(
                       Icons.close_rounded,
                       size: 16,

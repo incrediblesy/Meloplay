@@ -27,7 +27,14 @@ class _FakeLibraryRepository implements LibraryRepository {
   @override
   int get currentSortType => sortType;
 
+  @override
   int get currentOrderType => sortOrder;
+
+  @override
+  Future<void> sortSongs(int sortField, int sortOrder) async {
+    sortType = sortField;
+    this.sortOrder = sortOrder;
+  }
 
   @override
   Future<List<SongModel>> getSongs() async {
@@ -85,7 +92,24 @@ void main() {
       expect(bloc.state.isLoading, isFalse);
       expect(bloc.state.songs, hasLength(1));
       expect(bloc.state.songs.first.title, 'Alpha');
+      expect(bloc.state.sortOrder, SortOrder.ascending.index);
     });
+
+    test(
+      'direction changes even when sorting returns the same song list',
+      () async {
+        bloc.add(GetSongsEvent());
+        await Future<void>.delayed(Duration.zero);
+        final songs = bloc.state.songs;
+        bloc.add(
+          SortSongsEvent(SongSortField.title.index, SortOrder.descending.index),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(bloc.state.songs, same(songs));
+        expect(repository.sortOrder, SortOrder.descending.index);
+        expect(bloc.state.sortOrder, SortOrder.descending.index);
+      },
+    );
 
     test(
       'GetAlbumsEvent skips cached reload unless forceRefresh is true',

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/app/navigation/app_router.dart';
@@ -10,6 +12,8 @@ import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/features/playback/presentation/widgets/playback_speed_sheet.dart';
 import 'package:meloplay/src/features/playback/presentation/widgets/player_dock_action.dart';
 import 'package:meloplay/src/shared/presentation/sheets/sleep_timer_dialog.dart';
+import 'package:meloplay/src/shared/presentation/sheets/track_info_sheet.dart';
+import 'package:meloplay/src/shared/media/library/media_library.dart';
 
 /// A consistent row of secondary player actions with 48dp touch targets.
 class PlayerUtilityDock extends StatelessWidget {
@@ -18,22 +22,15 @@ class PlayerUtilityDock extends StatelessWidget {
     required this.showLyrics,
     required this.speedOptions,
     required this.onToggleLyrics,
+    required this.song,
+    required this.gutter,
   });
 
   final bool showLyrics;
   final List<double> speedOptions;
   final VoidCallback onToggleLyrics;
-
-  bool _isEqEnabled(EqualizerState state) {
-    if (state.status == EqualizerStatus.loaded) return state.enabled;
-    if (sl.isRegistered<AppStorage>()) {
-      return sl<AppStorage>().getValue<bool>(
-        HiveBox.equalizerEnabledKey,
-        defaultValue: false,
-      );
-    }
-    return false;
-  }
+  final SongModel? song;
+  final double gutter;
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +46,7 @@ class PlayerUtilityDock extends StatelessWidget {
         selector: (state) => state.speed,
         builder: (context, speed) => PlayerDockAction(
           icon: Icons.speed_rounded,
-          label: speed == 1.0 ? '1x' : '${speed}x',
+          label: '${speed == speed.roundToDouble() ? speed.toInt() : speed}×',
           isActive: speed != 1.0,
           onTap: () => showPlaybackSpeedSheet(
             context,
@@ -62,7 +59,7 @@ class PlayerUtilityDock extends StatelessWidget {
         builder: (context, state) => PlayerDockAction(
           icon: Icons.equalizer_rounded,
           label: l10n.tr('eq'),
-          isActive: _isEqEnabled(state),
+          isActive: playerEqualizerEnabled(state),
           onTap: () =>
               Navigator.of(context).pushNamed(AppRouter.equalizerRoute),
         ),
@@ -77,34 +74,53 @@ class PlayerUtilityDock extends StatelessWidget {
         ),
       ),
       PlayerDockAction(
-        icon: Icons.queue_music_rounded,
-        label: l10n.tr('playQueue'),
-        onTap: () => Navigator.of(context).pushNamed(AppRouter.queueRoute),
+        icon: Icons.info_outline_rounded,
+        label: l10n.tr('info'),
+        onTap: song == null ? null : () => showTrackInfoSheet(context, song!),
       ),
     ];
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final rowWidth = constraints.maxWidth < actions.length * 48
-            ? actions.length * 48.0
-            : constraints.maxWidth;
+        const gap = 8.0;
+        final totalGaps = gap * (actions.length - 1);
+        final contentWidth = constraints.maxWidth - 2 * gutter;
+        final minActionWidth = math.max(
+          76.0,
+          76 * MediaQuery.textScalerOf(context).scale(11) / 11,
+        );
+        final fits =
+            minActionWidth * actions.length + totalGaps <= contentWidth;
+        final actionWidth = fits
+            ? (contentWidth - totalGaps) / actions.length
+            : minActionWidth;
+        final row = Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: gap,
+          children: [
+            for (final action in actions)
+              SizedBox(width: actionWidth, child: action),
+          ],
+        );
         return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          physics: rowWidth == constraints.maxWidth
-              ? const NeverScrollableScrollPhysics()
-              : null,
-          child: SizedBox(
-            width: rowWidth,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                for (final action in actions)
-                  SizedBox(width: 48, height: 48, child: action),
-              ],
-            ),
-          ),
+          padding: fits
+              ? EdgeInsets.symmetric(horizontal: gutter)
+              : EdgeInsetsDirectional.only(start: gutter),
+          child: row,
         );
       },
     );
   }
+}
+
+bool playerEqualizerEnabled(EqualizerState state) {
+  if (state.status == EqualizerStatus.loaded) return state.enabled;
+  if (sl.isRegistered<AppStorage>()) {
+    return sl<AppStorage>().getValue<bool>(
+      HiveBox.equalizerEnabledKey,
+      defaultValue: false,
+    );
+  }
+  return false;
 }

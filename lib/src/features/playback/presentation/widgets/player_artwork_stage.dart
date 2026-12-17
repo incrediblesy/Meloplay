@@ -89,97 +89,85 @@ class _PlayerArtworkStageState extends State<PlayerArtworkStage> {
     final reduced = MediaQuery.disableAnimationsOf(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
     final style = widget.style;
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: widget.isLandscape
-            ? 8
-            : style == PlayerStyle.immersive
-            ? 10
-            : 28,
-        vertical: widget.isLandscape ? 0 : 12,
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final maxSize = switch (style) {
-            PlayerStyle.immersive => 380.0,
-            PlayerStyle.minimal => 250.0,
-            _ => 340.0,
-          };
-          final size = constraints.biggest.shortestSide.clamp(0.0, maxSize);
-          final radius = switch (style) {
-            PlayerStyle.immersive => 24.0,
-            PlayerStyle.minimal => 16.0,
-            _ => 20.0,
-          };
-          final vinyl = style == PlayerStyle.vinyl;
-          final id = int.tryParse(widget.mediaItem.id) ?? 0;
-          return Align(
-            alignment: widget.isLandscape
-                ? Alignment.center
-                : Alignment.bottomCenter,
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onLongPress: () => showPlayerStyleSheet(context),
-              onHorizontalDragUpdate: _updateDrag,
-              onHorizontalDragEnd: _finishDrag,
-              onHorizontalDragCancel: () {
-                if (_dragX != 0) setState(() => _dragX = 0);
-                _crossedThreshold = false;
-              },
-              child: Transform.translate(
-                offset: Offset(_dragX * 0.55, 0),
-                child: Container(
-                  width: size,
-                  height: size,
-                  decoration: BoxDecoration(
-                    shape: vinyl ? BoxShape.circle : BoxShape.rectangle,
-                    borderRadius: vinyl ? null : BorderRadius.circular(radius),
-                    border: style == PlayerStyle.minimal
-                        ? Border.all(
-                            color: Theme.of(context).colorScheme.outlineVariant,
-                          )
-                        : null,
-                    boxShadow: style == PlayerStyle.minimal
-                        ? const []
-                        : [
-                            BoxShadow(
-                              color: Colors.black.withValues(
-                                alpha: dark ? 0.30 : 0.15,
-                              ),
-                              blurRadius: 18,
-                              offset: const Offset(0, 8),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxSize = switch (style) {
+          PlayerStyle.immersive => 380.0,
+          PlayerStyle.minimal => 72.0,
+          PlayerStyle.classic => widget.isLandscape ? 420.0 : double.infinity,
+          PlayerStyle.vinyl => 420.0,
+        };
+        final size = constraints.biggest.shortestSide.clamp(0.0, maxSize);
+        final radius = switch (style) {
+          PlayerStyle.immersive => 24.0,
+          PlayerStyle.minimal => 11.0,
+          _ => 20.0,
+        };
+        final vinyl = style == PlayerStyle.vinyl;
+        final id = int.tryParse(widget.mediaItem.id) ?? 0;
+        return Align(
+          alignment: widget.isLandscape
+              ? Alignment.center
+              : Alignment.bottomCenter,
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onLongPress: () => showPlayerStyleSheet(context),
+            onHorizontalDragUpdate: _updateDrag,
+            onHorizontalDragEnd: _finishDrag,
+            onHorizontalDragCancel: () {
+              if (_dragX != 0) setState(() => _dragX = 0);
+              _crossedThreshold = false;
+            },
+            child: Transform.translate(
+              offset: style == PlayerStyle.minimal
+                  ? Offset.zero
+                  : Offset(_dragX * 0.55, 0),
+              child: Container(
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  shape: vinyl ? BoxShape.circle : BoxShape.rectangle,
+                  borderRadius: vinyl ? null : BorderRadius.circular(radius),
+                  boxShadow: style == PlayerStyle.minimal
+                      ? const []
+                      : [
+                          BoxShadow(
+                            color: Colors.black.withValues(
+                              alpha: dark ? 0.30 : 0.15,
                             ),
-                          ],
-                  ),
-                  child: AnimatedSwitcher(
-                    duration: reduced
-                        ? Duration.zero
-                        : const Duration(milliseconds: 130),
-                    child: vinyl
-                        ? BlocSelector<PlayerBloc, PlayerState, bool>(
-                            key: ValueKey(('vinyl', id)),
-                            selector: (state) => state.isPlaying,
-                            builder: (context, playing) => _VinylDisc(
-                              id: id,
-                              size: size,
-                              playing: playing,
-                            ),
-                          )
-                        : CachedArtwork(
-                            key: ValueKey(('cover', id, style)),
-                            id: id,
-                            type: ArtworkKind.audio,
-                            size: size,
-                            decodeSize: 720,
-                            borderRadius: radius,
+                            blurRadius: 18,
+                            offset: const Offset(0, 8),
                           ),
-                  ),
+                        ],
+                ),
+                child: AnimatedSwitcher(
+                  duration: reduced || style == PlayerStyle.minimal
+                      ? Duration.zero
+                      : const Duration(milliseconds: 130),
+                  child: vinyl
+                      ? BlocSelector<PlayerBloc, PlayerState, bool>(
+                          key: ValueKey(('vinyl', id)),
+                          selector: (state) => state.isPlaying,
+                          builder: (context, playing) =>
+                              _VinylDisc(id: id, size: size, playing: playing),
+                        )
+                      : CachedArtwork(
+                          key: ValueKey(('cover', id, style)),
+                          id: id,
+                          type: ArtworkKind.audio,
+                          size: size,
+                          decodeSize: style == PlayerStyle.minimal ? 216 : 720,
+                          borderRadius: radius,
+                          fit: style == PlayerStyle.classic
+                              ? BoxFit.contain
+                              : BoxFit.cover,
+                        ),
                 ),
               ),
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -205,9 +193,19 @@ class _VinylDiscState extends State<_VinylDisc>
     duration: const Duration(seconds: 24),
   );
   bool _visible = false;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onStateChange: (_) => _sync());
+  }
 
   void _sync() {
-    if (_visible && widget.playing) {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (_visible &&
+        widget.playing &&
+        (lifecycle == null || lifecycle == AppLifecycleState.resumed)) {
       if (!_rotation.isAnimating) _rotation.repeat();
     } else if (_rotation.isAnimating) {
       _rotation.stop();
@@ -232,6 +230,7 @@ class _VinylDiscState extends State<_VinylDisc>
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _rotation.dispose();
     super.dispose();
   }

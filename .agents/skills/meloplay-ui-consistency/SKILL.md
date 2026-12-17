@@ -11,7 +11,7 @@ description: >-
 
 ## Now Playing and Themes
 
-- Keep the order consistent across player styles: artwork or lyrics, track details, utility dock, seek line and timestamps, then playback buttons. Preserve safe-area clearance and 48dp touch targets.
+- Classic, Immersive, and Vinyl share the artwork or lyrics, metadata, utility dock, seek, transport, and Up Next order. Minimal centers playback around an inline cover and a solid surface, with Lyrics, Queue, and More below transport. Preserve safe-area clearance and 48dp touch targets. Only show a next title when the queue order is known. Share one `CurrentTrackLyricsCache` per player route instead of re-resolving lyrics in each widget.
 - Treat artwork presentation and background tint as separate choices. Solid mode keeps the Immersive artwork layout, and lyrics occupy the same stage without moving the controls.
 - Keep appearance previews aligned with the live player. In Themes, show editable accents only in Fixed mode and explain any fallback when artwork colors are unavailable.
 
@@ -24,6 +24,7 @@ description: >-
 - **Consistent Scaffolds**: Use `ThemedScaffold` (`lib/src/core/design_system/widgets/themed_scaffold.dart`) for standard pages and `SmartCollectionScaffold` (`lib/src/shared/media/presentation/collections/smart_collection_scaffold.dart`) for collection detail pages.
 
 ## 2. Adaptive Sizing, Accessibility & Overflow Safety
+- Library song rows and fixed list extents use the same density metrics. Give count and duration separate lines in narrow toolbars and keep all sort and playback actions reachable.
 - Use centralized tokens in `lib/src/core/design_system/theme/design_tokens.dart` (`AppSpacing`, `AppRadius`, `AppSizing`) as **default** compact logical sizes — never hard-clip when system text scaling increases.
 - **Touch targets & semantics**: Keep visual icons compact (`18–22dp`), while giving interactive buttons/handles `48×48dp` minimum hit bounds (`BoxConstraints(minWidth: 48, minHeight: 48)`) without overlapping hit areas. Every icon-only control (`SongListTile` queue remove/reorder, `PlayerDockAction`, `SeekBar` remaining-time toggle, `AlphabetScrubber`) must carry localized `tooltip` / `Semantics` labels and active/selected states.
 - **Text scaling & short viewports**: Scale fixed row extents with `MediaQuery.textScalerOf(context)` (clamped to sane bounds), bound sheet heights to available viewport height instead of rigid fractions, and give lower player controls a scrollable fallback on short screens or large fonts.

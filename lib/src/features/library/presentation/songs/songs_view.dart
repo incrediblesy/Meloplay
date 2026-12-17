@@ -4,10 +4,7 @@ import 'package:meloplay/src/features/library/presentation/songs/songs_browse_he
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/app/di/service_locator.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/storage/app_storage.dart';
-import 'package:meloplay/src/core/storage/hive_box.dart';
 import 'package:meloplay/src/core/design_system/widgets/empty_state_view.dart';
 import 'package:meloplay/src/shared/presentation/layout/song_row_metrics.dart';
 import 'package:meloplay/src/shared/media/presentation/songs/song_list_tile.dart';
@@ -32,7 +29,7 @@ class _SongsViewState extends State<SongsView>
   @override
   bool get wantKeepAlive => true;
 
-  static const double _headerApproxHeight = 52;
+  static const double _listGap = 4;
 
   final GlobalKey _headerKey = GlobalKey();
   ScrollController? _ownedScrollController;
@@ -46,6 +43,7 @@ class _SongsViewState extends State<SongsView>
 
   Duration _cachedTotalDuration = Duration.zero;
   List<SongModel>? _cachedSongsRef;
+  final Map<String, int> _firstSongByLetter = {};
   List<String> _cachedScrubberLetters = AlphabetScrubber.defaultLetters;
 
   @override
@@ -151,26 +149,21 @@ class _SongsViewState extends State<SongsView>
   }
 
   void _jumpToLetter(
-    String letter,
-    List<SongModel> songs, {
+    String letter, {
     required int crossAxisCount,
     required double itemExtent,
   }) {
-    final index = songs.indexWhere(
-      (song) => AlphabetScrubber.indexKeyFor(song.title) == letter,
-    );
-    if (index == -1 || !_scrollController.hasClients) return;
+    final index = _firstSongByLetter[letter];
+    if (index == null || !_scrollController.hasClients) return;
 
     final measuredHeader =
         (_headerKey.currentContext?.findRenderObject() as RenderBox?)
             ?.size
-            .height ??
-        _headerApproxHeight;
+            .height;
+    if (measuredHeader == null) return;
     final rowIndex = index ~/ crossAxisCount;
-    final targetOffset = (measuredHeader + 8 + rowIndex * itemExtent).clamp(
-      0.0,
-      _scrollController.position.maxScrollExtent,
-    );
+    final targetOffset = (measuredHeader + 2 * _listGap + rowIndex * itemExtent)
+        .clamp(0.0, _scrollController.position.maxScrollExtent);
     _scrollController.jumpTo(targetOffset);
   }
 
@@ -181,9 +174,12 @@ class _SongsViewState extends State<SongsView>
       Duration.zero,
       (sum, s) => sum + Duration(milliseconds: s.duration ?? 0),
     );
-    _cachedScrubberLetters = AlphabetScrubber.buildLettersForTitles(
-      songs.map((s) => s.title),
-    );
+    _firstSongByLetter.clear();
+    for (var index = 0; index < songs.length; index++) {
+      final letter = AlphabetScrubber.indexKeyFor(songs[index].title);
+      _firstSongByLetter.putIfAbsent(letter, () => index);
+    }
+    _cachedScrubberLetters = _firstSongByLetter.keys.toList(growable: false);
   }
 
   @override
@@ -196,6 +192,7 @@ class _SongsViewState extends State<SongsView>
           prev.songs != curr.songs ||
           prev.isLoading != curr.isLoading ||
           prev.sortType != curr.sortType ||
+          prev.sortOrder != curr.sortOrder ||
           prev.error != curr.error,
       builder: (context, state) {
         if (state.isLoading && state.songs.isEmpty) {
@@ -230,21 +227,12 @@ class _SongsViewState extends State<SongsView>
         }
 
         final songs = state.songs;
+        final reduceMotion = MediaQuery.disableAnimationsOf(context);
         _syncSongsCache(songs);
         final itemExtent = SongRowMetrics.extent(context);
         final isSortedByTitle = state.sortType == SongSortField.title.index;
-        final isAscending =
-            !sl.isRegistered<AppStorage>() ||
-            sl<AppStorage>().getValue<int>(
-                  HiveBox.songOrderTypeKey,
-                  defaultValue: SortOrder.ascending.index,
-                ) ==
-                SortOrder.ascending.index;
         final showScrubber =
-            songs.length >= 20 &&
-            !_isSelectionMode &&
-            isSortedByTitle &&
-            isAscending;
+            songs.length >= 20 && !_isSelectionMode && isSortedByTitle;
 
         return LayoutBuilder(
           builder: (context, constraints) {
@@ -255,18 +243,16 @@ class _SongsViewState extends State<SongsView>
 
             Widget buildSongItem(BuildContext context, int index) {
               final song = songs[index];
-              return RepaintBoundary(
-                child: GestureDetector(
-                  onLongPress: _isSelectionMode
-                      ? null
-                      : () => _toggleSelectionMode(initialSongId: song.id),
-                  child: SongListTile(
-                    song: song,
-                    songs: songs,
-                    isSelectionMode: _isSelectionMode,
-                    isSelected: _selectedIds.contains(song.id),
-                    onSelectionChanged: (_) => _toggleSongSelection(song.id),
-                  ),
+              return GestureDetector(
+                onLongPress: _isSelectionMode
+                    ? null
+                    : () => _toggleSelectionMode(initialSongId: song.id),
+                child: SongListTile(
+                  song: song,
+                  songs: songs,
+                  isSelectionMode: _isSelectionMode,
+                  isSelected: _selectedIds.contains(song.id),
+                  onSelectionChanged: (_) => _toggleSongSelection(song.id),
                 ),
               );
             }
@@ -328,33 +314,34 @@ class _SongsViewState extends State<SongsView>
                             physics: const AlwaysScrollableScrollPhysics(),
                             slivers: [
                               const SliverToBoxAdapter(
-                                child: SizedBox(height: 4),
+                                child: SizedBox(height: _listGap),
                               ),
                               if (!_isSelectionMode)
                                 SliverToBoxAdapter(
                                   child: Padding(
                                     key: _headerKey,
-                                    padding: const EdgeInsets.fromLTRB(
+                                    padding: EdgeInsetsDirectional.fromSTEB(
                                       16,
                                       4,
-                                      12,
+                                      showActiveScrubber ? 28 : 12,
                                       4,
                                     ),
                                     child: SongsBrowseHeader(
                                       songs: songs,
                                       sortType: state.sortType,
+                                      sortOrder: state.sortOrder,
                                       totalDuration: _cachedTotalDuration,
                                     ),
                                   ),
                                 ),
                               const SliverToBoxAdapter(
-                                child: SizedBox(height: 4),
+                                child: SizedBox(height: _listGap),
                               ),
                               if (isWide)
                                 SliverPadding(
-                                  padding: EdgeInsets.only(
-                                    left: 8,
-                                    right: showActiveScrubber ? 28 : 8,
+                                  padding: EdgeInsetsDirectional.only(
+                                    start: 8,
+                                    end: showActiveScrubber ? 28 : 8,
                                   ),
                                   sliver: SliverGrid(
                                     gridDelegate:
@@ -373,8 +360,8 @@ class _SongsViewState extends State<SongsView>
                                 )
                               else
                                 SliverPadding(
-                                  padding: EdgeInsets.only(
-                                    right: showActiveScrubber ? 26 : 0,
+                                  padding: EdgeInsetsDirectional.only(
+                                    end: showActiveScrubber ? 26 : 0,
                                   ),
                                   sliver: SliverFixedExtentList(
                                     itemExtent: itemExtent,
@@ -388,16 +375,16 @@ class _SongsViewState extends State<SongsView>
                                 ),
                               SliverToBoxAdapter(
                                 child: SizedBox(
-                                  height: _isSelectionMode ? 96 : 24,
+                                  height: _isSelectionMode ? 8 : 24,
                                 ),
                               ),
                             ],
                           ),
                         ),
                         if (showActiveScrubber)
-                          Positioned(
-                            right: 2,
-                            top: 52,
+                          PositionedDirectional(
+                            end: 2,
+                            top: 8,
                             bottom: 16,
                             child: AlphabetScrubber(
                               letters: _cachedScrubberLetters,
@@ -407,7 +394,6 @@ class _SongsViewState extends State<SongsView>
                                   HapticFeedback.selectionClick();
                                   _jumpToLetter(
                                     letter,
-                                    songs,
                                     crossAxisCount: crossAxisCount,
                                     itemExtent: itemExtent,
                                   );
@@ -420,11 +406,15 @@ class _SongsViewState extends State<SongsView>
                           child: IgnorePointer(
                             child: AnimatedScale(
                               scale: _activeLetter != null ? 1.0 : 0.65,
-                              duration: const Duration(milliseconds: 140),
+                              duration: reduceMotion
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 140),
                               curve: Curves.easeOutBack,
                               child: AnimatedOpacity(
                                 opacity: _activeLetter != null ? 1.0 : 0.0,
-                                duration: const Duration(milliseconds: 120),
+                                duration: reduceMotion
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 120),
                                 child: Container(
                                   width: 68,
                                   height: 68,
@@ -454,41 +444,23 @@ class _SongsViewState extends State<SongsView>
                             ),
                           ),
                         ),
-                        Positioned(
-                          left: 12,
-                          right: 12,
-                          bottom: 12,
-                          child: IgnorePointer(
-                            ignoring: !_isSelectionMode,
-                            child: AnimatedSlide(
-                              offset: _isSelectionMode
-                                  ? Offset.zero
-                                  : const Offset(0, 1.4),
-                              duration: const Duration(milliseconds: 220),
-                              curve: Curves.easeOutCubic,
-                              child: AnimatedOpacity(
-                                opacity: _isSelectionMode ? 1.0 : 0.0,
-                                duration: const Duration(milliseconds: 180),
-                                child: SongSelectionActionBar(
-                                  hasSelection: activeSelectedCount > 0,
-                                  isBusy: _isBulkBusy,
-                                  onPlayNext: () => _playSelectedNext(songs),
-                                  onAddToQueue: () =>
-                                      _addSelectedToQueue(songs),
-                                  onAddToPlaylist: () =>
-                                      unawaited(_addSelectedToPlaylist(songs)),
-                                  onShare: () =>
-                                      unawaited(_shareSelectedSongs(songs)),
-                                  onDelete: () =>
-                                      unawaited(_deleteSelectedSongs(songs)),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                   ),
+                  if (_isSelectionMode)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                      child: SongSelectionActionBar(
+                        hasSelection: activeSelectedCount > 0,
+                        isBusy: _isBulkBusy,
+                        onPlayNext: () => _playSelectedNext(songs),
+                        onAddToQueue: () => _addSelectedToQueue(songs),
+                        onAddToPlaylist: () =>
+                            unawaited(_addSelectedToPlaylist(songs)),
+                        onShare: () => unawaited(_shareSelectedSongs(songs)),
+                        onDelete: () => unawaited(_deleteSelectedSongs(songs)),
+                      ),
+                    ),
                 ],
               ),
             );

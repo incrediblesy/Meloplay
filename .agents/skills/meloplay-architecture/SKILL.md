@@ -40,4 +40,4 @@ Organize behavior under its current owner in `lib/src/features/`: `home`, `libra
 - **Routing**: Define route names and typed argument classes in `lib/src/app/navigation/app_router.dart`. Guard `settings.arguments` with runtime type checks and return the fallback `Navigation Error` route instead of unsafe `as` casts.
 
 ## 5. Verification
-- Run `flutter analyze --fatal-infos` and `flutter test` after architectural changes to confirm zero analyzer issues and passing tests.
+- Run `dart format --output=none --set-exit-if-changed lib test`, `flutter analyze --fatal-infos`, and affected architecture/feature tests. Follow the full gate in `AGENTS.md` before handoff.

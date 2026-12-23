@@ -64,7 +64,7 @@ The composition root is `lib/src/app/`: `bootstrap/` sequences recovery before n
 
 `core/` contains design-system widgets/theme, localization, diagnostics, platform adapters, shared storage primitives, and update checks. It is not the owner of feature repositories. `shared/` is the cross-feature layer: neutral MediaStore models and the canonical media gateway/index/grouping live in `shared/media/`, while reusable app-wide presentation widgets live in `shared/presentation/`. There is no `core/shared/` tree.
 
-Feature owners include `library/` (LibraryBloc, filter policy, scan, favorites, and media deletion), `playback/` (the authoritative `MusicPlayer` and player UI), `playlists/` (playlist UI, record queries, and recovery snapshots), `listening_history/` (recents, history aggregation, and insights), `lyrics/`, `metadata/`, `appearance/`, `equalizer/`, `backup/`, `settings/`, `home/`, and `search/`. `SongRepository` coordinates mutations spanning these feature boundaries; backup/recovery remains gated by app bootstrap. See the [refactor ledger](ARCHITECTURE_REFACTOR_STATUS.md) for verification and remaining device coverage.
+Feature owners include `library/` (LibraryBloc, filter policy, scan, favorites, and media deletion), `playback/` (the authoritative `MusicPlayer` and player UI), `playlists/` (playlist UI, record queries, and recovery snapshots), `listening_history/` (recents, history aggregation, and insights), `lyrics/`, `metadata/`, `appearance/`, `equalizer/`, `backup/`, `settings/`, `home/`, and `search/`. `SongRepository` coordinates mutations spanning these feature boundaries; backup/recovery remains gated by app bootstrap.
 
 ### Library presentation
 

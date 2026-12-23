@@ -1,0 +1,85 @@
+{
+  "skills": {
+    "dart-add-unit-test": {
+      "commit": "f8b0bb938461e87c0fd0bd440f9777b7febc6c76",
+      "computedHash": "3679f62a634142d81a9f5754eae20356d5fc471e5957e35e18239801bf7a471c",
+      "installMode": "copy",
+      "skillPath": "skills/dart-add-unit-test/SKILL.md",
+      "source": "dart-lang/skills",
+      "sourceType": "github"
+    },
+    "dart-fix-runtime-errors": {
+      "commit": "f8b0bb938461e87c0fd0bd440f9777b7febc6c76",
+      "computedHash": "af09db2bf2d066537020a45bb5211fb3aa9359106197d9ad1e17831fbc6f2a71",
+      "installMode": "copy",
+      "skillPath": "skills/dart-fix-runtime-errors/SKILL.md",
+      "source": "dart-lang/skills",
+      "sourceType": "github"
+    },
+    "dart-generate-test-mocks": {
+      "commit": "f8b0bb938461e87c0fd0bd440f9777b7febc6c76",
+      "computedHash": "d05e998208c3ce6cb266474d27fc27368428b3d4d633512321f903bfad56f948",
+      "installMode": "copy",
+      "skillPath": "skills/dart-generate-test-mocks/SKILL.md",
+      "source": "dart-lang/skills",
+      "sourceType": "github"
+    },
+    "dart-run-static-analysis": {
+      "commit": "f8b0bb938461e87c0fd0bd440f9777b7febc6c76",
+      "computedHash": "fa93216b2e985fe86cffbc7f9734361205cbe6c7c8d46b21a87beea19bea2066",
+      "installMode": "copy",
+      "skillPath": "skills/dart-run-static-analysis/SKILL.md",
+      "source": "dart-lang/skills",
+      "sourceType": "github"
+    },
+    "dart-use-path-package": {
+      "commit": "f8b0bb938461e87c0fd0bd440f9777b7febc6c76",
+      "computedHash": "c6c37a71cd66b8180a625b42facf73679afb0842f8a8b77a6d3f972279178b4d",
+      "installMode": "copy",
+      "skillPath": "skills/dart-use-path-package/SKILL.md",
+      "source": "dart-lang/skills",
+      "sourceType": "github"
+    },
+    "dart-write-documentation": {
+      "commit": "f8b0bb938461e87c0fd0bd440f9777b7febc6c76",
+      "computedHash": "672d8e9e5dc290c11eaf58da617a1d07349d0b728f0440cfcf22bf644a50dba6",
+      "installMode": "copy",
+      "skillPath": "skills/dart-write-documentation/SKILL.md",
+      "source": "dart-lang/skills",
+      "sourceType": "github"
+    },
+    "flutter-add-integration-test": {
+      "commit": "4525385100af3536abbe04230bcf2fea265ae56d",
+      "computedHash": "673adab6b5c93e8e337daecd3838eabc601a3d2951e9cef5d607f81c37eea08b",
+      "installMode": "copy",
+      "skillPath": "skills/flutter-add-integration-test/SKILL.md",
+      "source": "flutter/agent-plugins",
+      "sourceType": "github"
+    },
+    "flutter-add-widget-test": {
+      "commit": "4525385100af3536abbe04230bcf2fea265ae56d",
+      "computedHash": "df34823a43c0cc527aa460db1fe3dbf4f7591a58f7833d54da2c88588c740a59",
+      "installMode": "copy",
+      "skillPath": "skills/flutter-add-widget-test/SKILL.md",
+      "source": "flutter/agent-plugins",
+      "sourceType": "github"
+    },
+    "flutter-build-responsive-layout": {
+      "commit": "4525385100af3536abbe04230bcf2fea265ae56d",
+      "computedHash": "a4608026ed8a5140e228cf9c1381495c648d9ada8d23444e97ecbb9352044def",
+      "installMode": "copy",
+      "skillPath": "skills/flutter-build-responsive-layout/SKILL.md",
+      "source": "flutter/agent-plugins",
+      "sourceType": "github"
+    },
+    "flutter-fix-layout-issues": {
+      "commit": "4525385100af3536abbe04230bcf2fea265ae56d",
+      "computedHash": "66c9d468f894704bfd760c9c6f60651e634fadb099f1977ab9d4e2bf73eb5fc1",
+      "installMode": "copy",
+      "skillPath": "skills/flutter-fix-layout-issues/SKILL.md",
+      "source": "flutter/agent-plugins",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

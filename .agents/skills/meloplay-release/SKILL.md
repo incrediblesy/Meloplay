@@ -30,12 +30,14 @@ Run and require **100% pass** before committing or tagging:
 dart format --output=none --set-exit-if-changed lib test
 flutter analyze --fatal-infos
 flutter test
+flutter build apk --debug --config-only
 cd android && ./gradlew :app:testDebugUnitTest
 ```
+On Windows PowerShell, run the native step from `android/` with `.\gradlew.bat :app:testDebugUnitTest` (or `Push-Location android; .\gradlew.bat :app:testDebugUnitTest; Pop-Location`).
 
 ## 4. Official Signing & CI Policy
 - Local verification does not require an APK build. Pushing a version tag starts the signed build and publish workflow in GitHub Actions. Check its result separately from the local test gate.
-- Official releases (`.github/workflows/release.yml`) **fail closed** if any of `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, or `ANDROID_STORE_PASSWORD` is missing, if tag != `pubspec.yaml` version, or if any split APK is debug-signed (`REQUIRE_RELEASE_SIGNING=true` + `apksigner verify --print-certs`).
+- Official releases (`.github/workflows/release.yml`) **fail closed** if any of `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `ANDROID_STORE_PASSWORD`, or `ANDROID_SIGNING_CERT_SHA256` is missing, if tag != `pubspec.yaml` version, or if any split APK is debug-signed or its signer SHA-256 does not match the expected certificate (`REQUIRE_RELEASE_SIGNING=true` + `apksigner verify --print-certs`).
 - CI verifies all 3 split APKs (`arm64-v8a`, `armeabi-v7a`, `x86_64`), generates `SHA256SUMS.txt`, cleans up temporary signing files, and scopes `contents: write` strictly to the `publish_release` job.
 
 ## 5. Commit, Tag & Push (Only When Explicitly Approved)

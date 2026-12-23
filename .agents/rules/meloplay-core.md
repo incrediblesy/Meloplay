@@ -23,7 +23,7 @@
 - **Execution scope**: Preserve compatibility, user data, and existing feature behavior. Never commit unrelated work, push, merge, tag, or publish without explicit authorization.
 
 ## 4. Verification Loop
-- Run targeted relevant tests during implementation; run `dart format --output=none --set-exit-if-changed lib test`, `flutter analyze --fatal-infos` (**0 issues**), full `flutter test` (**100% passing**), and affected Android native tests (`./gradlew :app:testDebugUnitTest`) after each coherent batch and before handoff.
+- Run targeted relevant tests during implementation. Before handoff run `dart format --output=none --set-exit-if-changed lib test`, `flutter analyze --fatal-infos` (**0 issues**), full `flutter test`, and affected Android native tests. For native tests, run `flutter build apk --debug --config-only` first, then from `android/` use `./gradlew :app:testDebugUnitTest` (POSIX) or `.\gradlew.bat :app:testDebugUnitTest` (PowerShell).
 - Never weaken lint or test assertions to pass. Explicitly report any checks blocked by missing devices/SDK/credentials.
 
 ## 5. Git, Conventional Commits & SemVer Governance

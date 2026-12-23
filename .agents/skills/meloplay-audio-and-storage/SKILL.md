@@ -31,4 +31,5 @@ description: >-
 - **Safe Backup Restore**: Accept only the current exported backup schema. Validate all sections and decode artwork before restore writes. Export only allowlisted preferences and portable user data; match file-local track references by metadata with no MediaStore ID fallback. Both Merge and Replace use the shared coordinator and a durable local rollback journal. Export-format changes must preserve on-device data during upgrades.
 
 ## 4. Verification
-- Run unit tests for `PlayCountTracker`, `PlaylistDB`, `BackupService`, `SongRepository`, `UpdateCheckService`, `ErrorLogger`, and Kotlin JVM tests (`./gradlew :app:testDebugUnitTest`) for `Mp3TagPatcher`.
+- Run unit tests for `PlayCountTracker`, `PlaylistDB`, `BackupService`, `SongRepository`, `UpdateCheckService`, and `ErrorLogger`; run `flutter analyze --fatal-infos` with every batch.
+- For Kotlin `Mp3TagPatcher` changes, run `flutter build apk --debug --config-only`, then from `android/`: `./gradlew :app:testDebugUnitTest` (POSIX) or `.\gradlew.bat :app:testDebugUnitTest` (PowerShell). Follow the full gate in `AGENTS.md` before handoff.

@@ -43,4 +43,4 @@ description: >-
 
 ## 4. Verification
 - Check Light, Dark, Pure Black (AMOLED), and dynamic themes plus long-string locales (`ru`, `es`, `uz`) and scaled fonts.
-- Run `flutter analyze --fatal-infos` and targeted widget/accessibility tests during iteration, plus full `flutter test` before handoff.
+- Run `dart format --output=none --set-exit-if-changed lib test`, `flutter analyze --fatal-infos`, and targeted widget/accessibility tests during iteration, plus the full gate in `AGENTS.md` before handoff. Inspect rendered screens at representative sizes and large text scales; do not treat passing widget tests as on-device verification.

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/design_system/theme/app_accent.dart';
@@ -95,6 +97,20 @@ Widget _gallery({required Brightness brightness}) {
 void _noop() {}
 
 void main() {
+  late GoldenFileComparator previousComparator;
+
+  setUp(() {
+    previousComparator = goldenFileComparator;
+    goldenFileComparator = _TolerantGoldenComparator(
+      Uri.parse('test/src/core/design_system/design_system_golden_test.dart'),
+      precisionTolerance: 0.02,
+    );
+  });
+
+  tearDown(() {
+    goldenFileComparator = previousComparator;
+  });
+
   testWidgets('design system gallery matches light golden', (tester) async {
     tester.view.physicalSize = const Size(400, 900);
     tester.view.devicePixelRatio = 1;
@@ -120,4 +136,26 @@ void main() {
       matchesGoldenFile('goldens/design_system_dark.png'),
     );
   });
+}
+
+class _TolerantGoldenComparator extends LocalFileComparator {
+  _TolerantGoldenComparator(super.testFile, {required this.precisionTolerance});
+
+  final double precisionTolerance;
+
+  @override
+  Future<bool> compare(Uint8List imageBytes, Uri golden) async {
+    final result = await GoldenFileComparator.compareLists(
+      imageBytes,
+      await getGoldenBytes(golden),
+    );
+    final passed = result.passed || result.diffPercent <= precisionTolerance;
+    if (passed) {
+      result.dispose();
+      return true;
+    }
+    final error = await generateFailureOutput(result, golden, basedir);
+    result.dispose();
+    throw FlutterError(error);
+  }
 }

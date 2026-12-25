@@ -112,5 +112,43 @@ void main() {
         expect(media.queryCount, 2);
       },
     );
+
+    test(
+      'invalidation during an in-flight query never caches stale results',
+      () async {
+        final media = _CountingMediaLibrary();
+        final completer = Completer<List<SongModel>>();
+        media.pending = completer;
+        final storage = FakeAppStorage();
+        final index = MediaLibraryIndex(
+          mediaLibrary: media,
+          storage: storage,
+          listenToChanges: false,
+        );
+
+        final staleFuture = index.getSnapshot();
+        index.invalidate();
+        completer.complete([
+          SongModel({
+            '_id': 1,
+            'title': 'Old Track',
+            '_data': '/music/old.mp3',
+          }),
+        ]);
+        await staleFuture;
+
+        media.pending = null;
+        media.songs = [
+          SongModel({
+            '_id': 2,
+            'title': 'New Track',
+            '_data': '/music/new.mp3',
+          }),
+        ];
+        final fresh = await index.getSnapshot();
+        expect(media.queryCount, 2);
+        expect(fresh.filteredSongs.map((s) => s.id).toList(), [2]);
+      },
+    );
   });
 }

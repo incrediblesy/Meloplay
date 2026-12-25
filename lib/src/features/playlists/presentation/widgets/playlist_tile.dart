@@ -4,8 +4,10 @@ import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/design_system/widgets/sheets/app_bottom_sheet.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_list_tile.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_surface_card.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
-import 'package:meloplay/src/features/playlists/presentation/widgets/playlist_cover.dart';
+import 'package:meloplay/src/shared/media/presentation/playlist_cover.dart';
 
 /// List tile representing a user-created or smart playlist with pin, edit,
 /// rename, and delete actions (U04 / P01 / P02).
@@ -40,86 +42,77 @@ class PlaylistTile extends StatelessWidget {
         ? '$countText · ${playlist.description}'
         : countText;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 6, 0, 6),
-            child: Row(
+    return AppSurfaceCard(
+      color: Colors.transparent,
+      margin: const EdgeInsets.symmetric(vertical: AppSpacing.tiny),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.sm,
+        AppSpacing.xsSm,
+        0,
+        AppSpacing.xsSm,
+      ),
+      onTap: onTap,
+      child: Row(
+        children: [
+          PlaylistCoverWidget(
+            coverPath: playlist.coverPath,
+            isSmart: playlist.isSmart,
+            size: AppSizing.size46,
+            borderRadius: AppRadius.artwork,
+          ),
+          const SizedBox(width: AppSpacing.smMd),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                PlaylistCoverWidget(
-                  coverPath: playlist.coverPath,
-                  isSmart: playlist.isSmart,
-                  size: 46,
-                  borderRadius: 10,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              playlist.playlist,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: colorScheme.onSurface,
-                              ),
-                            ),
-                          ),
-                          if (playlist.isPinned) ...[
-                            const SizedBox(width: 6),
-                            Icon(
-                              Icons.push_pin_rounded,
-                              size: 13,
-                              color: colorScheme.primary,
-                            ),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 1.5),
-                      Text(
-                        subtitleText,
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        l10n.playlistName(playlist.playlist),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 12.5,
-                          color: ThemeColors.onSurfaceMuted(context),
+                          fontSize: AppSizing.font16,
+                          fontWeight: FontWeight.w600,
+                          color: colorScheme.onSurface,
                         ),
                       ),
+                    ),
+                    if (playlist.isPinned) ...[
+                      const SizedBox(width: AppSpacing.xsSm),
+                      Icon(
+                        Icons.push_pin_rounded,
+                        size: AppSizing.size13,
+                        color: colorScheme.primary,
+                      ),
                     ],
-                  ),
+                  ],
                 ),
-                IconButton(
-                  icon: Icon(
-                    Icons.more_vert_rounded,
-                    size: 20,
+                const SizedBox(height: AppSpacing.hairlinePlus),
+                Text(
+                  subtitleText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: AppSizing.font12,
                     color: ThemeColors.onSurfaceMuted(context),
                   ),
-                  tooltip: l10n.tr('options'),
-                  constraints: const BoxConstraints(
-                    minWidth: 48,
-                    minHeight: 48,
-                  ),
-                  onPressed: () {
-                    HapticFeedback.selectionClick();
-                    _showActionsSheet(context);
-                  },
                 ),
               ],
             ),
           ),
-        ),
+          AppIconButton(
+            icon: Icons.more_vert_rounded,
+            size: AppSizing.size20,
+            color: ThemeColors.onSurfaceMuted(context),
+            tooltip: l10n.tr('options'),
+            onPressed: () {
+              HapticFeedback.selectionClick();
+              _showActionsSheet(context);
+            },
+          ),
+        ],
       ),
     );
   }
@@ -129,11 +122,16 @@ class PlaylistTile extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     showAppBottomSheet<void>(
       context: context,
-      title: playlist.playlist,
+      title: l10n.playlistName(playlist.playlist),
       subtitle: playlist.isSmart
           ? l10n.tr('newSmartPlaylist')
           : '${playlist.numOfSongs} ${l10n.tr(playlist.numOfSongs == 1 ? 'songSingular' : 'songPlural')}',
-      contentPadding: const EdgeInsets.fromLTRB(8, 6, 8, 12),
+      contentPadding: const EdgeInsets.fromLTRB(
+        AppSpacing.sm,
+        AppSpacing.xsSm,
+        AppSpacing.sm,
+        AppSpacing.smMd,
+      ),
       builder: (sheetContext) => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -142,19 +140,19 @@ class PlaylistTile extends StatelessWidget {
               dense: true,
               visualDensity: VisualDensity.compact,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppRadius.artwork),
               ),
               leading: Icon(
                 playlist.isPinned
                     ? Icons.push_pin_outlined
                     : Icons.push_pin_rounded,
-                size: 19,
+                size: AppSizing.size19,
                 color: colorScheme.onSurface,
               ),
               title: Text(
                 l10n.tr(playlist.isPinned ? 'unpinPlaylist' : 'pinPlaylist'),
                 style: TextStyle(
-                  fontSize: 14,
+                  fontSize: AppSizing.font14,
                   fontWeight: FontWeight.w500,
                   color: colorScheme.onSurface,
                 ),
@@ -169,17 +167,17 @@ class PlaylistTile extends StatelessWidget {
               dense: true,
               visualDensity: VisualDensity.compact,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(AppRadius.artwork),
               ),
               leading: Icon(
                 Icons.tune_rounded,
-                size: 19,
+                size: AppSizing.size19,
                 color: colorScheme.onSurface,
               ),
               title: Text(
                 l10n.tr('editDetails'),
                 style: TextStyle(
-                  fontSize: 14,
+                  fontSize: AppSizing.font14,
                   fontWeight: FontWeight.w500,
                   color: colorScheme.onSurface,
                 ),
@@ -193,17 +191,17 @@ class PlaylistTile extends StatelessWidget {
             dense: true,
             visualDensity: VisualDensity.compact,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(AppRadius.artwork),
             ),
             leading: Icon(
               Icons.edit_outlined,
-              size: 19,
+              size: AppSizing.size19,
               color: colorScheme.onSurface,
             ),
             title: Text(
               l10n.tr('rename'),
               style: TextStyle(
-                fontSize: 14,
+                fontSize: AppSizing.font14,
                 fontWeight: FontWeight.w500,
                 color: colorScheme.onSurface,
               ),
@@ -217,17 +215,17 @@ class PlaylistTile extends StatelessWidget {
             dense: true,
             visualDensity: VisualDensity.compact,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(AppRadius.artwork),
             ),
             leading: Icon(
               Icons.delete_outline_rounded,
-              size: 19,
+              size: AppSizing.size19,
               color: colorScheme.error,
             ),
             title: Text(
               l10n.tr('delete'),
               style: TextStyle(
-                fontSize: 14,
+                fontSize: AppSizing.font14,
                 fontWeight: FontWeight.w600,
                 color: colorScheme.error,
               ),

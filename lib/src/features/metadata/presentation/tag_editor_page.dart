@@ -1,6 +1,6 @@
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/app/di/service_locator.dart';
 import 'package:meloplay/src/shared/media/models/song_model_extensions.dart';
 import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
 import 'package:meloplay/src/shared/media/artwork/artwork_color_extractor.dart';
@@ -13,12 +13,20 @@ import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
 import 'package:meloplay/src/features/library/bloc/favorites/favorites_bloc.dart';
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
+import 'package:meloplay/src/shared/presentation/utils/optional_provider.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_state_views.dart';
 
 /// Full-screen metadata editor for local audio tracks.
 class TagEditorPage extends StatefulWidget {
-  const TagEditorPage({super.key, required this.song});
+  const TagEditorPage({
+    super.key,
+    required this.song,
+    required this.mediaLibrary,
+  });
 
   final SongModel song;
+  final MediaLibrary mediaLibrary;
 
   @override
   State<TagEditorPage> createState() => _TagEditorPageState();
@@ -128,10 +136,7 @@ class _TagEditorPageState extends State<TagEditorPage> {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _isSaving = true);
     try {
-      final mediaLibrary = sl.isRegistered<MediaLibrary>()
-          ? sl<MediaLibrary>()
-          : MediaLibrary();
-      final result = await mediaLibrary.updateSongTags(
+      final result = await widget.mediaLibrary.updateSongTags(
         id: widget.song.id,
         title: title,
         artist: _artistController.text.trim(),
@@ -165,16 +170,12 @@ class _TagEditorPageState extends State<TagEditorPage> {
           ArtworkKind.album,
         );
       }
-      try {
-        final homeBloc = context.read<LibraryBloc>();
-        homeBloc.add(GetSongsEvent());
-        homeBloc.add(GetAlbumsEvent(forceRefresh: true));
-        homeBloc.add(GetArtistsEvent(forceRefresh: true));
-        homeBloc.add(GetGenresEvent(forceRefresh: true));
-      } catch (_) {}
-      try {
-        context.read<FavoritesBloc>().add(FetchFavorites());
-      } catch (_) {}
+      maybeRead<LibraryBloc>(context)
+        ?..add(GetSongsEvent())
+        ..add(GetAlbumsEvent(forceRefresh: true))
+        ..add(GetArtistsEvent(forceRefresh: true))
+        ..add(GetGenresEvent(forceRefresh: true));
+      maybeRead<FavoritesBloc>(context)?.add(FetchFavorites());
 
       setState(() => _allowDiscardPop = true);
       final successMsg = result.status == TagUpdateStatus.mediaStoreOnly
@@ -182,7 +183,10 @@ class _TagEditorPageState extends State<TagEditorPage> {
           : l10n.tr('tagsUpdated');
       AppSnackBar.show(context, successMsg);
       Navigator.of(context).pop();
-    } catch (_) {
+    } catch (error, stack) {
+      unawaited(
+        ErrorLogger.instance.recordError(error, stack, context: 'TagEditor'),
+      );
       if (mounted) {
         AppSnackBar.show(
           context,
@@ -199,11 +203,11 @@ class _TagEditorPageState extends State<TagEditorPage> {
 
   Widget _sectionLabel(BuildContext context, String text) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: Text(
         text,
         style: TextStyle(
-          fontSize: 12.5,
+          fontSize: AppSizing.font12,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.3,
           color: Theme.of(context).colorScheme.primary,
@@ -219,18 +223,24 @@ class _TagEditorPageState extends State<TagEditorPage> {
       filled: true,
       fillColor: ThemeColors.cardSurface(context),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         borderSide: BorderSide(color: ThemeColors.borderColor(context)),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         borderSide: BorderSide(color: ThemeColors.borderColor(context)),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        borderSide: BorderSide(
+          color: colorScheme.primary,
+          width: AppSizing.strokeMedium,
+        ),
       ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.mdSm,
+        vertical: AppSpacing.mdSm,
+      ),
     );
   }
 
@@ -261,23 +271,19 @@ class _TagEditorPageState extends State<TagEditorPage> {
         title: l10n.tr('editTags'),
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: 8),
+            padding: const EdgeInsets.only(right: AppSpacing.sm),
             child: FilledButton(
               onPressed: canSave ? _save : null,
               style: FilledButton.styleFrom(
                 visualDensity: VisualDensity.compact,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(AppRadius.card),
                 ),
               ),
               child: _isSaving
-                  ? SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: colorScheme.onPrimary,
-                      ),
+                  ? AppInlineSpinner(
+                      size: AppSizing.size16,
+                      color: colorScheme.onPrimary,
                     )
                   : Text(l10n.tr('save')),
             ),
@@ -286,10 +292,15 @@ class _TagEditorPageState extends State<TagEditorPage> {
         body: ListView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.viewTop,
+            AppSpacing.md,
+            AppSpacing.xl,
+          ),
           children: [
             Container(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(AppSpacing.smMd),
               decoration: BoxDecoration(
                 color: ThemeColors.cardSurface(context),
                 borderRadius: BorderRadius.circular(AppRadius.card),
@@ -301,11 +312,11 @@ class _TagEditorPageState extends State<TagEditorPage> {
                     id: widget.song.albumId ?? 0,
                     type: ArtworkKind.album,
                     fallbackAudioId: widget.song.id,
-                    size: 64,
+                    size: AppSizing.size64,
                     decodeSize: 256,
-                    borderRadius: 12,
+                    borderRadius: AppRadius.md,
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: AppSpacing.mdSm),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -315,18 +326,18 @@ class _TagEditorPageState extends State<TagEditorPage> {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 14,
+                            fontSize: AppSizing.font14,
                             fontWeight: FontWeight.w700,
                             color: colorScheme.onSurface,
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: AppSpacing.xs),
                         Text(
                           metaSummary,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: AppSizing.font12,
                             color: colorScheme.onSurface.withValues(alpha: 0.6),
                           ),
                         ),
@@ -337,33 +348,33 @@ class _TagEditorPageState extends State<TagEditorPage> {
               ),
             ),
             if (!_isMp3) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.smMd),
               Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
+                  horizontal: AppSpacing.smMd,
+                  vertical: AppSpacing.smLg,
                 ),
                 decoration: BoxDecoration(
                   color: colorScheme.surfaceContainerHighest.withValues(
                     alpha: 0.45,
                   ),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Icon(
                       Icons.info_outline_rounded,
-                      size: 16,
+                      size: AppSizing.size16,
                       color: colorScheme.primary,
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(
                         l10n.tr('tagNonMp3Note'),
                         style: TextStyle(
-                          fontSize: 12,
-                          height: 1.35,
+                          fontSize: AppSizing.font12,
+                          height: AppSizing.lineHeightCompact,
                           color: colorScheme.onSurface.withValues(alpha: 0.74),
                         ),
                       ),
@@ -372,7 +383,7 @@ class _TagEditorPageState extends State<TagEditorPage> {
                 ),
               ),
             ],
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
             _sectionLabel(context, l10n.tr('tagSectionTrack')),
             TextField(
               controller: _titleController,
@@ -380,21 +391,21 @@ class _TagEditorPageState extends State<TagEditorPage> {
               textInputAction: TextInputAction.next,
               decoration: _fieldDecoration(context, l10n.tr('titleLabel')),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.smMd),
             TextField(
               controller: _artistController,
               onChanged: (_) => setState(() {}),
               textInputAction: TextInputAction.next,
               decoration: _fieldDecoration(context, l10n.tr('artistLabel')),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.smMd),
             TextField(
               controller: _albumController,
               onChanged: (_) => setState(() {}),
               textInputAction: TextInputAction.next,
               decoration: _fieldDecoration(context, l10n.tr('albumLabel')),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.smMd),
             TextField(
               controller: _albumArtistController,
               onChanged: (_) => setState(() {}),
@@ -404,7 +415,7 @@ class _TagEditorPageState extends State<TagEditorPage> {
                 l10n.tr('albumArtistLabel'),
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: AppSpacing.lgSm),
             _sectionLabel(context, l10n.tr('tagSectionClassification')),
             TextField(
               controller: _genreController,
@@ -412,7 +423,7 @@ class _TagEditorPageState extends State<TagEditorPage> {
               textInputAction: TextInputAction.next,
               decoration: _fieldDecoration(context, l10n.tr('genreLabel')),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.smMd),
             LayoutBuilder(
               builder: (context, constraints) {
                 final scale = MediaQuery.textScalerOf(context).scale(16);
@@ -421,8 +432,8 @@ class _TagEditorPageState extends State<TagEditorPage> {
                     ? constraints.maxWidth
                     : (constraints.maxWidth - 20) / 3;
                 return Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
+                  spacing: AppSpacing.smLg,
+                  runSpacing: AppSpacing.smLg,
                   children: [
                     SizedBox(
                       width: fieldWidth,
@@ -470,11 +481,11 @@ class _TagEditorPageState extends State<TagEditorPage> {
                 );
               },
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
             Text(
               '${l10n.tr('pathLabel')}: ${widget.song.data}',
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: AppSizing.font11,
                 color: colorScheme.onSurface.withValues(alpha: 0.5),
               ),
             ),

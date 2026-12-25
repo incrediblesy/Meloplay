@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:meloplay/src/core/l10n/translations/translations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:meloplay/src/features/metadata/data/audio_metadata_reader.dart';
@@ -113,11 +114,17 @@ class JustAudioPlayer implements MusicPlayer {
   int? _restoredIndex;
   Duration? _restoredPosition;
   int _volumeRampEpoch = 0;
+  int _playbackCommandEpoch = 0;
+  bool _isMutatingQueue = false;
   int _loadGeneration = 0;
   double _targetVolume = 1.0;
   bool _isDucked = false;
   final _focus = PlaybackFocus();
   final _queueOperations = PlaybackQueueOperations();
+  final List<({SongModel song, int? previousPlayableId, int? nextPlayableId})>
+  _preservedUnavailableEntries = [];
+
+  PlaybackQueueOperations get queueOperations => _queueOperations;
 
   Future<T> _runSerializedQueueOp<T>(Future<T> Function() op) =>
       _queueOperations.run(op);
@@ -138,6 +145,10 @@ class JustAudioPlayer implements MusicPlayer {
   /// Invalidates cached ReplayGain metadata (e.g. after tag editing or rescan).
   void invalidateReplayGainCache([String? filePath]) {
     _replayGainCoordinator.invalidate(filePath);
+    final current = _currentReplayGainTrack();
+    if (filePath == null || current?.path == filePath) {
+      _replayGainCoordinator.refresh();
+    }
   }
 
   ReplayGainTrack? _currentReplayGainTrack() {
@@ -278,16 +289,23 @@ class JustAudioPlayer implements MusicPlayer {
   Future<void> _removeFromQueueUnlocked(int index) async {
     if (index < 0 || index >= _currentPlaylist.length) return;
 
+    _isMutatingQueue = true;
     try {
-      await _player.removeAudioSourceAt(index);
-    } catch (_) {
-      _reconcileQueueFromEngine();
-      rethrow;
+      try {
+        await _player.removeAudioSourceAt(index);
+      } catch (_) {
+        _reconcileQueueFromEngine();
+        rethrow;
+      }
+      _currentPlaylist.removeAt(index);
+      _queueController.add(List.unmodifiable(_currentPlaylist));
+      _syncHandlerQueue();
+      await savePlaylist();
+    } finally {
+      _isMutatingQueue = false;
+      _replayGainCoordinator.refresh();
+      _syncPlaybackAccounting(_player.position);
     }
-    _currentPlaylist.removeAt(index);
-    _queueController.add(List.unmodifiable(_currentPlaylist));
-    _syncHandlerQueue();
-    await savePlaylist();
   }
 
   @override
@@ -296,14 +314,22 @@ class JustAudioPlayer implements MusicPlayer {
 
   @override
   Future<void> removeSongById(int songId) => _runSerializedQueueOp(() async {
-    final index = _currentPlaylist.indexWhere((s) => s.id == songId);
-    if (index == -1) return;
+    final indices = <int>[
+      for (var i = 0; i < _currentPlaylist.length; i++)
+        if (_currentPlaylist[i].id == songId) i,
+    ];
+    if (indices.isEmpty) return;
 
-    if (_player.currentIndex == index && _currentPlaylist.length == 1) {
+    if (indices.contains(_player.currentIndex) &&
+        _currentPlaylist.length == 1) {
       await _clearQueueUnlocked();
       return;
     }
-    await _removeFromQueueUnlocked(index);
+    for (final index in indices.reversed) {
+      if (index < _currentPlaylist.length) {
+        await _removeFromQueueUnlocked(index);
+      }
+    }
   });
 
   Future<void> _moveInQueueUnlocked(int oldIndex, int newIndex) async {
@@ -311,17 +337,24 @@ class JustAudioPlayer implements MusicPlayer {
     if (oldIndex < 0 || oldIndex >= _currentPlaylist.length) return;
     if (newIndex < 0 || newIndex >= _currentPlaylist.length) return;
 
+    _isMutatingQueue = true;
     try {
-      await _player.moveAudioSource(oldIndex, newIndex);
-    } catch (_) {
-      _reconcileQueueFromEngine();
-      rethrow;
+      try {
+        await _player.moveAudioSource(oldIndex, newIndex);
+      } catch (_) {
+        _reconcileQueueFromEngine();
+        rethrow;
+      }
+      final song = _currentPlaylist.removeAt(oldIndex);
+      _currentPlaylist.insert(newIndex, song);
+      _queueController.add(List.unmodifiable(_currentPlaylist));
+      _syncHandlerQueue();
+      await savePlaylist();
+    } finally {
+      _isMutatingQueue = false;
+      _replayGainCoordinator.refresh();
+      _syncPlaybackAccounting(_player.position);
     }
-    final song = _currentPlaylist.removeAt(oldIndex);
-    _currentPlaylist.insert(newIndex, song);
-    _queueController.add(List.unmodifiable(_currentPlaylist));
-    _syncHandlerQueue();
-    await savePlaylist();
   }
 
   @override
@@ -336,6 +369,7 @@ class JustAudioPlayer implements MusicPlayer {
     await _player.stop();
     await _player.setAudioSources(const []);
     _currentPlaylist.clear();
+    _preservedUnavailableEntries.clear();
     _queueController.add(const []);
     _syncHandlerQueue();
     await savePlaylist();
@@ -345,6 +379,14 @@ class JustAudioPlayer implements MusicPlayer {
   Future<void> clearQueue() => _runSerializedQueueOp(_clearQueueUnlocked);
 
   // ==================== INIT & LOAD METHODS ====================
+
+  String _translateNotificationLabel(String key) {
+    final code = _storage.getNullable<String>(HiveBox.localeKey);
+    final languageCode = code == null || code.trim().isEmpty
+        ? 'en'
+        : code.trim();
+    return translateKey(languageCode, key);
+  }
 
   Future<void> _ensureAudioService() {
     return _audioServiceFuture ??= _initAudioService();
@@ -364,6 +406,7 @@ class JustAudioPlayer implements MusicPlayer {
       isFavorite: _songRepository.isFavorite,
       onSetLoopMode: setLoopMode,
       onSetShuffleMode: setShuffleModeEnabled,
+      translate: _translateNotificationLabel,
     );
     try {
       _audioHandler = await AudioService.init(
@@ -411,7 +454,12 @@ class JustAudioPlayer implements MusicPlayer {
     _recentTrackSub = _player.currentIndexStream.listen((_) {
       _recordCurrentTrackIfPlaying();
       _syncPlaybackAccounting(_player.position);
-      _replayGainCoordinator.refresh();
+      if (!_isMutatingQueue) {
+        _replayGainCoordinator.refresh();
+        if (!_isLoadingSequence) {
+          unawaited(_persistCheckpoint());
+        }
+      }
     });
     _playingCountSub = _player.playingStream.listen((_) {
       _recordCurrentTrackIfPlaying();
@@ -421,7 +469,7 @@ class JustAudioPlayer implements MusicPlayer {
       _syncPlaybackAccounting(_player.position);
       if (state == ProcessingState.completed &&
           _player.loopMode == LoopMode.off) {
-        unawaited(_player.pause());
+        unawaited(pause());
       }
     });
 
@@ -446,11 +494,20 @@ class JustAudioPlayer implements MusicPlayer {
       _ => ReplayGainMode.off,
     });
 
-    if (_storage.getValue<bool>(HiveBox.skipSilenceKey, defaultValue: false)) {
-      await _storage.setValue(HiveBox.skipSilenceKey, false);
-      try {
-        await _player.setSkipSilenceEnabled(false);
-      } catch (_) {}
+    final savedSkipSilence = _storage.getValue<bool>(
+      HiveBox.skipSilenceKey,
+      defaultValue: false,
+    );
+    try {
+      await _player.setSkipSilenceEnabled(savedSkipSilence);
+    } catch (error, stack) {
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'SkipSilenceRestore',
+        ),
+      );
     }
 
     _positionPersistSub = _player.positionStream.listen((pos) {
@@ -483,9 +540,38 @@ class JustAudioPlayer implements MusicPlayer {
       final savedPlaylist = await loadPlaylist();
       if (_hasUserLoaded || savedPlaylist.isEmpty) return;
 
-      final playableSongs = savedPlaylist
-          .where((s) => s.uri != null && s.uri!.isNotEmpty)
-          .toList();
+      final playableFlags = <bool>[
+        for (final song in savedPlaylist)
+          _convertSingleToAudioSource(song) != null,
+      ];
+      final playableSongs = <SongModel>[
+        for (var i = 0; i < savedPlaylist.length; i++)
+          if (playableFlags[i]) savedPlaylist[i],
+      ];
+      final preservedEntries =
+          <({SongModel song, int? previousPlayableId, int? nextPlayableId})>[];
+      for (var i = 0; i < savedPlaylist.length; i++) {
+        if (playableFlags[i]) continue;
+        int? previousId;
+        int? nextId;
+        for (var j = i - 1; j >= 0; j--) {
+          if (playableFlags[j]) {
+            previousId = savedPlaylist[j].id;
+            break;
+          }
+        }
+        for (var j = i + 1; j < savedPlaylist.length; j++) {
+          if (playableFlags[j]) {
+            nextId = savedPlaylist[j].id;
+            break;
+          }
+        }
+        preservedEntries.add((
+          song: savedPlaylist[i],
+          previousPlayableId: previousId,
+          nextPlayableId: nextId,
+        ));
+      }
       final sources = _convertToAudioSources(playableSongs);
       if (sources.isEmpty) return;
 
@@ -528,8 +614,12 @@ class JustAudioPlayer implements MusicPlayer {
           );
           if (_hasUserLoaded) return;
           _currentPlaylist = playableSongs;
+          _preservedUnavailableEntries
+            ..clear()
+            ..addAll(preservedEntries);
           _queueController.add(List.unmodifiable(_currentPlaylist));
           _syncHandlerQueue(currentIndex: initialIndex);
+          _replayGainCoordinator.refresh();
         } finally {
           _restoredIndex = null;
           _restoredPosition = null;
@@ -551,7 +641,7 @@ class JustAudioPlayer implements MusicPlayer {
   Future<void> _configureAudioSession() => _focus.start(
     isPlaying: () => _player.playing,
     pause: pause,
-    pauseForInterruption: _player.pause,
+    pauseForInterruption: _pauseForInterruption,
     play: play,
     setDucked: (ducked) {
       _isDucked = ducked;
@@ -574,7 +664,8 @@ class JustAudioPlayer implements MusicPlayer {
   }
 
   void _recordCurrentTrackIfPlaying() {
-    if (_isLoadingSequence ||
+    if (_isMutatingQueue ||
+        _isLoadingSequence ||
         !_player.playing ||
         _player.processingState != ProcessingState.ready) {
       return;
@@ -605,6 +696,7 @@ class JustAudioPlayer implements MusicPlayer {
   }
 
   void _syncPlaybackAccounting(Duration position) {
+    if (_isMutatingQueue) return;
     final index = _player.currentIndex;
     final hasValidIndex =
         index != null &&
@@ -641,6 +733,7 @@ class JustAudioPlayer implements MusicPlayer {
     bool play = true,
   }) {
     final generation = ++_loadGeneration;
+    final commandEpoch = ++_playbackCommandEpoch;
     _hasUserLoaded = true;
     return _runSerializedQueueOp(() async {
       if (generation != _loadGeneration) return;
@@ -681,6 +774,7 @@ class JustAudioPlayer implements MusicPlayer {
 
         // Commit observable queue state ONLY after ExoPlayer confirms success.
         _currentPlaylist = validSongs;
+        _preservedUnavailableEntries.clear();
         _queueController.add(List.unmodifiable(_currentPlaylist));
         _accounting.flush(resetPlayCount: true);
         if (play) {
@@ -694,11 +788,26 @@ class JustAudioPlayer implements MusicPlayer {
         _replayGainCoordinator.refresh();
 
         _isLoadingSequence = false;
-        if (play && sources.isNotEmpty && generation == _loadGeneration) {
+        if (play &&
+            sources.isNotEmpty &&
+            generation == _loadGeneration &&
+            commandEpoch == _playbackCommandEpoch) {
           _volumeRampEpoch++;
           try {
             await _player.setVolume(_effectiveVolume);
-          } catch (_) {}
+          } catch (error, stack) {
+            unawaited(
+              ErrorLogger.instance.recordError(
+                error,
+                stack,
+                context: 'PlaybackVolume',
+              ),
+            );
+          }
+          if (commandEpoch != _playbackCommandEpoch ||
+              generation != _loadGeneration) {
+            return;
+          }
           unawaited(_player.play());
           _recordCurrentTrackIfPlaying();
         }
@@ -714,8 +823,31 @@ class JustAudioPlayer implements MusicPlayer {
     });
   }
 
+  List<SongModel> _queueForPersistence() {
+    if (_preservedUnavailableEntries.isEmpty) {
+      return List<SongModel>.of(_currentPlaylist);
+    }
+    final merged = List<SongModel>.of(_currentPlaylist);
+    for (final entry in _preservedUnavailableEntries) {
+      if (merged.any((song) => song.id == entry.song.id)) continue;
+      var index = -1;
+      if (entry.nextPlayableId != null) {
+        index = merged.indexWhere((song) => song.id == entry.nextPlayableId);
+      }
+      if (index < 0 && entry.previousPlayableId != null) {
+        final previous = merged.indexWhere(
+          (song) => song.id == entry.previousPlayableId,
+        );
+        if (previous >= 0) index = previous + 1;
+      }
+      if (index < 0) index = merged.length;
+      merged.insert(index, entry.song);
+    }
+    return merged;
+  }
+
   @override
-  Future<void> savePlaylist() => _checkpoint.saveQueue(_currentPlaylist);
+  Future<void> savePlaylist() => _checkpoint.saveQueue(_queueForPersistence());
 
   @override
   Future<List<SongModel>> loadPlaylist() async => _checkpoint.readQueue();
@@ -730,69 +862,148 @@ class JustAudioPlayer implements MusicPlayer {
       if (epoch != _volumeRampEpoch) return false;
       final v = from + (to - from) * (i / steps);
       await _player.setVolume(v.clamp(0.0, 1.0));
+      if (epoch != _volumeRampEpoch) return false;
       if (i < steps) await Future<void>.delayed(stepDelay);
+      if (epoch != _volumeRampEpoch) return false;
     }
     return epoch == _volumeRampEpoch;
   }
 
-  void _persistPlaybackPosition(Duration pos) {
-    final idx = currentSongIndex;
-    if (idx != null && idx >= 0 && idx < _currentPlaylist.length) {
-      unawaited(_checkpoint.saveTrack(_currentPlaylist[idx].id.toString()));
+  Future<void> _persistCheckpoint({
+    Duration? position,
+    bool includeTrack = true,
+  }) async {
+    try {
+      if (includeTrack) {
+        final idx = currentSongIndex;
+        final trackId = idx != null && idx >= 0 && idx < _currentPlaylist.length
+            ? _currentPlaylist[idx].id.toString()
+            : _checkpoint.savedTrackId;
+        await _checkpoint.saveCheckpoint(
+          trackId: trackId,
+          includeTrack: true,
+          position: position ?? currentPosition,
+        );
+        return;
+      }
+      await _checkpoint.saveCheckpoint(
+        includeTrack: false,
+        position: position ?? currentPosition,
+      );
+    } catch (error, stack) {
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'PlaybackCheckpoint',
+        ),
+      );
     }
-    unawaited(_checkpoint.savePosition(pos));
+  }
+
+  void _persistPlaybackPosition(Duration pos) {
+    unawaited(_persistCheckpoint(position: pos));
   }
 
   void _persistCurrentSongSnapshot() {
     final idx = currentSongIndex;
     if (idx != null && idx >= 0 && idx < _currentPlaylist.length) {
       final songId = _currentPlaylist[idx].id.toString();
-      unawaited(_songRepository.addToRecentlyPlayed(songId));
-      unawaited(_checkpoint.saveTrack(songId));
+      unawaited(
+        _songRepository.addToRecentlyPlayed(songId).catchError((
+          Object error,
+          StackTrace stack,
+        ) {
+          unawaited(
+            ErrorLogger.instance.recordError(
+              error,
+              stack,
+              context: 'AddToRecentlyPlayed',
+            ),
+          );
+        }),
+      );
+      unawaited(_persistCheckpoint(includeTrack: true));
     }
   }
 
   @override
   Future<void> play() async {
     if (_currentPlaylist.isEmpty) return;
+    final commandEpoch = ++_playbackCommandEpoch;
     _restoredIndex = null;
     _restoredPosition = null;
     if (_player.processingState == ProcessingState.completed) {
       await _player.seek(Duration.zero);
+      if (commandEpoch != _playbackCommandEpoch) return;
     }
     final targetVol = _effectiveVolume;
     try {
       await _player.setVolume(0.0);
-      unawaited(_rampVolume(0.0, targetVol));
-    } catch (_) {}
+      if (commandEpoch != _playbackCommandEpoch) return;
+      unawaited(_rampVolume(0.0, targetVol).catchError((_) => false));
+    } catch (error, stack) {
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'PlaybackPlayVolume',
+        ),
+      );
+    }
+    if (commandEpoch != _playbackCommandEpoch) return;
     unawaited(_player.play());
   }
 
   @override
   Future<void> pause() async {
     _focus.cancelResume();
+    await _pauseInternal();
+  }
+
+  Future<void> _pauseForInterruption() => _pauseInternal();
+
+  Future<void> _pauseInternal() async {
+    final commandEpoch = ++_playbackCommandEpoch;
     _accounting.flush();
     _persistCurrentSongSnapshot();
-    await _checkpoint.savePosition(currentPosition);
-    var completed = true;
+    await _persistCheckpoint();
     try {
-      completed = await _rampVolume(_effectiveVolume, 0.0);
-    } catch (_) {}
-    if (!completed) return;
+      await _rampVolume(_effectiveVolume, 0.0);
+    } catch (error, stack) {
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'PlaybackPauseRamp',
+        ),
+      );
+    }
+    if (commandEpoch != _playbackCommandEpoch) return;
     await _player.pause();
     _volumeRampEpoch++;
     try {
       await _player.setVolume(_effectiveVolume);
-    } catch (_) {}
+    } catch (error, stack) {
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'PlaybackPauseVolume',
+        ),
+      );
+    }
   }
 
   @override
   Future<void> stop() async {
+    final commandEpoch = ++_playbackCommandEpoch;
     _focus.cancelResume();
     _accounting.flush(resetPlayCount: true);
     _volumeRampEpoch++;
     _persistCurrentSongSnapshot();
-    await _checkpoint.savePosition(currentPosition);
+    await _persistCheckpoint();
+    if (commandEpoch != _playbackCommandEpoch) return;
     // Pause rather than resetting ExoPlayer to idle so the current track
     // index and resume position are preserved.
     await _player.pause();

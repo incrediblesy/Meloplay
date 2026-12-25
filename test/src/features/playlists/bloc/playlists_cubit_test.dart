@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meloplay/src/features/playlists/data/storage/playlist_db.dart';
@@ -12,6 +14,16 @@ class _FakePlaylistDB implements PlaylistDB {
   @override
   Future<void> addToPlaylist(int playlistId, SongModel song) async {
     additions.add((playlistId, song.id));
+  }
+
+  @override
+  Future<void> addMultipleToPlaylist(
+    int playlistId,
+    List<SongModel> songs,
+  ) async {
+    for (final song in songs) {
+      additions.add((playlistId, song.id));
+    }
   }
 
   @override
@@ -42,6 +54,29 @@ class _FakePlaylistDB implements PlaylistDB {
       return true;
     }
     return false;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _RacingPlaylistDB implements PlaylistDB {
+  final List<Playlist> _items = [];
+  int _nextId = 1;
+  final Completer<void> releaseFailure = Completer<void>();
+
+  @override
+  Future<List<Playlist>> getPlaylists() async => List.of(_items);
+
+  @override
+  Future<int> createPlaylist(String name) async {
+    if (name == 'Bad') {
+      await releaseFailure.future;
+      throw StateError('disk failure');
+    }
+    final id = _nextId++;
+    _items.add(Playlist(id: id, playlist: name, numOfSongs: 0));
+    return id;
   }
 
   @override
@@ -82,6 +117,26 @@ void main() {
         await cubit.deletePlaylist(loaded.playlists.first.id);
         expect(cubit.state, isA<PlaylistsLoaded>());
         expect((cubit.state as PlaylistsLoaded).playlists, isEmpty);
+      },
+    );
+
+    test(
+      'a slow failing mutation cannot overwrite a newer successful mutation',
+      () async {
+        final fake = _RacingPlaylistDB();
+        final racingCubit = PlaylistsCubit(dbService: fake);
+        addTearDown(racingCubit.close);
+
+        final bad = racingCubit.createPlaylist('Bad');
+        await Future<void>.delayed(Duration.zero);
+        final good = racingCubit.createPlaylist('Good');
+        await Future<void>.delayed(Duration.zero);
+        fake.releaseFailure.complete();
+        await Future.wait([bad, good]);
+
+        expect(racingCubit.state, isA<PlaylistsLoaded>());
+        final loaded = racingCubit.state as PlaylistsLoaded;
+        expect(loaded.playlists.map((p) => p.playlist), ['Good']);
       },
     );
 

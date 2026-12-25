@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:bloc/bloc.dart';
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 import 'package:meloplay/src/core/storage/app_storage.dart';
 import 'package:meloplay/src/core/storage/hive_box.dart';
 
@@ -23,33 +26,42 @@ class ScanCubit extends Cubit<ScanState> {
     return raw.map((e) => e.toString()).toList();
   }
 
-  Future<void> setDuration(int durationValue) async {
-    emit(ScanInitial());
-    await _storage.setValue(HiveBox.minSongDurationKey, durationValue);
-    emit(ScanSettingsUpdated());
-  }
-
-  Future<void> setSize(int sizeValue) async {
-    emit(ScanInitial());
-    await _storage.setValue(HiveBox.minSongSizeKey, sizeValue);
-    emit(ScanSettingsUpdated());
-  }
-
-  Future<void> toggleFolderExcluded(String folderPath) async {
-    emit(ScanInitial());
-    final current = List<String>.from(excludedFolders);
-    if (current.contains(folderPath)) {
-      current.remove(folderPath);
-    } else {
-      current.add(folderPath);
+  Future<void> _update(String context, Future<void> Function() write) async {
+    try {
+      if (!isClosed) emit(ScanInitial());
+      await write();
+      if (!isClosed) emit(ScanSettingsUpdated());
+    } catch (error, stack) {
+      unawaited(
+        ErrorLogger.instance.recordError(error, stack, context: context),
+      );
+      rethrow;
     }
-    await _storage.setValue(HiveBox.excludedFoldersKey, current);
-    emit(ScanSettingsUpdated());
   }
 
-  Future<void> clearExcludedFolders() async {
-    emit(ScanInitial());
-    await _storage.setValue(HiveBox.excludedFoldersKey, const <String>[]);
-    emit(ScanSettingsUpdated());
-  }
+  Future<void> setDuration(int durationValue) => _update(
+    'ScanCubit.setDuration',
+    () => _storage.setValue(HiveBox.minSongDurationKey, durationValue),
+  );
+
+  Future<void> setSize(int sizeValue) => _update(
+    'ScanCubit.setSize',
+    () => _storage.setValue(HiveBox.minSongSizeKey, sizeValue),
+  );
+
+  Future<void> toggleFolderExcluded(String folderPath) =>
+      _update('ScanCubit.toggleFolderExcluded', () async {
+        final current = List<String>.from(excludedFolders);
+        if (current.contains(folderPath)) {
+          current.remove(folderPath);
+        } else {
+          current.add(folderPath);
+        }
+        await _storage.setValue(HiveBox.excludedFoldersKey, current);
+      });
+
+  Future<void> clearExcludedFolders() => _update(
+    'ScanCubit.clearExcludedFolders',
+    () => _storage.setValue(HiveBox.excludedFoldersKey, const <String>[]),
+  );
 }

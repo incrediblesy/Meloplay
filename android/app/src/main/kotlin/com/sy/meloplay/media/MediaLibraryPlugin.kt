@@ -1,6 +1,7 @@
 package com.sy.meloplay.media
 
 import android.Manifest
+import com.sy.meloplay.SingleReplyResult
 import com.sy.meloplay.metadata.Id3TagEditor
 import android.app.Activity
 import android.app.RecoverableSecurityException
@@ -43,6 +44,7 @@ class MediaLibraryPlugin(
         const val WRITE_TAGS_REQUEST_CODE = 4203
         private const val OBSERVER_DEBOUNCE_MS = 1200L
     }
+
 
     private data class PendingTagUpdate(
         val uri: Uri,
@@ -120,12 +122,28 @@ class MediaLibraryPlugin(
 
     fun dispose() {
         unregisterMediaObserver()
+        pendingPermissionResult?.success(false)
+        pendingPermissionResult = null
+        pendingDeleteResult?.success(false)
+        pendingDeleteResult = null
+        pendingDeleteUri = null
+        pendingTagUpdate?.result?.success(
+            TagUpdateResult(
+                TagUpdateStatus.FAILED,
+                "Activity destroyed before tag update completed",
+            ).toMap(),
+        )
+        pendingTagUpdate = null
         channel.setMethodCallHandler(null)
         eventsChannel.setStreamHandler(null)
         executor.shutdownNow()
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        handleMethodCall(call, SingleReplyResult(result))
+    }
+
+    private fun handleMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "checkAndRequest" -> {
                 val retry = call.argument<Boolean>("retryRequest") ?: false
@@ -209,6 +227,128 @@ class MediaLibraryPlugin(
             } catch (e: Exception) {
                 mainHandler.post { result.error("MEDIA_LIBRARY_ERROR", e.message, null) }
             }
+        }
+    }
+
+    private fun runTagUpdateAsync(
+        uri: Uri,
+        path: String?,
+        mimeType: String?,
+        title: String,
+        artist: String,
+        album: String,
+        albumArtist: String,
+        genre: String,
+        year: String,
+        track: String,
+        disc: String,
+        result: MethodChannel.Result,
+        allowRecoverablePrompt: Boolean,
+    ) {
+        val appContext = activity.applicationContext
+        executor.execute {
+            try {
+                val map = Id3TagEditor.applyTags(
+                    appContext,
+                    uri,
+                    path,
+                    mimeType,
+                    title,
+                    artist,
+                    album,
+                    albumArtist,
+                    genre,
+                    year,
+                    track,
+                    disc,
+                ).toMap()
+                mainHandler.post { result.success(map) }
+            } catch (e: RecoverableSecurityException) {
+                mainHandler.post {
+                    if (allowRecoverablePrompt) {
+                        requestTagWritePermission(
+                            uri = uri,
+                            path = path,
+                            mimeType = mimeType,
+                            title = title,
+                            artist = artist,
+                            album = album,
+                            albumArtist = albumArtist,
+                            genre = genre,
+                            year = year,
+                            track = track,
+                            disc = disc,
+                            exception = e,
+                            result = result,
+                        )
+                    } else {
+                        result.success(
+                            TagUpdateResult(TagUpdateStatus.PERMISSION_DENIED, e.message).toMap(),
+                        )
+                    }
+                }
+            } catch (e: SecurityException) {
+                mainHandler.post {
+                    result.success(
+                        TagUpdateResult(TagUpdateStatus.PERMISSION_DENIED, e.message).toMap(),
+                    )
+                }
+            } catch (e: Exception) {
+                mainHandler.post { result.error("MEDIA_LIBRARY_ERROR", e.message, null) }
+            }
+        }
+    }
+
+    private fun requestTagWritePermission(
+        uri: Uri,
+        path: String?,
+        mimeType: String?,
+        title: String,
+        artist: String,
+        album: String,
+        albumArtist: String,
+        genre: String,
+        year: String,
+        track: String,
+        disc: String,
+        exception: RecoverableSecurityException,
+        result: MethodChannel.Result,
+    ) {
+        pendingTagUpdate?.result?.success(
+            TagUpdateResult(TagUpdateStatus.PERMISSION_DENIED, "Superseded").toMap(),
+        )
+        val pending = PendingTagUpdate(
+            uri = uri,
+            path = path,
+            mimeType = mimeType,
+            title = title,
+            artist = artist,
+            album = album,
+            albumArtist = albumArtist,
+            genre = genre,
+            year = year,
+            track = track,
+            disc = disc,
+            result = result,
+        )
+        pendingTagUpdate = pending
+        try {
+            activity.startIntentSenderForResult(
+                exception.userAction.actionIntent.intentSender,
+                WRITE_TAGS_REQUEST_CODE,
+                null,
+                0,
+                0,
+                0,
+            )
+        } catch (e: Exception) {
+            if (pendingTagUpdate === pending) pendingTagUpdate = null
+            result.success(
+                TagUpdateResult(
+                    TagUpdateStatus.FAILED,
+                    e.message ?: "Unable to request write permission",
+                ).toMap(),
+            )
         }
     }
 
@@ -326,7 +466,8 @@ class MediaLibraryPlugin(
             id,
         )
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            when (TagWritePlanPolicy.forSdk(Build.VERSION.SDK_INT)) {
+                TagWritePlan.ScopedWriteRequest -> {
                 val pendingIntent = MediaStore.createWriteRequest(
                     activity.contentResolver,
                     listOf(uri),
@@ -334,7 +475,7 @@ class MediaLibraryPlugin(
                 pendingTagUpdate?.result?.success(
                     TagUpdateResult(TagUpdateStatus.PERMISSION_DENIED, "Superseded").toMap(),
                 )
-                pendingTagUpdate = PendingTagUpdate(
+                val pending = PendingTagUpdate(
                     uri = uri,
                     path = path,
                     mimeType = mimeType,
@@ -348,37 +489,25 @@ class MediaLibraryPlugin(
                     disc = disc,
                     result = result,
                 )
-                activity.startIntentSenderForResult(
-                    pendingIntent.intentSender,
-                    WRITE_TAGS_REQUEST_CODE,
-                    null,
-                    0,
-                    0,
-                    0,
-                )
-            } else if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+                pendingTagUpdate = pending
                 try {
-                    runAsync(result) {
-                        Id3TagEditor.applyTags(
-                            activity.applicationContext,
-                            uri,
-                            path,
-                            mimeType,
-                            title,
-                            artist,
-                            album,
-                            albumArtist,
-                            genre,
-                            year,
-                            track,
-                            disc,
-                        ).toMap()
-                    }
-                } catch (e: RecoverableSecurityException) {
-                    pendingTagUpdate?.result?.success(
-                        TagUpdateResult(TagUpdateStatus.PERMISSION_DENIED, "Superseded").toMap(),
+                    activity.startIntentSenderForResult(
+                        pendingIntent.intentSender,
+                        WRITE_TAGS_REQUEST_CODE,
+                        null,
+                        0,
+                        0,
+                        0,
                     )
-                    pendingTagUpdate = PendingTagUpdate(
+                } catch (e: Exception) {
+                    if (pendingTagUpdate === pending) pendingTagUpdate = null
+                    result.error("UPDATE_TAGS_FAILED", e.message, null)
+                }
+                }
+                TagWritePlan.LegacyRecoverablePrompt -> {
+                    // On API 29 the worker can surface a RecoverableSecurityException from
+                    // any ContentResolver read/write; it must be handled on the main thread.
+                    runTagUpdateAsync(
                         uri = uri,
                         path = path,
                         mimeType = mimeType,
@@ -391,32 +520,25 @@ class MediaLibraryPlugin(
                         track = track,
                         disc = disc,
                         result = result,
-                    )
-                    activity.startIntentSenderForResult(
-                        e.userAction.actionIntent.intentSender,
-                        WRITE_TAGS_REQUEST_CODE,
-                        null,
-                        0,
-                        0,
-                        0,
+                        allowRecoverablePrompt = true,
                     )
                 }
-            } else {
-                runAsync(result) {
-                    Id3TagEditor.applyTags(
-                        activity.applicationContext,
-                        uri,
-                        path,
-                        mimeType,
-                        title,
-                        artist,
-                        album,
-                        albumArtist,
-                        genre,
-                        year,
-                        track,
-                        disc,
-                    ).toMap()
+                TagWritePlan.DirectEdit -> {
+                    runTagUpdateAsync(
+                        uri = uri,
+                        path = path,
+                        mimeType = mimeType,
+                        title = title,
+                        artist = artist,
+                        album = album,
+                        albumArtist = albumArtist,
+                        genre = genre,
+                        year = year,
+                        track = track,
+                        disc = disc,
+                        result = result,
+                        allowRecoverablePrompt = false,
+                    )
                 }
             }
         } catch (e: Exception) {
@@ -435,22 +557,21 @@ class MediaLibraryPlugin(
                 )
                 return true
             }
-            runAsync(pending.result) {
-                Id3TagEditor.applyTags(
-                    activity.applicationContext,
-                    pending.uri,
-                    pending.path,
-                    pending.mimeType,
-                    pending.title,
-                    pending.artist,
-                    pending.album,
-                    pending.albumArtist,
-                    pending.genre,
-                    pending.year,
-                    pending.track,
-                    pending.disc,
-                ).toMap()
-            }
+            runTagUpdateAsync(
+                uri = pending.uri,
+                path = pending.path,
+                mimeType = pending.mimeType,
+                title = pending.title,
+                artist = pending.artist,
+                album = pending.album,
+                albumArtist = pending.albumArtist,
+                genre = pending.genre,
+                year = pending.year,
+                track = pending.track,
+                disc = pending.disc,
+                result = pending.result,
+                allowRecoverablePrompt = true,
+            )
             return true
         }
         if (requestCode != DELETE_REQUEST_CODE) return false
@@ -469,5 +590,19 @@ class MediaLibraryPlugin(
             res?.success(resultCode == Activity.RESULT_OK)
         }
         return true
+    }
+}
+
+internal enum class TagWritePlan {
+    ScopedWriteRequest,
+    LegacyRecoverablePrompt,
+    DirectEdit,
+}
+
+internal object TagWritePlanPolicy {
+    fun forSdk(sdkInt: Int): TagWritePlan = when {
+        sdkInt >= Build.VERSION_CODES.R -> TagWritePlan.ScopedWriteRequest
+        sdkInt == Build.VERSION_CODES.Q -> TagWritePlan.LegacyRecoverablePrompt
+        else -> TagWritePlan.DirectEdit
     }
 }

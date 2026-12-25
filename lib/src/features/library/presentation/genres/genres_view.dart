@@ -2,18 +2,18 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/shared/presentation/di/app_scope.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/app/navigation/app_router.dart';
-import 'package:meloplay/src/core/storage/app_storage.dart';
-import 'package:meloplay/src/core/storage/hive_box.dart';
-import 'package:meloplay/src/shared/presentation/songs/collection_actions.dart';
+import 'package:meloplay/src/app/widgets/songs/collection_actions.dart';
 import 'package:meloplay/src/core/design_system/widgets/empty_state_view.dart';
 import 'package:meloplay/src/shared/media/presentation/collections/library_section_bar.dart';
 import 'package:meloplay/src/features/library/presentation/collection_grid_metrics.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/core/services/preferences/app_preferences.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_state_views.dart';
 
 enum _GenreSort { nameAZ, nameZA, mostTracks }
 
@@ -42,11 +42,9 @@ class _GenresViewState extends State<GenresView>
   @override
   void initState() {
     super.initState();
-    if (sl.isRegistered<AppStorage>()) {
-      final sortIdx = sl<AppStorage>().getValue<int>(
-        HiveBox.genresSortKey,
-        defaultValue: 0,
-      );
+    if (AppScope.maybe<AppPreferences>(context) != null) {
+      final sortIdx = AppScope.require<AppPreferences>(context)
+          .getOrDefault<int>(PreferenceKey.genresSort, 0);
       if (sortIdx >= 0 && sortIdx < _GenreSort.values.length) {
         _sort = _GenreSort.values[sortIdx];
       }
@@ -99,9 +97,10 @@ class _GenresViewState extends State<GenresView>
       ],
       onSelected: (value) {
         setState(() => _sort = value);
-        if (sl.isRegistered<AppStorage>()) {
+        if (AppScope.maybe<AppPreferences>(context) != null) {
           unawaited(
-            sl<AppStorage>().setValue(HiveBox.genresSortKey, value.index),
+            AppScope.require<AppPreferences>(context)
+                .set(PreferenceKey.genresSort, value.index),
           );
         }
       },
@@ -116,7 +115,7 @@ class _GenresViewState extends State<GenresView>
           prev.genres != curr.genres || prev.isLoading != curr.isLoading,
       builder: (context, state) {
         if (state.isLoading && state.genres.isEmpty) {
-          return const Center(child: CircularProgressIndicator());
+          return const AppLoadingView();
         }
 
         final l10n = AppLocalizations.of(context);
@@ -240,7 +239,11 @@ class _GenreTile extends StatelessWidget {
           padding: const EdgeInsets.all(AppSpacing.smMd),
           child: Row(
             children: [
-              Container(width: 3, height: 24, color: accent),
+              Container(
+                width: AppSizing.accentBarWidth,
+                height: AppSizing.size24,
+                color: accent,
+              ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Column(

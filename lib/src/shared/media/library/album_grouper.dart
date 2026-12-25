@@ -87,11 +87,12 @@ class AlbumGrouper {
     // and propagate shared explicit albumArtist within an edition.
     final bucketArtists = <String, Set<String>>{};
     final bucketExplicitAlbumArtist = <String, String>{};
+    final bucketYears = <String, Map<int, int>>{};
 
     for (final song in songs) {
       final albumTitle = _cleanTag(song.album) ?? unknownAlbumLabel;
       final normAlbum = albumTitle.toLowerCase();
-      final bucket = _editionScope(song, normAlbum);
+      final bucket = '$normAlbum|${_editionScope(song, normAlbum)}';
       final explicitAa = _cleanTag(song.albumArtist);
       if (explicitAa != null) {
         bucketExplicitAlbumArtist.putIfAbsent(bucket, () => explicitAa);
@@ -102,7 +103,17 @@ class AlbumGrouper {
             .putIfAbsent(bucket, () => <String>{})
             .add(trackArtist.toLowerCase());
       }
+      final year = song.year;
+      if (year != null && year > 0) {
+        final years = bucketYears.putIfAbsent(bucket, () => <int, int>{});
+        years[year] = (years[year] ?? 0) + 1;
+      }
     }
+
+    final bucketEditionYear = <String, int>{
+      for (final entry in bucketYears.entries)
+        entry.key: _dominantYear(entry.value),
+    };
 
     // Pass 2: assign every track its canonical collision-free groupKey.
     final tracksByKey = <String, List<SongModel>>{};
@@ -114,11 +125,12 @@ class AlbumGrouper {
       final albumTitle = _cleanTag(song.album) ?? unknownAlbumLabel;
       final normAlbum = albumTitle.toLowerCase();
       final scope = _editionScope(song, normAlbum);
+      final bucket = '$normAlbum|$scope';
 
       final explicitAa =
-          _cleanTag(song.albumArtist) ?? bucketExplicitAlbumArtist[scope];
+          _cleanTag(song.albumArtist) ?? bucketExplicitAlbumArtist[bucket];
       final trackArtist = _cleanTag(song.artist);
-      final distinctArtists = bucketArtists[scope] ?? const <String>{};
+      final distinctArtists = bucketArtists[bucket] ?? const <String>{};
 
       final bool isCompilation;
       final String groupingArtist;
@@ -133,9 +145,8 @@ class AlbumGrouper {
         groupingArtist = trackArtist ?? unknownArtistLabel;
       }
 
-      final yearScope = (song.year != null && song.year! > 0)
-          ? '|y:${song.year}'
-          : '';
+      final editionYear = bucketEditionYear[bucket];
+      final yearScope = editionYear != null ? '|y:$editionYear' : '';
       final key = isCompilation
           ? '$normAlbum|__compilation__|$scope$yearScope'
           : '$normAlbum|${groupingArtist.toLowerCase()}|$scope$yearScope';
@@ -187,6 +198,15 @@ class AlbumGrouper {
           a.album.album.toLowerCase().compareTo(b.album.album.toLowerCase()),
     );
     return List<GroupedAlbum>.unmodifiable(result);
+  }
+
+  static int _dominantYear(Map<int, int> counts) {
+    final entries = counts.entries.toList()
+      ..sort((a, b) {
+        final byCount = b.value.compareTo(a.value);
+        return byCount != 0 ? byCount : a.key.compareTo(b.key);
+      });
+    return entries.first.key;
   }
 
   /// Computes the edition scope for [song]: prefers normalized album root folder

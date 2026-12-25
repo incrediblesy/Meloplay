@@ -24,7 +24,7 @@ class ErrorLogger {
   int _totalChars = 0;
 
   static final RegExp _sensitivePathPattern = RegExp(
-    r'/(?:storage/emulated/\d+|sdcard|mnt/[^/\s]+)/[^\s,\)\]]+',
+    r'/(?:storage/(?:emulated/\d+|[A-Za-z0-9._-]+)|sdcard|mnt/[^/\s]+|data/(?:user/\d+|data/[^/\s]+))/[^\s,\)\]]+',
     caseSensitive: false,
   );
   static final RegExp _sensitiveUriPattern = RegExp(
@@ -127,7 +127,9 @@ class ErrorLogger {
         if (await logFile.exists()) {
           await logFile.delete();
         }
-      } catch (_) {}
+      } catch (_) {
+        // Logging must never recursively report a failure to delete old logs.
+      }
     });
     return _writeChain;
   }

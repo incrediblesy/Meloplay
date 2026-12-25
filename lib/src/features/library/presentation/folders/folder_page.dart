@@ -5,9 +5,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/shared/media/artwork/artwork_color_extractor.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/shared/media/presentation/collections/smart_collection_scaffold.dart';
+import 'package:meloplay/src/app/widgets/collections/smart_collection_scaffold.dart';
 import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
 import 'package:meloplay/src/features/library/presentation/folders/folders_view.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 
 class FolderPage extends StatefulWidget {
   const FolderPage({super.key, required this.folder});
@@ -74,7 +75,7 @@ class _FolderPageState extends State<FolderPage> {
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: AppSizing.font11,
               color: colorScheme.onSurfaceVariant,
             ),
           ),

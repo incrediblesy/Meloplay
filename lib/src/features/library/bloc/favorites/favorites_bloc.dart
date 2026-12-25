@@ -9,6 +9,7 @@ part 'favorites_state.dart';
 
 class FavoritesBloc extends Bloc<FavoritesEvent, FavoritesState> {
   final SongRepository _repository;
+  int _fetchGeneration = 0;
 
   FavoritesBloc({required this._repository}) : super(FavoritesInitial()) {
     on<FetchFavorites>(_onFetchFavorites);
@@ -18,12 +19,15 @@ class FavoritesBloc extends Bloc<FavoritesEvent, FavoritesState> {
     FetchFavorites event,
     Emitter<FavoritesState> emit,
   ) async {
+    final generation = ++_fetchGeneration;
     emit(FavoritesLoading());
     try {
       final favoriteSongs = await _repository.getFavoriteSongs();
+      if (generation != _fetchGeneration || emit.isDone) return;
       emit(FavoritesLoaded(favoriteSongs));
     } catch (e) {
-      emit(FavoritesError(e.toString()));
+      if (generation != _fetchGeneration || emit.isDone) return;
+      emit(FavoritesError('favoritesLoadFailed'));
     }
   }
 }

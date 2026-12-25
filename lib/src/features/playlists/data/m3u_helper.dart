@@ -7,11 +7,13 @@ import 'package:path/path.dart' as p;
 class M3uHelper {
   const M3uHelper._();
 
-  static String encode(List<SongModel> songs) {
+  static const int maxImportBytes = 1024 * 1024;
+
+  static String encode(List<SongModel> songs, {String unknownArtist = ''}) {
     final buffer = StringBuffer('#EXTM3U\n');
     for (final song in songs) {
       final durationSec = ((song.duration ?? 0) / 1000).round();
-      final artist = song.artist ?? 'Unknown Artist';
+      final artist = song.artist ?? unknownArtist;
       buffer.writeln('#EXTINF:$durationSec,$artist - ${song.title}');
       buffer.writeln(song.data);
     }
@@ -65,14 +67,15 @@ class M3uHelper {
 
   static Future<File> writeTempM3u(
     String playlistName,
-    List<SongModel> songs,
-  ) async {
+    List<SongModel> songs, {
+    String unknownArtist = '',
+  }) async {
     final safeName = playlistName
         .replaceAll(RegExp(r'[^\w\s-]'), '')
         .trim()
         .replaceAll(RegExp(r'\s+'), '_');
     final fileName = '${safeName.isEmpty ? 'playlist' : safeName}.m3u';
     final file = File(p.join(Directory.systemTemp.path, fileName));
-    return file.writeAsString(encode(songs));
+    return file.writeAsString(encode(songs, unknownArtist: unknownArtist));
   }
 }

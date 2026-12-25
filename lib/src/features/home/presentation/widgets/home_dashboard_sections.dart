@@ -6,7 +6,7 @@ import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/app/navigation/app_router.dart';
 import 'package:meloplay/src/features/listening_history/data/listening_stats.dart';
 import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
-import 'package:meloplay/src/shared/media/presentation/songs/song_list_tile.dart';
+import 'package:meloplay/src/app/widgets/songs/song_list_tile.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
@@ -119,7 +119,7 @@ class HomePinnedPlaylistsSection extends StatelessWidget {
         _sectionHeader(context, l10n.tr('pinnedPlaylists')),
         const SizedBox(height: AppSpacing.sm),
         SizedBox(
-          height: 82,
+          height: AppSizing.size82,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(),
@@ -129,7 +129,7 @@ class HomePinnedPlaylistsSection extends StatelessWidget {
             itemBuilder: (context, index) {
               final p = playlists[index];
               return SizedBox(
-                width: 170,
+                width: AppSizing.size170,
                 child: Material(
                   color: ThemeColors.surfaceSubtle(context),
                   borderRadius: BorderRadius.circular(AppRadius.card),
@@ -150,17 +150,17 @@ class HomePinnedPlaylistsSection extends StatelessWidget {
                                 p.isSmart
                                     ? Icons.auto_awesome_rounded
                                     : Icons.queue_music_rounded,
-                                size: 16,
+                                size: AppSizing.size16,
                                 color: colorScheme.primary,
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: AppSpacing.xsSm),
                               Expanded(
                                 child: Text(
                                   p.playlist,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 13.5,
+                                    fontSize: AppSizing.font13,
                                     fontWeight: FontWeight.w700,
                                     color: colorScheme.onSurface,
                                   ),
@@ -168,7 +168,7 @@ class HomePinnedPlaylistsSection extends StatelessWidget {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: AppSpacing.xs),
                           Text(
                             p.isSmart
                                 ? l10n.tr('newSmartPlaylist')
@@ -178,7 +178,7 @@ class HomePinnedPlaylistsSection extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: AppSizing.font12,
                               color: ThemeColors.onSurfaceMuted(context),
                             ),
                           ),
@@ -243,7 +243,7 @@ Widget _sectionHeader(
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 18,
+              fontSize: AppSizing.font18,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.2,
               color: colorScheme.onSurface,
@@ -286,13 +286,13 @@ class _RecentAlbumCard extends StatelessWidget {
               decodeSize: 320,
               borderRadius: AppRadius.md,
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: AppSpacing.xsSm),
             Text(
               entry.albumName,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: AppSizing.font13,
                 fontWeight: FontWeight.w600,
                 color: colorScheme.onSurface,
               ),
@@ -302,7 +302,7 @@ class _RecentAlbumCard extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: AppSizing.font11,
                 color: ThemeColors.onSurfaceMuted(context),
               ),
             ),

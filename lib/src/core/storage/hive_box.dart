@@ -34,6 +34,7 @@ class HiveBox {
   static const String lastPlayedPlaylistKey = 'lastPlayedPlaylist';
   static const String lastPlayedPositionMsKey = 'lastPlayedPositionMs';
   static const String lastPlayedTrackIdKey = 'lastPlayedTrackId';
+  static const String lastPlayedCheckpointKey = 'lastPlayedCheckpoint';
   static const String recentlyPlayedSongsKey = 'recentlyPlayedSongs';
   static const String playCountsKey = 'playCounts';
   static const String listeningStatsKey = 'listeningStats';

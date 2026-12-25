@@ -4,16 +4,15 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/app/di/service_locator.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
 import 'package:meloplay/src/features/playlists/data/m3u_helper.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/platform/native_file_picker.dart';
-import 'package:meloplay/src/features/playlists/data/storage/playlist_db.dart';
 import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
+import 'package:meloplay/src/core/design_system/widgets/sheets/app_sheet_actions.dart';
 
 /// Bottom sheet form for importing a `.m3u` playlist from file path or pasted text.
 class ImportM3uSheetContent extends StatefulWidget {
@@ -108,7 +107,13 @@ class _ImportM3uSheetContentState extends State<ImportM3uSheetContent> {
           }
           return;
         }
+        final length = await file.length();
+        if (length > M3uHelper.maxImportBytes) {
+          throw const FormatException('Playlist file is too large');
+        }
         content = await file.readAsString();
+      } else if (rawInput.length > M3uHelper.maxImportBytes) {
+        throw const FormatException('Playlist content is too large');
       }
 
       if (!mounted) return;
@@ -130,19 +135,10 @@ class _ImportM3uSheetContentState extends State<ImportM3uSheetContent> {
         return;
       }
 
-      final db = sl.isRegistered<PlaylistDB>()
-          ? sl<PlaylistDB>()
-          : PlaylistDB();
-      await db.init();
-      final id = await db.createPlaylist(playlistName);
-      for (final song in matched) {
-        await db.addToPlaylist(id, song);
-      }
-
-      if (!mounted) return;
-      if (parent.mounted) {
-        await parent.read<PlaylistsCubit>().queryPlaylists();
-      }
+      await parent.read<PlaylistsCubit>().createPlaylistWithSongs(
+        playlistName,
+        matched,
+      );
       if (!mounted) return;
       Navigator.of(context).pop();
       if (parent.mounted) {
@@ -194,7 +190,7 @@ class _ImportM3uSheetContentState extends State<ImportM3uSheetContent> {
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpacing.smMd),
         TextField(
           controller: _sourceController,
           onChanged: (_) => setState(() {}),
@@ -206,29 +202,25 @@ class _ImportM3uSheetContentState extends State<ImportM3uSheetContent> {
               borderRadius: BorderRadius.circular(AppRadius.card),
             ),
             suffixIcon: IconButton(
-              icon: const Icon(Icons.content_paste_rounded, size: 20),
+              icon: const Icon(
+                Icons.content_paste_rounded,
+                size: AppSizing.size20,
+              ),
               tooltip: l10n.tr('paste'),
               onPressed: _isLoading ? null : _pasteFromClipboard,
             ),
           ),
         ),
-        const SizedBox(height: 10),
-        OutlinedButton.icon(
-          onPressed: _isLoading ? null : _browseFile,
-          icon: const Icon(Icons.folder_open_rounded, size: 18),
-          label: Text(l10n.tr('browseFile')),
-        ),
-        const SizedBox(height: 10),
-        FilledButton.icon(
-          onPressed: canImport ? _import : null,
-          icon: _isLoading
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.file_download_done_rounded),
-          label: Text(l10n.tr('importM3u')),
+        const SizedBox(height: AppSpacing.smLg),
+        AppSheetActions(
+          stacked: true,
+          secondaryLabel: l10n.tr('browseFile'),
+          secondaryIcon: Icons.folder_open_rounded,
+          onSecondary: _isLoading ? null : _browseFile,
+          primaryLabel: l10n.tr('importM3u'),
+          primaryIcon: Icons.file_download_done_rounded,
+          onPrimary: canImport ? _import : null,
+          isLoading: _isLoading,
         ),
       ],
     );

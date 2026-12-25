@@ -63,6 +63,21 @@ internal class MediaStoreQueryHelper(
         return if (isText) "$column COLLATE NOCASE $dir" else "$column $dir"
     }
 
+    private fun escapeLike(value: String): String {
+        val out = StringBuilder(value.length + 8)
+        for (ch in value) {
+            if (ch == '\\' || ch == '%' || ch == '_') {
+                out.append('\\')
+            }
+            out.append(ch)
+        }
+        return out.toString()
+    }
+
+    private fun likeContains(value: String): String = "%${escapeLike(value)}%"
+
+    private fun likeContainsSelection(column: String): String = "$column LIKE ? ESCAPE '\\'"
+
     fun querySongs(
         sortType: Int,
         orderType: Int,
@@ -137,20 +152,40 @@ internal class MediaStoreQueryHelper(
                         "_uri" to contentUri,
                         "_display_name" to displayName,
                         "_display_name_wo_ext" to displayNameWOExt,
-                        "_size" to if (sizeIdx >= 0) cursor.getInt(sizeIdx) else 0,
+                        "_size" to if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L,
                         "album" to if (albumIdx >= 0) cursor.getString(albumIdx) else null,
-                        "album_id" to if (albumIdIdx >= 0) cursor.getLong(albumIdIdx) else null,
+                        "album_id" to if (albumIdIdx >= 0 && !cursor.isNull(albumIdIdx)) {
+                            cursor.getLong(albumIdIdx)
+                        } else {
+                            null
+                        },
                         "artist" to if (artistIdx >= 0) cursor.getString(artistIdx) else null,
-                        "artist_id" to if (artistIdIdx >= 0) cursor.getLong(artistIdIdx) else null,
+                        "artist_id" to if (artistIdIdx >= 0 && !cursor.isNull(artistIdIdx)) {
+                            cursor.getLong(artistIdIdx)
+                        } else {
+                            null
+                        },
                         "album_artist" to if (albumArtistIdx >= 0) cursor.getString(albumArtistIdx) else null,
                         "genre" to if (genreIdx >= 0) cursor.getString(genreIdx) else null,
-                        "genre_id" to if (genreIdIdx >= 0) cursor.getLong(genreIdIdx) else null,
+                        "genre_id" to if (genreIdIdx >= 0 && !cursor.isNull(genreIdIdx)) {
+                            cursor.getLong(genreIdIdx)
+                        } else {
+                            null
+                        },
                         "composer" to if (composerIdx >= 0) cursor.getString(composerIdx) else null,
-                        "date_added" to if (dateAddedIdx >= 0) cursor.getInt(dateAddedIdx) else null,
-                        "date_modified" to if (dateModIdx >= 0) cursor.getInt(dateModIdx) else null,
-                        "duration" to if (durationIdx >= 0) cursor.getInt(durationIdx) else 0,
+                        "date_added" to if (dateAddedIdx >= 0) cursor.getLong(dateAddedIdx) else null,
+                        "date_modified" to if (dateModIdx >= 0) cursor.getLong(dateModIdx) else null,
+                        "duration" to if (durationIdx >= 0 && !cursor.isNull(durationIdx)) {
+                            cursor.getInt(durationIdx)
+                        } else {
+                            null
+                        },
                         "title" to if (titleIdx >= 0) cursor.getString(titleIdx) ?: displayNameWOExt else displayNameWOExt,
-                        "track" to if (trackIdx >= 0) cursor.getInt(trackIdx) else null,
+                        "track" to if (trackIdx >= 0 && !cursor.isNull(trackIdx)) {
+                            cursor.getInt(trackIdx)
+                        } else {
+                            null
+                        },
                         "year" to if (yearIdx >= 0 && !cursor.isNull(yearIdx)) cursor.getInt(yearIdx) else null,
                         "bitrate" to if (bitrateIdx >= 0 && !cursor.isNull(bitrateIdx)) cursor.getInt(bitrateIdx) else null,
                         "disc_number" to if (discIdx >= 0) cursor.getString(discIdx) else null,
@@ -252,11 +287,12 @@ internal class MediaStoreQueryHelper(
                 MediaStore.Audio.Media.GENRE,
             )
             val selection = if (nameFilter != null) {
-                "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.GENRE} LIKE ?"
+                "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND " +
+                    likeContainsSelection(MediaStore.Audio.Media.GENRE)
             } else {
                 "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.GENRE_ID} IS NOT NULL"
             }
-            val args = if (nameFilter != null) arrayOf("%$nameFilter%") else null
+            val args = if (nameFilter != null) arrayOf(likeContains(nameFilter)) else null
 
             resolver.query(
                 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
@@ -293,8 +329,12 @@ internal class MediaStoreQueryHelper(
             MediaStore.Audio.Genres._ID,
             MediaStore.Audio.Genres.NAME,
         )
-        val selection = if (nameFilter != null) "${MediaStore.Audio.Genres.NAME} LIKE ?" else null
-        val args = if (nameFilter != null) arrayOf("%$nameFilter%") else null
+        val selection = if (nameFilter != null) {
+            likeContainsSelection(MediaStore.Audio.Genres.NAME)
+        } else {
+            null
+        }
+        val args = if (nameFilter != null) arrayOf(likeContains(nameFilter)) else null
         resolver.query(
             MediaStore.Audio.Genres.EXTERNAL_CONTENT_URI,
             projection,
@@ -370,23 +410,24 @@ internal class MediaStoreQueryHelper(
     fun queryWithFilters(query: String, type: Int): List<Map<String, Any?>> {
         val trimmed = query.trim()
         if (trimmed.isEmpty() || !hasAudioPermission()) return emptyList()
-        val like = "%$trimmed%"
+        val like = likeContains(trimmed)
         return when (type) {
             0 -> querySongs(
                 0,
                 0,
                 selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND (" +
-                    "${MediaStore.Audio.Media.TITLE} LIKE ? OR " +
-                    "${MediaStore.Audio.Media.ARTIST} LIKE ? OR " +
-                    "${MediaStore.Audio.Media.ALBUM} LIKE ?)",
+                    "${likeContainsSelection(MediaStore.Audio.Media.TITLE)} OR " +
+                    "${likeContainsSelection(MediaStore.Audio.Media.ARTIST)} OR " +
+                    "${likeContainsSelection(MediaStore.Audio.Media.ALBUM)})",
                 selectionArgs = arrayOf(like, like, like),
             )
             1 -> queryAlbums(
-                selection = "${MediaStore.Audio.Albums.ALBUM} LIKE ? OR ${MediaStore.Audio.Albums.ARTIST} LIKE ?",
+                selection = "${likeContainsSelection(MediaStore.Audio.Albums.ALBUM)} OR " +
+                    likeContainsSelection(MediaStore.Audio.Albums.ARTIST),
                 selectionArgs = arrayOf(like, like),
             )
             2 -> queryArtists(
-                selection = "${MediaStore.Audio.Artists.ARTIST} LIKE ?",
+                selection = likeContainsSelection(MediaStore.Audio.Artists.ARTIST),
                 selectionArgs = arrayOf(like),
             )
             3 -> queryGenres(nameFilter = trimmed)

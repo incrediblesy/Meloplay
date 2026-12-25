@@ -1,19 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/shared/presentation/di/app_scope.dart';
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
 import 'package:meloplay/src/features/metadata/data/audio_metadata_reader.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/features/playback/engine/music_player.dart';
 import 'package:meloplay/src/features/lyrics/data/online_lyrics_service.dart';
-import 'package:meloplay/src/core/storage/app_storage.dart';
-import 'package:meloplay/src/core/storage/hive_box.dart';
 import 'package:meloplay/src/core/design_system/widgets/app_segmented_button.dart';
 import 'package:meloplay/src/core/design_system/widgets/sheets/app_bottom_sheet.dart';
 import 'package:meloplay/src/features/settings/bloc/locale/locale_cubit.dart';
 import 'package:meloplay/src/features/appearance/bloc/theme/theme_bloc.dart';
 import 'package:meloplay/src/features/settings/presentation/widgets/language_tile.dart';
 
-import 'package:meloplay/src/features/appearance/presentation/widgets/app_icon_picker.dart';
+import 'package:meloplay/src/shared/presentation/widgets/app_icon_picker.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/core/services/preferences/app_preferences.dart';
 
 String replayGainLabel(AppLocalizations l10n, ReplayGainMode mode) {
   return switch (mode) {
@@ -80,8 +84,9 @@ Future<void> showReplayGainSheet(
               selected: currentMode == mode,
               colorScheme: colorScheme,
               onTap: () async {
-                if (sl.isRegistered<MusicPlayer>()) {
-                  await sl<MusicPlayer>().setReplayGainMode(mode);
+                if (AppScope.maybe<MusicPlayer>(context) != null) {
+                  await AppScope.require<MusicPlayer>(context)
+                      .setReplayGainMode(mode);
                 }
                 onChanged();
                 if (sheetContext.mounted) {
@@ -110,7 +115,12 @@ Future<void> showInterfaceMotionSheet(BuildContext context) {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.xs,
+                  AppSpacing.xs,
+                  AppSpacing.xs,
+                  AppSpacing.smMd,
+                ),
                 child: SegmentedButton<DensityLevel>(
                   showSelectedIcon: false,
                   style: appSegmentedButtonStyle(context),
@@ -147,6 +157,7 @@ Future<void> showInterfaceMotionSheet(BuildContext context) {
               ),
               SwitchListTile(
                 dense: true,
+                contentPadding: const EdgeInsets.only(right: AppSpacing.xs),
                 value: s.reducedMotion,
                 onChanged: (v) => themeBloc.add(ToggleReducedMotion(v)),
                 title: Text(l10n.tr('reducedMotion')),
@@ -217,11 +228,9 @@ Future<void> showOnlineLyricsPolicySheet(
               selected: current == policy,
               colorScheme: colorScheme,
               onTap: () async {
-                if (sl.isRegistered<AppStorage>()) {
-                  await sl<AppStorage>().setValue(
-                    HiveBox.onlineLyricsPolicyKey,
-                    policy.name,
-                  );
+                if (AppScope.maybe<AppPreferences>(context) != null) {
+                  await AppScope.require<AppPreferences>(context)
+                      .set(PreferenceKey.onlineLyricsPolicy, policy.name);
                 }
                 onChanged();
                 if (sheetContext.mounted) {
@@ -250,9 +259,26 @@ Future<void> showLanguageSheet(BuildContext context) {
             label: l10n.tr('languageSystem'),
             selected: currentCode == null,
             colorScheme: colorScheme,
-            onTap: () {
-              context.read<LocaleCubit>().setLocale(null);
-              Navigator.of(sheetContext).pop();
+            onTap: () async {
+              try {
+                await context.read<LocaleCubit>().setLocale(null);
+                if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+              } catch (error, stack) {
+                unawaited(
+                  ErrorLogger.instance.recordError(
+                    error,
+                    stack,
+                    context: 'LocaleChange',
+                  ),
+                );
+                if (context.mounted) {
+                  AppSnackBar.show(
+                    context,
+                    AppLocalizations.of(context).tr('error'),
+                    isError: true,
+                  );
+                }
+              }
             },
           ),
           for (final entry in AppLocalizations.languageNames.entries)
@@ -260,9 +286,28 @@ Future<void> showLanguageSheet(BuildContext context) {
               label: entry.value,
               selected: currentCode == entry.key,
               colorScheme: colorScheme,
-              onTap: () {
-                context.read<LocaleCubit>().setLocale(Locale(entry.key));
-                Navigator.of(sheetContext).pop();
+              onTap: () async {
+                try {
+                  await context.read<LocaleCubit>().setLocale(
+                    Locale(entry.key),
+                  );
+                  if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+                } catch (error, stack) {
+                  unawaited(
+                    ErrorLogger.instance.recordError(
+                      error,
+                      stack,
+                      context: 'LocaleChange',
+                    ),
+                  );
+                  if (context.mounted) {
+                    AppSnackBar.show(
+                      context,
+                      AppLocalizations.of(context).tr('error'),
+                      isError: true,
+                    );
+                  }
+                }
               },
             ),
         ],
@@ -277,7 +322,7 @@ Future<void> showAppIconSheet(BuildContext context) {
     context: context,
     title: l10n.tr('appIcon'),
     builder: (_) => const Padding(
-      padding: EdgeInsets.symmetric(vertical: 4),
+      padding: EdgeInsets.symmetric(vertical: AppSpacing.xs),
       child: AppIconPicker(),
     ),
   );

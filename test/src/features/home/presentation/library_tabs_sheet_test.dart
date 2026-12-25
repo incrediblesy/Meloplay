@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meloplay/src/core/services/preferences/app_storage_preferences.dart';
 import 'package:meloplay/src/core/storage/hive_box.dart';
-import 'package:meloplay/src/features/library/presentation/widgets/library_tabs_sheet.dart';
+import 'package:meloplay/src/shared/presentation/config/library_tabs_config.dart';
 
 import '../../../../helpers/fake_storage.dart';
 
@@ -8,7 +9,10 @@ void main() {
   group('Library tab customization (U03)', () {
     test('resolveVisibleLibraryTabs respects persisted order, hidden tabs, unknown IDs, and keeps at least 1 tab', () async {
       final storage = FakeAppStorage();
-      expect(resolveVisibleLibraryTabs(storage), defaultLibraryTabOrder);
+      expect(
+        resolveVisibleLibraryTabs(AppStoragePreferences(storage)),
+        defaultLibraryTabOrder,
+      );
 
       await storage.setValue(HiveBox.libraryTabsOrderKey, [
         'albums',
@@ -18,7 +22,7 @@ void main() {
       ]);
       await storage.setValue(HiveBox.libraryHiddenTabsKey, ['genres']);
 
-      expect(resolveVisibleLibraryTabs(storage), [
+      expect(resolveVisibleLibraryTabs(AppStoragePreferences(storage)), [
         'albums',
         'songs',
         'folders',
@@ -30,7 +34,10 @@ void main() {
         HiveBox.libraryHiddenTabsKey,
         defaultLibraryTabOrder,
       );
-      expect(resolveVisibleLibraryTabs(storage), defaultLibraryTabOrder);
+      expect(
+        resolveVisibleLibraryTabs(AppStoragePreferences(storage)),
+        defaultLibraryTabOrder,
+      );
     });
   });
 }

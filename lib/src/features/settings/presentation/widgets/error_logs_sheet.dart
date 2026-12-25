@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
@@ -7,6 +8,8 @@ import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_state_views.dart';
+import 'package:meloplay/src/core/design_system/widgets/sheets/app_sheet_actions.dart';
 
 /// Bottom sheet content for inspecting, exporting, and clearing [ErrorLogger]
 /// diagnostic logs.
@@ -34,7 +37,7 @@ class _ErrorLogsSheetContentState extends State<ErrorLogsSheetContent> {
 
   Future<void> _loadLog() async {
     try {
-      final text = await _logger.readLog();
+      final text = await _logger.readRedactedLog();
       if (!mounted) return;
       setState(() {
         _logText = text.trim();
@@ -53,19 +56,16 @@ class _ErrorLogsSheetContentState extends State<ErrorLogsSheetContent> {
     if (_isBusy || _logText.isEmpty) return;
     setState(() => _isBusy = true);
     try {
-      final file = _logger.logFile;
-      if (await file.exists()) {
-        await SharePlus.instance.share(
-          ShareParams(
-            files: [XFile(file.path)],
-            subject: 'Meloplay Error Logs',
-          ),
-        );
-      } else {
-        await SharePlus.instance.share(
-          ShareParams(text: _logText, subject: 'Meloplay Error Logs'),
-        );
-      }
+      final redacted = File(
+        '${Directory.systemTemp.path}/meloplay_redacted_errors.log',
+      );
+      await redacted.writeAsString(_logText, flush: true);
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(redacted.path)],
+          subject: 'Meloplay Error Logs',
+        ),
+      );
     } catch (_) {
       // Ignore share sheet cancellation/errors.
     } finally {
@@ -101,8 +101,8 @@ class _ErrorLogsSheetContentState extends State<ErrorLogsSheetContent> {
 
     if (_isLoading) {
       return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 28),
-        child: Center(child: CircularProgressIndicator()),
+        padding: EdgeInsets.symmetric(vertical: AppSpacing.lgXl),
+        child: AppLoadingView(),
       );
     }
 
@@ -126,8 +126,8 @@ class _ErrorLogsSheetContentState extends State<ErrorLogsSheetContent> {
                     _logText,
                     style: TextStyle(
                       fontFamily: 'monospace',
-                      fontSize: 11.5,
-                      height: 1.4,
+                      fontSize: AppSizing.font11,
+                      height: AppSizing.lineHeightSnug,
                       color: colorScheme.onSurface.withValues(alpha: 0.85),
                     ),
                   ),
@@ -136,39 +136,21 @@ class _ErrorLogsSheetContentState extends State<ErrorLogsSheetContent> {
                   child: Text(
                     l10n.tr('noErrorLogs'),
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: AppSizing.font13,
                       color: colorScheme.onSurface.withValues(alpha: 0.55),
                     ),
                   ),
                 ),
         ),
         const SizedBox(height: AppSpacing.md),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: hasLogs && !_isBusy ? _clearLogs : null,
-                icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                label: Text(
-                  l10n.tr('clearLogs'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.smMd),
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: hasLogs && !_isBusy ? _exportLogs : null,
-                icon: const Icon(Icons.ios_share_rounded, size: 18),
-                label: Text(
-                  l10n.tr('exportLogs'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-          ],
+        AppSheetActions(
+          stacked: false,
+          secondaryLabel: l10n.tr('clearLogs'),
+          secondaryIcon: Icons.delete_outline_rounded,
+          onSecondary: hasLogs && !_isBusy ? _clearLogs : null,
+          primaryLabel: l10n.tr('exportLogs'),
+          primaryIcon: Icons.ios_share_rounded,
+          onPrimary: hasLogs && !_isBusy ? _exportLogs : null,
         ),
       ],
     );

@@ -7,6 +7,8 @@ import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'artwork_player_body.dart';
 import 'minimal_player_body.dart';
 
+import 'package:meloplay/src/features/playback/presentation/widgets/player_lyrics_builder.dart';
+
 class PlayerLayout extends StatelessWidget {
   const PlayerLayout({
     super.key,
@@ -20,6 +22,7 @@ class PlayerLayout extends StatelessWidget {
     this.immersiveArtwork = false,
     this.immersiveSurface,
     this.overArtwork = false,
+    this.lyricsBuilder,
   });
 
   static const _speedOptions = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
@@ -34,6 +37,7 @@ class PlayerLayout extends StatelessWidget {
   final Color? immersiveSurface;
   final bool overArtwork;
   final VoidCallback onToggleLyrics;
+  final PlayerLyricsBuilder? lyricsBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -53,6 +57,7 @@ class PlayerLayout extends StatelessWidget {
           header,
           Expanded(
             child: MinimalPlayerBody(
+              lyricsBuilder: lyricsBuilder,
               mediaItem: mediaItem,
               song: songModel,
               showLyrics: showLyrics,
@@ -64,6 +69,7 @@ class PlayerLayout extends StatelessWidget {
       );
     }
     return ArtworkPlayerBody(
+      lyricsBuilder: lyricsBuilder,
       header: header,
       mediaItem: mediaItem,
       songModel: songModel,

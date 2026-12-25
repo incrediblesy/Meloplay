@@ -8,6 +8,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:meloplay/src/features/playback/engine/playback_constants.dart';
 import 'package:meloplay/src/features/playback/engine/music_player.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 
 export 'player_queue_commands.dart' show QueueBatchResult;
 
@@ -19,7 +20,13 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
   Timer? _sleepTimer;
   bool _isReorderingQueue = false;
   int _loadEpoch = 0;
-  late final _queueCommands = PlayerQueueCommands(_player);
+  int _pendingUserIndexChanges = 0;
+  Timer? _userNavClearTimer;
+  Future<void>? _subscribeFuture;
+  late final _queueCommands = PlayerQueueCommands(
+    _player,
+    operations: _player is JustAudioPlayer ? _player.queueOperations : null,
+  );
 
   StreamSubscription<dynamic>? _positionSub;
   StreamSubscription<dynamic>? _indexSub;
@@ -54,6 +61,18 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     expectedQueue: expectedQueue,
   );
 
+  void _scheduleUserIndexChangeClear() {
+    _userNavClearTimer?.cancel();
+    _userNavClearTimer = Timer(const Duration(milliseconds: 500), () {
+      if (_pendingUserIndexChanges > 0) _pendingUserIndexChanges--;
+    });
+  }
+
+  void _markUserIndexChange() {
+    _pendingUserIndexChanges++;
+    _scheduleUserIndexChangeClear();
+  }
+
   PlayerBloc(this._player) : super(const PlayerState()) {
     on<PlayerInit>(_onInit);
     on<PlayerSyncState>(_onSyncState);
@@ -61,7 +80,10 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     on<PlayerPlay>((e, emit) => _player.play());
     on<PlayerPause>((e, emit) => _player.pause());
     on<PlayerSeek>(_onSeek);
-    on<PlayerNext>((e, emit) => _player.seekToNext());
+    on<PlayerNext>((e, emit) async {
+      _markUserIndexChange();
+      await _player.seekToNext();
+    });
     on<PlayerPrevious>(_onPrevious);
     on<PlayerSetShuffle>(_onSetShuffle);
     on<PlayerSetLoopMode>(_onSetLoopMode);
@@ -85,30 +107,30 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     on<PlayerSpeedChanged>((e, emit) => emit(state.copyWith(speed: e.speed)));
     on<PlayerAddToQueue>((e, emit) async {
       try {
-        await _player.addToQueue(e.song);
+        await _queueCommands.addToQueue(e.song);
       } catch (_) {
-        _resyncQueueFromPlayer(emit, errorMessage: 'Could not update queue');
+        _resyncQueueFromPlayer(emit, errorMessage: 'queueUpdateFailed');
       }
     });
     on<PlayerAddToQueueNext>((e, emit) async {
       try {
-        await _player.addToQueueNext(e.song);
+        await _queueCommands.addToQueueNext(e.song);
       } catch (_) {
-        _resyncQueueFromPlayer(emit, errorMessage: 'Could not update queue');
+        _resyncQueueFromPlayer(emit, errorMessage: 'queueUpdateFailed');
       }
     });
     on<PlayerRemoveFromQueue>((e, emit) async {
       try {
-        await _player.removeFromQueue(e.index);
+        await _queueCommands.removeFromQueue(e.index);
       } catch (_) {
-        _resyncQueueFromPlayer(emit, errorMessage: 'Could not update queue');
+        _resyncQueueFromPlayer(emit, errorMessage: 'queueUpdateFailed');
       }
     });
     on<PlayerRemoveSongById>((e, emit) async {
       try {
-        await _player.removeSongById(e.songId);
+        await _queueCommands.removeSongById(e.songId);
       } catch (_) {
-        _resyncQueueFromPlayer(emit, errorMessage: 'Could not update queue');
+        _resyncQueueFromPlayer(emit, errorMessage: 'queueUpdateFailed');
       }
     });
     on<PlayerMoveInQueue>((e, emit) async {
@@ -132,9 +154,9 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       }
       _isReorderingQueue = true;
       try {
-        await _player.moveInQueue(e.oldIndex, e.newIndex);
+        await _queueCommands.moveInQueue(e.oldIndex, e.newIndex);
       } catch (_) {
-        _resyncQueueFromPlayer(emit, errorMessage: 'Could not reorder queue');
+        _resyncQueueFromPlayer(emit, errorMessage: 'queueReorderFailed');
       } finally {
         _isReorderingQueue = false;
       }
@@ -142,7 +164,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     on<PlayerClearQueue>((e, emit) async {
       _loadEpoch++;
       try {
-        await _player.clearQueue();
+        await _queueCommands.clear();
         emit(
           state.copyWith(
             playlist: const [],
@@ -151,11 +173,12 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
             isPlaying: false,
             position: Duration.zero,
             duration: Duration.zero,
+            isLoading: false,
             clearError: true,
           ),
         );
       } catch (_) {
-        _resyncQueueFromPlayer(emit, errorMessage: 'Could not clear queue');
+        _resyncQueueFromPlayer(emit, errorMessage: 'queueClearFailed');
       }
     });
     on<PlayerSetSkipSilence>(_onSetSkipSilence);
@@ -165,7 +188,19 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     on<UpdateSleepTimer>(_onUpdateSleepTimer);
   }
 
-  Future<void> _subscribeToPlayerStreams() async {
+  Future<void> _subscribeToPlayerStreams() {
+    final existing = _subscribeFuture;
+    if (existing != null) return existing;
+    final future = _doSubscribeToPlayerStreams();
+    late final Future<void> tracked;
+    tracked = future.whenComplete(() {
+      if (identical(_subscribeFuture, tracked)) _subscribeFuture = null;
+    });
+    _subscribeFuture = tracked;
+    return tracked;
+  }
+
+  Future<void> _doSubscribeToPlayerStreams() async {
     await _cancelSubscriptions();
 
     _positionSub = _player.position.listen(
@@ -334,20 +369,37 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       await _player.load(event.mediaItem, event.playlist);
       if (epoch != _loadEpoch) return;
 
-      final activePlaylist = _player.queue.isNotEmpty
-          ? _player.queue
-          : event.playlist;
+      final activePlaylist = _player.queue;
+      if (activePlaylist.isEmpty) {
+        emit(
+          state.copyWith(
+            playlist: const [],
+            clearCurrentSong: true,
+            currentIndex: 0,
+            isPlaying: _player.isPlaying,
+            position: Duration.zero,
+            duration: Duration.zero,
+            isLoading: false,
+            clearError: true,
+          ),
+        );
+        return;
+      }
       final idx = activePlaylist.indexWhere(
         (s) => s.id.toString() == event.mediaItem.id,
       );
+      final safeIdx = idx >= 0 ? idx : 0;
+      final actualSong = activePlaylist[safeIdx];
       final resolvedDuration = _player.currentDuration > Duration.zero
           ? _player.currentDuration
+          : (actualSong.duration ?? 0) > 0
+          ? Duration(milliseconds: actualSong.duration!)
           : (event.mediaItem.duration ?? Duration.zero);
       emit(
         state.copyWith(
           playlist: activePlaylist,
-          currentSong: event.mediaItem,
-          currentIndex: idx >= 0 ? idx : 0,
+          currentSong: _player.getMediaItemFromSong(actualSong),
+          currentIndex: safeIdx,
           isPlaying: _player.isPlaying,
           position: Duration.zero,
           duration: resolvedDuration,
@@ -358,10 +410,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     } catch (_) {
       if (epoch != _loadEpoch) return;
       emit(
-        state.copyWith(
-          isLoading: false,
-          errorMessage: 'Could not play "${event.mediaItem.title}"',
-        ),
+        state.copyWith(isLoading: false, errorMessage: 'playbackTrackFailed'),
       );
     }
   }
@@ -377,11 +426,13 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       await _player.seek(Duration.zero);
       emit(state.copyWith(position: Duration.zero));
     } else {
+      _markUserIndexChange();
       await _player.seekToPrevious();
     }
   }
 
   Future<void> _onSeek(PlayerSeek event, Emitter<PlayerState> emit) async {
+    if (event.index != null) _markUserIndexChange();
     await _player.seek(event.position, index: event.index);
   }
 
@@ -415,11 +466,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       await _player.setSkipSilenceEnabled(event.enabled);
       emit(state.copyWith(skipSilence: event.enabled, clearError: true));
     } catch (_) {
-      emit(
-        state.copyWith(
-          errorMessage: 'Skip silence is not supported on this device',
-        ),
-      );
+      emit(state.copyWith(errorMessage: 'skipSilenceUnsupported'));
     }
   }
 
@@ -428,11 +475,18 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     Emitter<PlayerState> emit,
   ) {
     // Detect LoopMode.one / 1-song repeat wrap-around for End-of-Track sleep timer.
+    final wrappedBack =
+        state.position >= PlaybackConstants.previousRestartThreshold &&
+        event.position < PlaybackConstants.replayPositionThreshold;
+    final nearTrackEnd =
+        state.duration > Duration.zero &&
+        state.position >= state.duration - const Duration(milliseconds: 1500);
     final wrappedForSleep =
         state.sleepAtEndOfTrack &&
         state.isPlaying &&
-        state.position >= PlaybackConstants.previousRestartThreshold &&
-        event.position < PlaybackConstants.replayPositionThreshold;
+        wrappedBack &&
+        state.loopMode != LoopMode.off &&
+        (state.loopMode == LoopMode.one || nearTrackEnd);
 
     if (wrappedForSleep) {
       unawaited(_player.stop());
@@ -483,6 +537,7 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
           isPlaying: false,
           position: Duration.zero,
           duration: Duration.zero,
+          isLoading: false,
         ),
       );
       return;
@@ -490,20 +545,26 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
 
     int resolvedIndex;
     final currentSongId = state.currentSong?.id;
+    final playerIdx = _player.currentSongIndex;
     final byId = currentSongId != null
         ? event.queue.indexWhere((s) => s.id.toString() == currentSongId)
         : -1;
-    if (byId >= 0) {
+    final playerMatchesCurrent =
+        playerIdx != null &&
+        playerIdx >= 0 &&
+        playerIdx < event.queue.length &&
+        currentSongId != null &&
+        event.queue[playerIdx].id.toString() == currentSongId;
+    if (playerMatchesCurrent) {
+      resolvedIndex = playerIdx;
+    } else if (byId >= 0) {
       resolvedIndex = byId;
+    } else if (playerIdx != null &&
+        playerIdx >= 0 &&
+        playerIdx < event.queue.length) {
+      resolvedIndex = playerIdx;
     } else {
-      final playerIdx = _player.currentSongIndex;
-      if (playerIdx != null &&
-          playerIdx >= 0 &&
-          playerIdx < event.queue.length) {
-        resolvedIndex = playerIdx;
-      } else {
-        resolvedIndex = state.currentIndex.clamp(0, event.queue.length - 1);
-      }
+      resolvedIndex = state.currentIndex.clamp(0, event.queue.length - 1);
     }
 
     final resolvedSong = event.queue[resolvedIndex];
@@ -549,7 +610,9 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
       return;
     }
 
-    final shouldStopForSleep = state.sleepAtEndOfTrack;
+    final shouldStopForSleep =
+        state.sleepAtEndOfTrack &&
+        !(_pendingUserIndexChanges > 0 && _consumeUserIndexChange());
     if (shouldStopForSleep) {
       unawaited(_player.stop());
     }
@@ -563,6 +626,12 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
         clearSleepTimerRemaining: shouldStopForSleep,
       ),
     );
+  }
+
+  bool _consumeUserIndexChange() {
+    if (_pendingUserIndexChanges <= 0) return false;
+    _pendingUserIndexChanges--;
+    return true;
   }
 
   // sleep timer events — single deadline timer (zero 1s background BLoC ticks;
@@ -640,12 +709,36 @@ class PlayerBloc extends Bloc<PlayerEvent, PlayerState> {
     await _queueSub?.cancel();
     await _speedSub?.cancel();
     await _processingStateSub?.cancel();
+    _positionSub = null;
+    _indexSub = null;
+    _playingSub = null;
+    _durationSub = null;
+    _shuffleSub = null;
+    _loopSub = null;
+    _queueSub = null;
+    _speedSub = null;
+    _processingStateSub = null;
   }
 
   @override
   Future<void> close() async {
+    final pendingSubscribe = _subscribeFuture;
+    if (pendingSubscribe != null) {
+      try {
+        await pendingSubscribe;
+      } catch (error, stack) {
+        unawaited(
+          ErrorLogger.instance.recordError(
+            error,
+            stack,
+            context: 'PlayerBlocDisposeSubscribe',
+          ),
+        );
+      }
+    }
     await _cancelSubscriptions();
     _sleepTimer?.cancel();
+    _userNavClearTimer?.cancel();
     return super.close();
   }
 }

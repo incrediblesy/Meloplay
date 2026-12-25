@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 
 /// Pill badge displaying active sleep timer countdown with a cancel button.
 /// Runs a local 1-second ticker only while mounted and a deadline is active.
@@ -95,33 +96,37 @@ class _SleepTimerIndicatorState extends State<SleepTimerIndicator> {
         }
 
         return Container(
-          padding: const EdgeInsets.only(left: 14),
+          padding: const EdgeInsets.only(left: AppSpacing.mdSm),
           decoration: BoxDecoration(
             color: colorScheme.primary.withValues(alpha: 0.16),
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(AppRadius.lg),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.bedtime_rounded, size: 15, color: colorScheme.primary),
-              const SizedBox(width: 8),
+              Icon(
+                Icons.bedtime_rounded,
+                size: AppSizing.size15,
+                color: colorScheme.primary,
+              ),
+              const SizedBox(width: AppSpacing.sm),
               Flexible(
                 child: Text(
                   label,
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: AppSizing.font12,
                     fontFeatures: const [FontFeature.tabularFigures()],
                     color: colorScheme.onSurface,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
-              const SizedBox(width: 2),
+              const SizedBox(width: AppSpacing.xxs),
               Semantics(
                 button: true,
                 label: l10n.tr('cancel'),
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(AppRadius.soft),
                   onTap: () {
                     HapticFeedback.selectionClick();
                     context.read<PlayerBloc>().add(CancelSleepTimer());
@@ -130,7 +135,7 @@ class _SleepTimerIndicatorState extends State<SleepTimerIndicator> {
                     dimension: 48,
                     child: Icon(
                       Icons.close_rounded,
-                      size: 16,
+                      size: AppSizing.size16,
                       color: colorScheme.onSurface,
                     ),
                   ),

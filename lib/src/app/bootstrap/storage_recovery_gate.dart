@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_state_views.dart';
 
 /// Mounts the main app only after storage recovery succeeds.
 class StorageRecoveryGate extends StatefulWidget {
@@ -70,7 +71,7 @@ class _StorageRecoveryGateState extends State<StorageRecoveryGate> {
               padding: const EdgeInsets.all(AppSpacing.lg),
               child: Builder(
                 builder: (context) {
-                  if (_recovering) return const CircularProgressIndicator();
+                  if (_recovering) return const AppLoadingView();
                   final l10n = AppLocalizations.of(context);
                   return Column(
                     mainAxisSize: MainAxisSize.min,

@@ -1,8 +1,8 @@
 import 'package:meloplay/src/features/library/presentation/songs/songs_browse_header.dart';
 import 'package:meloplay/src/features/library/presentation/songs/songs_view.dart';
 import 'package:meloplay/src/features/library/presentation/widgets/alphabet_scrubber.dart';
-import 'package:meloplay/src/shared/media/presentation/songs/song_list_tile.dart';
-import 'package:meloplay/src/shared/presentation/layout/song_row_metrics.dart';
+import 'package:meloplay/src/app/widgets/songs/song_list_tile.dart';
+import 'package:meloplay/src/app/widgets/layout/song_row_metrics.dart';
 import 'package:just_audio/just_audio.dart' show LoopMode;
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -16,8 +16,8 @@ import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
 import 'package:meloplay/src/shared/media/presentation/collections/library_section_bar.dart';
-import 'package:meloplay/src/shared/presentation/player/player_bottom_app_bar.dart';
-import 'package:meloplay/src/shared/presentation/player/seek_bar.dart';
+import 'package:meloplay/src/app/widgets/player/player_bottom_app_bar.dart';
+import 'package:meloplay/src/app/widgets/player/seek_bar.dart';
 import 'package:meloplay/src/core/design_system/theme/app_theme_data.dart';
 import 'package:meloplay/src/core/design_system/theme/app_accent.dart';
 import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
@@ -36,6 +36,9 @@ import 'package:meloplay/src/features/library/presentation/genres/genres_view.da
 import 'package:meloplay/src/features/playlists/bloc/song/song_bloc.dart';
 
 import '../../../helpers/fake_storage.dart';
+
+import 'package:meloplay/src/core/design_system/theme/app_motion.dart';
+import 'package:meloplay/src/features/playback/presentation/widgets/player_track_header.dart';
 
 class _GenreRepository implements LibraryRepository {
   @override
@@ -569,7 +572,7 @@ void main() {
           );
           expect(
             route.reverseTransitionDuration,
-            reducedMotion ? Duration.zero : const Duration(milliseconds: 150),
+            reducedMotion ? Duration.zero : AppMotion.fast,
           );
           await tester.pumpAndSettle();
           final playQueue = find.descendant(
@@ -756,7 +759,10 @@ void main() {
                     ),
                     child: child!,
                   ),
-                  home: const PlayerPage(),
+                  home: PlayerPage(
+                    lyricsBuilder: (context, song) =>
+                        PlayerLyricsView(song: song),
+                  ),
                 ),
               ),
             );
@@ -873,7 +879,16 @@ void main() {
                       of: dock,
                       matching: find.byTooltip('Add to favorites'),
                     ),
-                    findsNothing,
+                    findsOneWidget,
+                  );
+                  final favoriteAction = find.descendant(
+                    of: dock,
+                    matching: find.byTooltip('Add to favorites'),
+                  );
+                  expect(favoriteAction, findsOneWidget);
+                  expect(
+                    tester.getSize(favoriteAction).width,
+                    greaterThanOrEqualTo(48),
                   );
                   expect(tester.getRect(dock).left, 0);
                   await tester.drag(dock, const Offset(-300, 0));
@@ -981,6 +996,34 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(bloc.events.whereType<PlayerNext>(), isNotEmpty);
+    });
+
+    testWidgets('title and artist stay tightly spaced with favorite in dock', (
+      tester,
+    ) async {
+      final songBloc = _FakeSongBloc();
+      addTearDown(songBloc.close);
+      final song = _song(7, 'A Track Title');
+      await tester.pumpWidget(
+        BlocProvider<SongBloc>.value(
+          value: songBloc,
+          child: MaterialApp(
+            localizationsDelegates: const [AppLocalizations.delegate],
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: PlayerTrackHeader(
+                mediaItem: const MediaItem(id: '7', title: 'A Track Title'),
+                songModel: song,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final titleRect = tester.getRect(find.text('A Track Title'));
+      final artistRect = tester.getRect(find.text('Artist'));
+      expect(artistRect.top - titleRect.bottom, lessThanOrEqualTo(4));
+      expect(find.byTooltip('Add to favorites'), findsNothing);
     });
   });
 }

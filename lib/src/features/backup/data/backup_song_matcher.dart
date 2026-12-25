@@ -61,10 +61,17 @@ class _CrossDeviceSongMatcher {
     return iterator.moveNext() ? null : first;
   }
 
-  List<String> remapList(Iterable<String> references) => {
-    for (final ref in references)
-      if (idsByReference[ref] case final int id) '$id',
-  }.toList();
+  List<String> remapList(Iterable<String> references) {
+    final seen = <String>{};
+    final result = <String>[];
+    for (final ref in references) {
+      if (idsByReference[ref] case final int id) {
+        final key = '$id';
+        if (seen.add(key)) result.add(key);
+      }
+    }
+    return result;
+  }
 
   Map<String, int> remapCounts(Map<String, int> counts) {
     final result = <String, int>{};

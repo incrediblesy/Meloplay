@@ -233,5 +233,72 @@ void main() {
       expect(albums.single.songs.map((s) => s.id).toList(), [49, 50, 51]);
       expect(albums.single.albumIds, {501, 502});
     });
+
+    test('does not mix albums sharing one folder into a compilation', () {
+      final songs = [
+        SongModel({
+          '_id': 60,
+          'title': 'One',
+          'artist': 'Artist A',
+          'album': 'Album A',
+          'album_id': 601,
+          '_data': '/music/multi/01.mp3',
+        }),
+        SongModel({
+          '_id': 61,
+          'title': 'Two',
+          'artist': 'Artist B',
+          'album': 'Album B',
+          'album_id': 602,
+          '_data': '/music/multi/02.mp3',
+        }),
+      ];
+
+      final albums = AlbumGrouper.group(songs);
+      expect(albums.length, 2);
+      expect(albums.any((a) => a.isCompilation), isFalse);
+      expect(albums.map((a) => a.album.artist).toSet(), {
+        'Artist A',
+        'Artist B',
+      });
+    });
+
+    test(
+      'keeps album together when track years are mixed or partially missing',
+      () {
+        final songs = [
+          SongModel({
+            '_id': 70,
+            'title': 'Track 1',
+            'artist': 'Band',
+            'album': 'Mixed Years',
+            'album_id': 701,
+            'year': 2001,
+            '_data': '/music/mixed/01.mp3',
+          }),
+          SongModel({
+            '_id': 71,
+            'title': 'Track 2',
+            'artist': 'Band',
+            'album': 'Mixed Years',
+            'album_id': 701,
+            'year': 2005,
+            '_data': '/music/mixed/02.mp3',
+          }),
+          SongModel({
+            '_id': 72,
+            'title': 'Track 3',
+            'artist': 'Band',
+            'album': 'Mixed Years',
+            'album_id': 701,
+            '_data': '/music/mixed/03.mp3',
+          }),
+        ];
+
+        final albums = AlbumGrouper.group(songs);
+        expect(albums.length, 1);
+        expect(albums.single.songs.map((s) => s.id).toList(), [70, 71, 72]);
+      },
+    );
   });
 }

@@ -12,12 +12,12 @@ class PlaylistQueries {
   final Future<List<SongModel>> Function() _querySongs;
 
   Future<List<Playlist>> getPlaylists() async {
-    try {
-      final playlists = <Playlist>[];
-      for (final key in _records().keys) {
-        if (key is! int) continue;
-        final data = _records().get(key);
-        if (data is Map) {
+    final playlists = <Playlist>[];
+    for (final key in _records().keys) {
+      if (key is! int) continue;
+      final data = _records().get(key);
+      if (data is Map) {
+        try {
           final isSmart = data['isSmart'] == true;
           final rawSmart = data['smartDefinition'];
           final smartDef = (isSmart && rawSmart is Map)
@@ -26,8 +26,8 @@ class PlaylistQueries {
           playlists.add(
             Playlist(
               id: key,
-              playlist: (data['name'] as String?) ?? 'Playlist',
-              numOfSongs: (data['songCount'] as int?) ?? 0,
+              playlist: (data['name'] as String?) ?? '',
+              numOfSongs: isSmart ? 0 : _readSongIds(key).length,
               description: (data['description'] as String?) ?? '',
               coverPath: data['coverPath'] as String?,
               isPinned: data['isPinned'] == true,
@@ -36,15 +36,16 @@ class PlaylistQueries {
               smartDefinition: smartDef,
             ),
           );
+        } catch (_) {
+          // Skip a single malformed record instead of hiding every playlist.
+          continue;
         }
       }
-
-      // Sort by creation date (newest first)
-      playlists.sort((a, b) => b.id.compareTo(a.id));
-      return playlists;
-    } catch (e) {
-      return [];
     }
+
+    // Sort by creation date (newest first)
+    playlists.sort((a, b) => b.id.compareTo(a.id));
+    return playlists;
   }
 
   Future<List<Playlist>> getPinnedPlaylists() async {

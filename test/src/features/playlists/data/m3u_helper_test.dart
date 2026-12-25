@@ -27,6 +27,18 @@ void main() {
       },
     );
 
+    test('encode uses the requested unknown artist fallback', () {
+      final song = SongModel({
+        '_id': 1,
+        'title': 'Instrumental',
+        '_data': '/music/instrumental.mp3',
+      });
+      expect(
+        M3uHelper.encode([song], unknownArtist: 'Noma\'lum san\'atkor'),
+        contains('#EXTINF:0,Noma\'lum san\'atkor - Instrumental'),
+      );
+    });
+
     test('encode generates valid EXTM3U and parsePaths recovers paths', () {
       final songs = [
         SongModel({

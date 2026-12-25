@@ -114,9 +114,17 @@ class _StubAudioPlayer implements AudioPlayer {
     loopMode: _loopMode,
   );
 
+  Completer<void>? nextVolumeGate;
+  int playCalls = 0;
+
   @override
   Future<void> setVolume(double volume) async {
     recordedVolumes.add(volume);
+    final gate = nextVolumeGate;
+    if (gate != null) {
+      nextVolumeGate = null;
+      await gate.future;
+    }
   }
 
   @override
@@ -146,7 +154,38 @@ class _StubAudioPlayer implements AudioPlayer {
   }
 
   @override
+  Future<void> addAudioSource(AudioSource audioSource) async {
+    if (audioSource is IndexedAudioSource) {
+      _sources = [..._sources, audioSource];
+    }
+  }
+
+  @override
+  Future<void> insertAudioSource(int index, AudioSource audioSource) async {
+    if (audioSource is IndexedAudioSource) {
+      final next = List<IndexedAudioSource>.of(_sources);
+      next.insert(index.clamp(0, next.length), audioSource);
+      _sources = next;
+    }
+  }
+
+  @override
+  Future<void> moveAudioSource(int currentIndex, int newIndex) async {
+    if (currentIndex < 0 ||
+        currentIndex >= _sources.length ||
+        newIndex < 0 ||
+        newIndex >= _sources.length) {
+      return;
+    }
+    final next = List<IndexedAudioSource>.of(_sources);
+    final moved = next.removeAt(currentIndex);
+    next.insert(newIndex, moved);
+    _sources = next;
+  }
+
+  @override
   Future<void> play() async {
+    playCalls++;
     _playing = true;
   }
 
@@ -259,6 +298,104 @@ void main() {
           const MethodChannel('plugins.flutter.io/path_provider'),
           (call) async => Directory.systemTemp.path,
         );
+  });
+
+  group('Saved queue restore', () {
+    test('preserves temporarily unplayable entries across saves', () async {
+      final storage = FakeAppStorage();
+      final repo = SongRepository(
+        storage: storage,
+        audioQuery: MediaLibrary(),
+        playlistDb: PlaylistDB(),
+      );
+      final first = SongModel({
+        '_id': 1,
+        'title': 'A',
+        '_data': '/a.mp3',
+        '_uri': 'file:///a.mp3',
+      });
+      final unavailable = SongModel({
+        '_id': 2,
+        'title': 'Missing',
+        '_data': '/missing.mp3',
+        '_uri': '',
+      });
+      final last = SongModel({
+        '_id': 3,
+        'title': 'B',
+        '_data': '/b.mp3',
+        '_uri': 'file:///b.mp3',
+      });
+      await storage.setValue(HiveBox.lastPlayedPlaylistKey, [
+        first.getMap,
+        unavailable.getMap,
+        last.getMap,
+      ]);
+
+      final stub = _StubAudioPlayer();
+      final player = JustAudioPlayer(
+        storage: storage,
+        songRepository: repo,
+        player: stub,
+      );
+      await player.init();
+
+      expect(player.playlist.map((song) => song.id), [1, 3]);
+
+      final added = SongModel({
+        '_id': 4,
+        'title': 'C',
+        '_data': '/c.mp3',
+        '_uri': 'file:///c.mp3',
+      });
+      await player.addToQueue(added);
+      await player.savePlaylist();
+
+      final restored = await player.loadPlaylist();
+      expect(restored.map((song) => song.id), [1, 2, 3, 4]);
+      await player.dispose();
+    });
+  });
+
+  group('Transport command races', () {
+    test('pause invalidates an in-flight play request', () async {
+      final storage = FakeAppStorage();
+      final repo = SongRepository(
+        storage: storage,
+        audioQuery: MediaLibrary(),
+        playlistDb: PlaylistDB(),
+      );
+      final stub = _StubAudioPlayer();
+      final player = JustAudioPlayer(
+        storage: storage,
+        songRepository: repo,
+        player: stub,
+      );
+      await player.init();
+      await player.load(const MediaItem(id: '1', title: 'A'), [
+        SongModel({
+          '_id': 1,
+          'title': 'A',
+          '_data': '/a.mp3',
+          '_uri': 'file:///a.mp3',
+        }),
+      ], play: false);
+
+      final gate = Completer<void>();
+      stub.nextVolumeGate = gate;
+      final playFuture = player.play();
+      await Future<void>.delayed(Duration.zero);
+      await player.pause();
+      expect(stub.playing, isFalse);
+      expect(stub.recordedVolumes.last, closeTo(1.0, 0.001));
+
+      gate.complete();
+      await playFuture;
+      expect(stub.playCalls, 0);
+      expect(stub.playing, isFalse);
+      expect(stub.recordedVolumes.last, closeTo(1.0, 0.001));
+      await player.dispose();
+    });
   });
 
   group('Player playback accounting with Hive', () {

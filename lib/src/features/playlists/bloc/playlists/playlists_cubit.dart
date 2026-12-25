@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:bloc/bloc.dart';
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
 import 'package:meloplay/src/features/playlists/data/models/smart_playlist.dart';
+import 'package:meloplay/src/features/playlists/data/storage/playlist_cover_storage.dart';
 import 'package:meloplay/src/features/playlists/data/storage/playlist_db.dart';
 // ignore: depend_on_referenced_packages
 import 'package:meta/meta.dart';
@@ -16,131 +18,159 @@ class PlaylistsCubit extends Cubit<PlaylistsState> {
       super(PlaylistsInitial());
 
   final PlaylistDB _dbService;
+  Future<void> _queueTail = Future<void>.value();
 
-  Future<void> queryPlaylists() async {
-    try {
-      emit(PlaylistsLoading());
-      final playlists = await _dbService.getPlaylists();
-      emit(PlaylistsLoaded(playlists));
-    } catch (e) {
-      emit(
-        PlaylistsError(message: 'Failed to load playlists: ${e.toString()}'),
-      );
-    }
-  }
-
-  Future<void> createPlaylist(String name) async {
-    try {
-      emit(PlaylistsLoading());
-      await _dbService.createPlaylist(name);
-      await queryPlaylists();
-    } catch (e) {
-      emit(
-        PlaylistsError(message: 'Failed to create playlist: ${e.toString()}'),
-      );
-    }
-  }
-
-  Future<int?> createPlaylistWithSongs(
-    String name,
-    List<SongModel> songs,
-  ) async {
-    try {
-      emit(PlaylistsLoading());
-      final playlistId = await _dbService.createPlaylist(name);
-      for (final song in songs) {
-        await _dbService.addToPlaylist(playlistId, song);
+  /// Serializes all playlist state operations so slower older mutations or
+  /// queries cannot overwrite newer results with stale loading/error states.
+  Future<T> _enqueue<T>(Future<T> Function() action) {
+    final previous = _queueTail;
+    final completer = Completer<T>();
+    _queueTail = completer.future.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    previous.whenComplete(() async {
+      try {
+        completer.complete(await action());
+      } catch (error, stack) {
+        if (!completer.isCompleted) {
+          completer.completeError(error, stack);
+        }
       }
-      await queryPlaylists();
-      return playlistId;
-    } catch (e) {
-      emit(
-        PlaylistsError(message: 'Failed to create playlist: ${e.toString()}'),
-      );
-      return null;
+    });
+    return completer.future;
+  }
+
+  void _emitError(String errorKey, Object error, StackTrace stack) {
+    unawaited(
+      ErrorLogger.instance.recordError(error, stack, context: 'Playlists'),
+    );
+    if (!isClosed) emit(PlaylistsError(errorKey: errorKey));
+  }
+
+  Future<void> _queryPlaylists() async {
+    try {
+      if (!isClosed) emit(PlaylistsLoading());
+      final playlists = await _dbService.getPlaylists();
+      if (isClosed) return;
+      emit(PlaylistsLoaded(playlists));
+    } catch (e, s) {
+      if (isClosed) return;
+      _emitError('playlistLoadFailed', e, s);
     }
   }
 
-  Future<List<SongModel>> queryPlaylistSongs(int playlistId) async {
+  Future<void> queryPlaylists() => _enqueue(_queryPlaylists);
+
+  Future<void> createPlaylist(String name) => _enqueue(() async {
     try {
-      emit(PlaylistsLoading());
+      if (!isClosed) emit(PlaylistsLoading());
+      await _dbService.createPlaylist(name);
+      await _queryPlaylists();
+    } catch (e, s) {
+      _emitError('playlistCreateFailed', e, s);
+    }
+  });
 
-      // Get songs from local database
-      final songs = await _dbService.getPlaylistSongs(playlistId);
+  Future<int?> createPlaylistWithSongs(String name, List<SongModel> songs) =>
+      _enqueue(() async {
+        int? playlistId;
+        try {
+          if (!isClosed) emit(PlaylistsLoading());
+          playlistId = await _dbService.createPlaylist(name);
+          await _dbService.addMultipleToPlaylist(playlistId, songs);
+          await _queryPlaylists();
+          return playlistId;
+        } catch (e, s) {
+          if (playlistId != null) {
+            try {
+              await _dbService.deletePlaylist(playlistId);
+            } catch (rollbackError, rollbackStack) {
+              unawaited(
+                ErrorLogger.instance.recordError(
+                  rollbackError,
+                  rollbackStack,
+                  context: 'PlaylistsRollback',
+                ),
+              );
+            }
+          }
+          _emitError('playlistCreateFailed', e, s);
+          return null;
+        }
+      });
 
-      emit(PlaylistsSongsLoaded(songs, playlistId: playlistId));
-      return songs;
-    } catch (e) {
-      emit(
-        PlaylistsError(
-          message: 'Failed to load playlist songs: ${e.toString()}',
-        ),
+  Future<List<SongModel>> _queryPlaylistSongs(int playlistId) async {
+    try {
+      if (!isClosed) emit(PlaylistsLoading());
+
+      final songs = await _dbService.getPlaylistSongs(
+        playlistId,
+        rethrowErrors: true,
       );
+
+      if (!isClosed) emit(PlaylistsSongsLoaded(songs, playlistId: playlistId));
+      return songs;
+    } catch (e, s) {
+      _emitError('playlistSongsLoadFailed', e, s);
       return const [];
     }
   }
 
-  // Update addToPlaylist and removeFromPlaylist in PlaylistsCubit
-  Future<bool> addToPlaylist(int playlistId, SongModel song) async {
-    try {
-      emit(PlaylistsLoading());
-      await _dbService.addToPlaylist(playlistId, song);
-      await queryPlaylistSongs(playlistId);
-      emit(PlaylistUpdated(playlistId: playlistId)); // Emit this
-      return true;
-    } catch (e) {
-      emit(
-        PlaylistsError(
-          message: 'Failed to add song to playlist: ${e.toString()}',
-        ),
-      );
-      return false;
-    }
-  }
+  Future<List<SongModel>> queryPlaylistSongs(int playlistId) =>
+      _enqueue(() => _queryPlaylistSongs(playlistId));
 
-  Future<bool> removeFromPlaylist(int playlistId, int songId) async {
-    try {
-      emit(PlaylistsLoading());
-      await _dbService.removeFromPlaylist(playlistId, songId);
-      await queryPlaylistSongs(playlistId);
-      emit(PlaylistUpdated(playlistId: playlistId));
-      return true;
-    } catch (e) {
-      emit(
-        PlaylistsError(
-          message: 'Failed to remove song from playlist: ${e.toString()}',
-        ),
-      );
-      return false;
-    }
-  }
+  Future<bool> addToPlaylist(int playlistId, SongModel song) =>
+      _enqueue(() async {
+        try {
+          if (!isClosed) emit(PlaylistsLoading());
+          await _dbService.addToPlaylist(playlistId, song);
+          await _queryPlaylistSongs(playlistId);
+          if (!isClosed) emit(PlaylistUpdated(playlistId: playlistId));
+          return true;
+        } catch (e, s) {
+          _emitError('playlistUpdateFailed', e, s);
+          return false;
+        }
+      });
 
-  Future<void> deletePlaylist(int playlistId) async {
+  Future<bool> removeFromPlaylist(int playlistId, int songId) =>
+      _enqueue(() async {
+        try {
+          if (!isClosed) emit(PlaylistsLoading());
+          await _dbService.removeFromPlaylist(playlistId, songId);
+          await _queryPlaylistSongs(playlistId);
+          if (!isClosed) emit(PlaylistUpdated(playlistId: playlistId));
+          return true;
+        } catch (e, s) {
+          _emitError('playlistUpdateFailed', e, s);
+          return false;
+        }
+      });
+
+  Future<void> deletePlaylist(int playlistId) => _enqueue(() async {
     try {
-      emit(PlaylistsLoading());
+      if (!isClosed) emit(PlaylistsLoading());
       await _dbService.deletePlaylist(playlistId);
-      await queryPlaylists();
-    } catch (e) {
-      emit(
-        PlaylistsError(message: 'Failed to delete playlist: ${e.toString()}'),
-      );
+      await _queryPlaylists();
+    } catch (e, s) {
+      _emitError('playlistDeleteFailed', e, s);
     }
-  }
+  });
 
-  Future<bool> renamePlaylist(int playlistId, String newName) async {
-    try {
-      emit(PlaylistsLoading());
-      await _dbService.renamePlaylist(playlistId, newName);
-      await queryPlaylists();
-      emit(PlaylistUpdated(playlistId: playlistId));
-      return true;
-    } catch (e) {
-      emit(
-        PlaylistsError(message: 'Failed to rename playlist: ${e.toString()}'),
-      );
-      return false;
-    }
-  }
+  Future<bool> renamePlaylist(int playlistId, String newName) =>
+      _enqueue(() async {
+        try {
+          if (!isClosed) emit(PlaylistsLoading());
+          await _dbService.renamePlaylist(playlistId, newName);
+          await _queryPlaylists();
+          if (!isClosed) emit(PlaylistUpdated(playlistId: playlistId));
+          return true;
+        } catch (e, s) {
+          _emitError('playlistUpdateFailed', e, s);
+          return false;
+        }
+      });
 
   Future<bool> updatePlaylistMetadata(
     int playlistId, {
@@ -148,7 +178,7 @@ class PlaylistsCubit extends Cubit<PlaylistsState> {
     String? description,
     String? coverPath,
     bool clearCover = false,
-  }) async {
+  }) => _enqueue(() async {
     try {
       await _dbService.updatePlaylistMetadata(
         playlistId,
@@ -157,70 +187,62 @@ class PlaylistsCubit extends Cubit<PlaylistsState> {
         coverPath: coverPath,
         clearCover: clearCover,
       );
-      await queryPlaylists();
-      emit(PlaylistUpdated(playlistId: playlistId));
+      await _queryPlaylists();
+      if (!isClosed) emit(PlaylistUpdated(playlistId: playlistId));
       return true;
-    } catch (e) {
-      emit(
-        PlaylistsError(message: 'Failed to update playlist: ${e.toString()}'),
-      );
+    } catch (e, s) {
+      _emitError('playlistUpdateFailed', e, s);
       return false;
     }
-  }
+  });
 
-  Future<bool> setPlaylistPinned(int playlistId, bool pinned) async {
-    try {
-      await _dbService.setPlaylistPinned(playlistId, pinned);
-      await queryPlaylists();
-      return true;
-    } catch (e) {
-      emit(PlaylistsError(message: 'Failed to pin playlist: ${e.toString()}'));
-      return false;
-    }
-  }
+  Future<bool> setPlaylistPinned(int playlistId, bool pinned) =>
+      _enqueue(() async {
+        try {
+          await _dbService.setPlaylistPinned(playlistId, pinned);
+          await _queryPlaylists();
+          return true;
+        } catch (e, s) {
+          _emitError('playlistUpdateFailed', e, s);
+          return false;
+        }
+      });
 
-  Future<void> reorderPinnedPlaylists(List<int> orderedIds) async {
-    try {
-      await _dbService.reorderPinnedPlaylists(orderedIds);
-      await queryPlaylists();
-    } catch (e) {
-      emit(
-        PlaylistsError(
-          message: 'Failed to reorder pinned playlists: ${e.toString()}',
-        ),
-      );
-    }
-  }
+  Future<void> reorderPinnedPlaylists(List<int> orderedIds) =>
+      _enqueue(() async {
+        try {
+          await _dbService.reorderPinnedPlaylists(orderedIds);
+          await _queryPlaylists();
+        } catch (e, s) {
+          _emitError('playlistUpdateFailed', e, s);
+        }
+      });
 
   Future<int?> createSmartPlaylist(
     String name,
     SmartPlaylistDefinition definition, {
     String description = '',
-  }) async {
+  }) => _enqueue(() async {
     try {
       final id = await _dbService.createSmartPlaylist(
         name,
         definition,
         description: description,
       );
-      await queryPlaylists();
+      await _queryPlaylists();
       return id;
-    } catch (e) {
-      emit(
-        PlaylistsError(
-          message: 'Failed to create smart playlist: ${e.toString()}',
-        ),
-      );
+    } catch (e, s) {
+      _emitError('playlistCreateFailed', e, s);
       return null;
     }
-  }
+  });
 
   Future<bool> updateSmartPlaylist(
     int playlistId, {
     String? name,
     String? description,
     required SmartPlaylistDefinition definition,
-  }) async {
+  }) => _enqueue(() async {
     try {
       await _dbService.updatePlaylistMetadata(
         playlistId,
@@ -228,18 +250,17 @@ class PlaylistsCubit extends Cubit<PlaylistsState> {
         description: description,
         smartDefinition: definition,
       );
-      await queryPlaylists();
-      emit(PlaylistUpdated(playlistId: playlistId));
+      await _queryPlaylists();
+      if (!isClosed) emit(PlaylistUpdated(playlistId: playlistId));
       return true;
-    } catch (e) {
-      emit(
-        PlaylistsError(
-          message: 'Failed to update smart playlist: ${e.toString()}',
-        ),
-      );
+    } catch (e, s) {
+      _emitError('playlistUpdateFailed', e, s);
       return false;
     }
-  }
+  });
+
+  Future<String?> importCoverFile(String sourcePath) =>
+      PlaylistCoverStorage.importCoverFile(sourcePath);
 
   Future<bool> isSongInPlaylist(int playlistId, int songId) async {
     return await _dbService.isSongInPlaylist(playlistId, songId);

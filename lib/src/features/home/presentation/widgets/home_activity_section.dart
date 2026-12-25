@@ -79,8 +79,8 @@ class HomeActivitySection extends StatelessWidget {
                 ],
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
+                    horizontal: AppSpacing.smLg,
+                    vertical: AppSpacing.xsSm,
                   ),
                   decoration: BoxDecoration(
                     color: colorScheme.primary.withValues(alpha: 0.12),
@@ -99,15 +99,15 @@ class HomeActivitySection extends StatelessWidget {
                           ),
                         },
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: AppSizing.font12,
                           fontWeight: FontWeight.w600,
                           color: colorScheme.primary,
                         ),
                       ),
-                      const SizedBox(width: 2),
+                      const SizedBox(width: AppSpacing.xxs),
                       Icon(
                         Icons.keyboard_arrow_down_rounded,
-                        size: 16,
+                        size: AppSizing.size16,
                         color: colorScheme.primary,
                       ),
                     ],
@@ -121,7 +121,7 @@ class HomeActivitySection extends StatelessWidget {
             Text(
               l10n.tr('noListeningActivityYet'),
               style: TextStyle(
-                fontSize: 13,
+                fontSize: AppSizing.font13,
                 color: ThemeColors.onSurfaceMuted(context),
               ),
             )
@@ -140,20 +140,20 @@ class HomeActivitySection extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 20,
+                          fontSize: AppSizing.font20,
                           fontWeight: FontWeight.w800,
                           letterSpacing: -0.4,
                           fontFeatures: const [FontFeature.tabularFigures()],
                           color: colorScheme.onSurface,
                         ),
                       ),
-                      const SizedBox(height: 1),
+                      const SizedBox(height: AppSpacing.hairline),
                       Text(
                         l10n.tr('listeningTime'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 11.5,
+                          fontSize: AppSizing.font11,
                           color: ThemeColors.onSurfaceMuted(context),
                         ),
                       ),
@@ -169,20 +169,20 @@ class HomeActivitySection extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 20,
+                          fontSize: AppSizing.font20,
                           fontWeight: FontWeight.w800,
                           letterSpacing: -0.4,
                           fontFeatures: const [FontFeature.tabularFigures()],
                           color: colorScheme.onSurface,
                         ),
                       ),
-                      const SizedBox(height: 1),
+                      const SizedBox(height: AppSpacing.hairline),
                       Text(
                         l10n.tr('totalPlays'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 11.5,
+                          fontSize: AppSizing.font11,
                           color: ThemeColors.onSurfaceMuted(context),
                         ),
                       ),
@@ -194,14 +194,16 @@ class HomeActivitySection extends StatelessWidget {
             if (series.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.smMd),
               SizedBox(
-                height: 44,
+                height: AppSizing.size44,
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     for (final entry in series)
                       Expanded(
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.xxs,
+                          ),
                           child: Container(
                             height: entry.seconds == 0
                                 ? 4
@@ -212,7 +214,7 @@ class HomeActivitySection extends StatelessWidget {
                               color: entry.seconds == 0
                                   ? ThemeColors.dividerSubtle(context)
                                   : colorScheme.primary.withValues(alpha: 0.78),
-                              borderRadius: BorderRadius.circular(4),
+                              borderRadius: BorderRadius.circular(AppRadius.xs),
                             ),
                           ),
                         ),
@@ -223,21 +225,27 @@ class HomeActivitySection extends StatelessWidget {
             ],
           ],
           const SizedBox(height: AppSpacing.sm),
-          Divider(height: 1, color: ThemeColors.dividerSubtle(context)),
+          Divider(
+            height: AppSizing.strokeThin,
+            color: ThemeColors.dividerSubtle(context),
+          ),
           InkWell(
             borderRadius: BorderRadius.circular(AppRadius.sm),
             onTap: () =>
                 Navigator.of(context)
                     .pushNamed(AppRouter.listeningInsightsRoute),
             child: Padding(
-              padding: const EdgeInsets.only(top: 10, bottom: 2),
+              padding: const EdgeInsets.only(
+                top: AppSpacing.smLg,
+                bottom: AppSpacing.xxs,
+              ),
               child: Row(
                 children: [
                   Expanded(
                     child: Text(
                       l10n.tr('viewInsights'),
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: AppSizing.font13,
                         fontWeight: FontWeight.w600,
                         color: colorScheme.primary,
                       ),
@@ -245,7 +253,7 @@ class HomeActivitySection extends StatelessWidget {
                   ),
                   Icon(
                     Icons.chevron_right_rounded,
-                    size: 18,
+                    size: AppSizing.size18,
                     color: colorScheme.primary,
                   ),
                 ],

@@ -2,14 +2,10 @@ import 'package:equatable/equatable.dart';
 import 'package:meloplay/src/features/listening_history/data/listening_stats.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
 
-const List<String> defaultHomeSectionOrder = [
-  'hero',
-  'shortcuts',
-  'activity',
-  'recentAlbums',
-  'pinnedPlaylists',
-  'recentlyAdded',
-];
+import 'package:meloplay/src/shared/presentation/config/home_sections_config.dart';
+
+export 'package:meloplay/src/shared/presentation/config/home_sections_config.dart'
+    show defaultHomeSectionOrder;
 
 class HomeDashboardState extends Equatable {
   const HomeDashboardState({

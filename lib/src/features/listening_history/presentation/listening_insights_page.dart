@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/shared/presentation/di/app_scope.dart';
 import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
@@ -10,22 +10,24 @@ import 'package:meloplay/src/features/listening_history/data/listening_stats.dar
 import 'package:meloplay/src/core/design_system/widgets/app_segmented_button.dart';
 import 'package:meloplay/src/core/design_system/widgets/sheets/app_dialog.dart';
 import 'package:meloplay/src/core/design_system/widgets/themed_scaffold.dart';
-import 'package:meloplay/src/shared/media/presentation/songs/song_list_tile.dart';
+import 'package:meloplay/src/app/widgets/songs/song_list_tile.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 import 'package:meloplay/src/features/listening_history/data/listening_insights.dart';
-import 'package:meloplay/src/features/library/data/repositories/song_repository.dart';
+import 'package:meloplay/src/features/library/data/song_catalog.dart';
 import 'package:meloplay/src/features/listening_history/presentation/widgets/listening_insights_card.dart';
 import 'package:meloplay/src/features/listening_history/presentation/widgets/daily_listening_bar_chart.dart';
 import 'package:meloplay/src/features/listening_history/presentation/widgets/ranked_breakdown_card.dart';
 import 'package:meloplay/src/features/listening_history/presentation/widgets/listening_summary_tile.dart';
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_state_views.dart';
 
 /// Dedicated local-first listening insights page backed by calendar-correct
 /// daily buckets and lifetime play counts (P03).
 class ListeningInsightsPage extends StatefulWidget {
   const ListeningInsightsPage({super.key, this.repository});
 
-  final SongRepository? repository;
+  final SongCatalog? repository;
 
   @override
   State<ListeningInsightsPage> createState() => _ListeningInsightsPageState();
@@ -55,9 +57,9 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
   int _loadGeneration = 0;
   bool _clearing = false;
 
-  SongRepository? get _repo {
+  SongCatalog? get _repo {
     if (widget.repository != null) return widget.repository;
-    return sl.isRegistered<SongRepository>() ? sl<SongRepository>() : null;
+    return AppScope.maybe<SongCatalog>(context);
   }
 
   @override
@@ -97,7 +99,14 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
         _loading = false;
         _loadFailed = false;
       });
-    } catch (_) {
+    } catch (error, stack) {
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'ListeningInsightsPage',
+        ),
+      );
       if (mounted && generation == _loadGeneration) {
         setState(() {
           _loading = false;
@@ -126,7 +135,14 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
       if (!mounted) return;
       AppSnackBar.show(context, l10n.tr('statsCleared'));
       await _loadData();
-    } catch (_) {
+    } catch (error, stack) {
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'ListeningInsightsClear',
+        ),
+      );
       if (mounted) {
         AppSnackBar.show(context, l10n.tr('statsClearFailed'), isError: true);
       }
@@ -136,43 +152,17 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
   }
 
   Widget _buildLoadFailure(BuildContext context, AppLocalizations l10n) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.query_stats_rounded,
-              size: 36,
-              color: ThemeColors.onSurfaceMuted(context),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              l10n.tr('statsLoadFailed'),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13.5,
-                height: 1.4,
-                color: colorScheme.onSurface.withValues(alpha: 0.74),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            OutlinedButton.icon(
-              onPressed: () {
-                setState(() {
-                  _loading = true;
-                  _loadFailed = false;
-                });
-                unawaited(_loadData());
-              },
-              icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: Text(l10n.tr('retry')),
-            ),
-          ],
-        ),
-      ),
+    return AppErrorState(
+      title: l10n.tr('statsLoadFailed'),
+      icon: Icons.query_stats_rounded,
+      retryLabel: l10n.tr('retry'),
+      onRetry: () {
+        setState(() {
+          _loading = true;
+          _loadFailed = false;
+        });
+        unawaited(_loadData());
+      },
     );
   }
 
@@ -218,13 +208,13 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
         ),
       ],
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const AppLoadingView()
           : _loadFailed
           ? _buildLoadFailure(context, l10n)
           : ListView(
               padding: const EdgeInsets.fromLTRB(
                 0,
-                AppSpacing.sm,
+                AppSpacing.viewTop,
                 0,
                 AppSpacing.xl,
               ),
@@ -355,7 +345,7 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
                                 child: Text(
                                   l10n.tr('noListeningActivityYet'),
                                   style: TextStyle(
-                                    fontSize: 13,
+                                    fontSize: AppSizing.font13,
                                     color: ThemeColors.onSurfaceMuted(context),
                                   ),
                                 ),
@@ -380,7 +370,7 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
                                   '${_formatDuration(l10n, Duration(seconds: _series[_selectedBarIndex!].seconds))} '
                                   '• ${_series[_selectedBarIndex!].plays}×',
                                   style: TextStyle(
-                                    fontSize: 12.5,
+                                    fontSize: AppSizing.font12,
                                     fontWeight: FontWeight.w600,
                                     color: colorScheme.primary,
                                   ),
@@ -405,8 +395,8 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
                             ),
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
+                                horizontal: AppSpacing.sm,
+                                vertical: AppSpacing.tiny,
                               ),
                               decoration: BoxDecoration(
                                 color: ThemeColors.surfaceSubtle(context),
@@ -417,7 +407,7 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
                               child: Text(
                                 rankingPeriod,
                                 style: TextStyle(
-                                  fontSize: 11,
+                                  fontSize: AppSizing.font11,
                                   fontWeight: FontWeight.w600,
                                   color: ThemeColors.onSurfaceMuted(context),
                                 ),
@@ -429,8 +419,16 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
                         ListeningInsightsCard(
                           totalPlays: _summary.plays,
                           duration: _summary.listeningDuration,
-                          topArtist: _topArtists.firstOrNull?.artist.artist,
-                          topAlbum: _topAlbums.firstOrNull?.album.album,
+                          topArtist: _topArtists.firstOrNull == null
+                              ? null
+                              : l10n.mediaLabel(
+                                  _topArtists.firstOrNull!.artist.artist,
+                                ),
+                          topAlbum: _topAlbums.firstOrNull == null
+                              ? null
+                              : l10n.mediaLabel(
+                                  _topAlbums.firstOrNull!.album.album,
+                                ),
                         ),
                         if (_topArtists.isNotEmpty) ...[
                           const SizedBox(height: AppSpacing.md),
@@ -440,7 +438,7 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
                             items: _topArtists
                                 .map(
                                   (e) => (
-                                    label: e.artist.artist,
+                                    label: l10n.mediaLabel(e.artist.artist),
                                     subtitle: '',
                                     plays: e.plays,
                                     onTap: e.artist.id > 0
@@ -462,8 +460,11 @@ class _ListeningInsightsPageState extends State<ListeningInsightsPage> {
                             items: _topAlbums
                                 .map(
                                   (e) => (
-                                    label: e.album.album,
-                                    subtitle: e.album.artist ?? '',
+                                    label: l10n.mediaLabel(e.album.album),
+                                    subtitle: l10n.mediaLabel(
+                                      e.album.artist,
+                                      fallback: '',
+                                    ),
                                     plays: e.plays,
                                     onTap: () => Navigator.of(context)
                                         .pushNamed(

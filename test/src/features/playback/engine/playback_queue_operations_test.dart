@@ -32,4 +32,29 @@ void main() {
       expect(calls, ['first', 'second']);
     },
   );
+
+  test('re-entrant shared operations run inline and stay exclusive', () async {
+    final operations = PlaybackQueueOperations();
+    final release = Completer<void>();
+    final events = <String>[];
+    final outer = operations.run<int>(() async {
+      events.add('outer');
+      await release.future;
+      return operations.run<int>(() async {
+        events.add('inner');
+        return 1;
+      });
+    });
+    final external = operations.run<int>(() async {
+      events.add('external');
+      return 2;
+    });
+
+    await Future<void>.delayed(Duration.zero);
+    expect(events, ['outer']);
+    release.complete();
+    expect(await outer, 1);
+    expect(await external, 2);
+    expect(events, ['outer', 'inner', 'external']);
+  });
 }

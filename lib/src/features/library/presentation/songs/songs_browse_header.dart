@@ -7,6 +7,7 @@ import 'package:meloplay/src/shared/media/presentation/collections/library_secti
 import 'package:meloplay/src/features/library/presentation/widgets/sort_bottom_sheet.dart';
 import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 
 class SongsBrowseHeader extends StatelessWidget {
   const SongsBrowseHeader({
@@ -45,11 +46,17 @@ class SongsBrowseHeader extends StatelessWidget {
       children: [
         Text(
           '${songs.length} ${l10n.tr(songs.length == 1 ? 'songSingular' : 'songPlural')}',
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          style: const TextStyle(
+            fontSize: AppSizing.font14,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         Text(
           _statsText(l10n),
-          style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+          style: TextStyle(
+            fontSize: AppSizing.font12,
+            color: colorScheme.onSurfaceVariant,
+          ),
         ),
       ],
     );
@@ -63,7 +70,10 @@ class SongsBrowseHeader extends StatelessWidget {
         final labelMeasure = TextPainter(
           text: TextSpan(
             text: sortLabel,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            style: const TextStyle(
+              fontSize: AppSizing.font12,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           textDirection: Directionality.of(context),
           textScaler: MediaQuery.textScalerOf(context),
@@ -100,7 +110,7 @@ class SongsBrowseHeader extends StatelessWidget {
         return Row(
           children: [
             Expanded(child: summary),
-            const SizedBox(width: 8),
+            const SizedBox(width: AppSpacing.sm),
             actions,
           ],
         );
@@ -134,7 +144,7 @@ class SongsBrowseHeader extends StatelessWidget {
           dimension: 48,
           child: Center(
             child: CircleAvatar(
-              radius: 20,
+              radius: AppSizing.avatarRadiusXl,
               backgroundColor: songs.isEmpty || shuffle
                   ? colors.surfaceContainerHigh
                   : colors.primary,
@@ -145,7 +155,7 @@ class SongsBrowseHeader extends StatelessWidget {
                   : colors.onPrimary,
               child: Icon(
                 shuffle ? Icons.shuffle_rounded : Icons.play_arrow_rounded,
-                size: 20,
+                size: AppSizing.size20,
               ),
             ),
           ),

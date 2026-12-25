@@ -4,8 +4,9 @@ import 'dart:ui' as ui;
 import 'package:material_color_utilities/quantize/quantizer_celebi.dart';
 import 'package:material_color_utilities/score/score.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
+import 'package:meloplay/src/shared/media/artwork/artwork_memory_cache.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/core/constants/artwork_sizes.dart';
 
 /// Extracts perceptually useful artwork colors and caches them by artwork ID.
 class ArtworkColorExtractor {
@@ -47,7 +48,7 @@ class ArtworkColorExtractor {
         final bytes = await ArtworkMemoryCache.load(
           id: id,
           type: kind,
-          size: 96,
+          size: ArtworkSizes.colorSample,
         );
         final color = bytes == null || bytes.isEmpty
             ? null
@@ -70,6 +71,10 @@ class ArtworkColorExtractor {
     final key = _key(id, kind);
     _cache.remove(key);
     _generations[key] = (_generations[key] ?? 0) + 1;
+    if (_generations.length > _cacheLimit) {
+      final oldest = _generations.keys.first;
+      _generations.remove(oldest);
+    }
     _inFlight.remove(key);
   }
 
@@ -81,18 +86,19 @@ class ArtworkColorExtractor {
   }
 
   static Future<Color?> _extractFromBytes(Uint8List bytes) async {
+    ui.Codec? codec;
+    ui.Image? image;
     try {
-      final codec = await ui.instantiateImageCodec(
+      codec = await ui.instantiateImageCodec(
         bytes,
         targetWidth: 16,
         targetHeight: 16,
       );
       final frame = await codec.getNextFrame();
-      final byteData = await frame.image.toByteData(
+      image = frame.image;
+      final byteData = await image.toByteData(
         format: ui.ImageByteFormat.rawRgba,
       );
-      frame.image.dispose();
-      codec.dispose();
 
       if (byteData == null) return null;
 
@@ -121,6 +127,9 @@ class ArtworkColorExtractor {
       return Color(ranked.first);
     } catch (_) {
       return null;
+    } finally {
+      image?.dispose();
+      codec?.dispose();
     }
   }
 }

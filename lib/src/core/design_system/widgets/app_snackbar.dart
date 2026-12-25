@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 
 /// Consistent, theme-aware SnackBar helper for UI feedback.
 class AppSnackBar {
@@ -43,9 +44,12 @@ class AppSnackBar {
               : colorScheme.inverseSurface,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadius.md),
           ),
-          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          margin: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.smMd,
+          ),
           duration:
               duration ??
               Duration(seconds: isError || onAction != null ? 5 : 2),

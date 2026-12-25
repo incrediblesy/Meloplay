@@ -26,7 +26,7 @@ class SongSelectionHeaderBar extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.sm,
-        vertical: 4,
+        vertical: AppSpacing.xs,
       ),
       decoration: BoxDecoration(
         color: colorScheme.primary.withValues(alpha: 0.14),
@@ -37,7 +37,7 @@ class SongSelectionHeaderBar extends StatelessWidget {
         children: [
           IconButton(
             onPressed: onClose,
-            icon: const Icon(Icons.close_rounded, size: 20),
+            icon: const Icon(Icons.close_rounded, size: AppSizing.size20),
             tooltip: l10n.tr('cancel'),
             visualDensity: VisualDensity.compact,
           ),
@@ -48,7 +48,7 @@ class SongSelectionHeaderBar extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 14,
+                fontSize: AppSizing.font14,
                 fontWeight: FontWeight.w700,
                 color: colorScheme.onSurface,
               ),
@@ -58,7 +58,7 @@ class SongSelectionHeaderBar extends StatelessWidget {
             style: TextButton.styleFrom(
               visualDensity: VisualDensity.compact,
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.smMd),
-              minimumSize: const Size(0, 34),
+              minimumSize: const Size.square(AppSizing.touchTarget),
             ),
             onPressed: () {
               HapticFeedback.selectionClick();
@@ -66,7 +66,10 @@ class SongSelectionHeaderBar extends StatelessWidget {
             },
             child: Text(
               allSelected ? l10n.tr('none') : l10n.tr('all'),
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              style: const TextStyle(
+                fontSize: AppSizing.font13,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],
@@ -198,14 +201,14 @@ class _ActionItem extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 21, color: fg),
-              const SizedBox(height: 3),
+              Icon(icon, size: AppSizing.size21, color: fg),
+              const SizedBox(height: AppSpacing.tiny),
               Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 10.5,
+                  fontSize: AppSizing.font10,
                   fontWeight: FontWeight.w600,
                   color: fg,
                 ),

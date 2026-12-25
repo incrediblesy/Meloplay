@@ -3,16 +3,16 @@ import 'dart:async';
 import 'package:meloplay/src/features/library/presentation/artists/artist_browse_items.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/shared/presentation/di/app_scope.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/core/storage/app_storage.dart';
-import 'package:meloplay/src/core/storage/hive_box.dart';
 import 'package:meloplay/src/core/design_system/widgets/empty_state_view.dart';
 import 'package:meloplay/src/shared/media/presentation/collections/collection_browse_layout.dart';
 import 'package:meloplay/src/shared/media/presentation/collections/library_section_bar.dart';
 import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/features/library/presentation/collection_grid_metrics.dart';
+import 'package:meloplay/src/core/services/preferences/app_preferences.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_state_views.dart';
 
 enum _ArtistSort { nameAZ, mostTracks, nameZA }
 
@@ -42,19 +42,13 @@ class _ArtistsViewState extends State<ArtistsView>
   @override
   void initState() {
     super.initState();
-    if (sl.isRegistered<AppStorage>()) {
-      final storage = sl<AppStorage>();
-      final sortIdx = storage.getValue<int>(
-        HiveBox.artistsSortKey,
-        defaultValue: 0,
-      );
+    if (AppScope.maybe<AppPreferences>(context) != null) {
+      final storage = AppScope.require<AppPreferences>(context);
+      final sortIdx = storage.getOrDefault<int>(PreferenceKey.artistsSort, 0);
       if (sortIdx >= 0 && sortIdx < _ArtistSort.values.length) {
         _sort = _ArtistSort.values[sortIdx];
       }
-      _isGridView = storage.getValue<bool>(
-        HiveBox.artistsGridViewKey,
-        defaultValue: true,
-      );
+      _isGridView = storage.getOrDefault<bool>(PreferenceKey.artistsGrid, true);
     }
     final bloc = context.read<LibraryBloc>();
     if (bloc.state.artists.isEmpty) {
@@ -106,9 +100,10 @@ class _ArtistsViewState extends State<ArtistsView>
       ],
       onSelected: (value) {
         setState(() => _sort = value);
-        if (sl.isRegistered<AppStorage>()) {
+        if (AppScope.maybe<AppPreferences>(context) != null) {
           unawaited(
-            sl<AppStorage>().setValue(HiveBox.artistsSortKey, value.index),
+            AppScope.require<AppPreferences>(context)
+                .set(PreferenceKey.artistsSort, value.index),
           );
         }
       },
@@ -123,7 +118,7 @@ class _ArtistsViewState extends State<ArtistsView>
           prev.artists != curr.artists || prev.isLoading != curr.isLoading,
       builder: (context, state) {
         if (state.isLoading && state.artists.isEmpty) {
-          return const Center(child: CircularProgressIndicator());
+          return const AppLoadingView();
         }
 
         final l10n = AppLocalizations.of(context);
@@ -190,12 +185,10 @@ class _ArtistsViewState extends State<ArtistsView>
                 onToggleView: () {
                   final next = !_isGridView;
                   setState(() => _isGridView = next);
-                  if (sl.isRegistered<AppStorage>()) {
+                  if (AppScope.maybe<AppPreferences>(context) != null) {
                     unawaited(
-                      sl<AppStorage>().setValue(
-                        HiveBox.artistsGridViewKey,
-                        next,
-                      ),
+                      AppScope.require<AppPreferences>(context)
+                          .set(PreferenceKey.artistsGrid, next),
                     );
                   }
                 },

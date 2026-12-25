@@ -15,26 +15,33 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
     /// GET SONGS
     /// =========================
     on<GetSongsEvent>((event, emit) async {
-      // Prevent unnecessary reload
-      // if (state.songs.isNotEmpty) return;
-
+      final generation = ++_songsGeneration;
+      _pending.add(_songsKey);
       emit(state.copyWith(isLoading: true));
 
       try {
         final songs = await repository.getSongs();
-
+        if (generation != _songsGeneration || emit.isDone) return;
+        _pending.remove(_songsKey);
         emit(
           state.copyWith(
-            isLoading: false,
+            isLoading: _pending.isNotEmpty,
             songs: songs,
             sortType: repository.currentSortType,
             sortOrder: repository.currentOrderType,
+            error: null,
           ),
         );
       } catch (e, s) {
+        if (generation != _songsGeneration || emit.isDone) return;
+        _pending.remove(_songsKey);
         debugPrintStack(label: e.toString(), stackTrace: s);
-
-        emit(state.copyWith(isLoading: false, error: 'libraryLoadFailed'));
+        emit(
+          state.copyWith(
+            isLoading: _pending.isNotEmpty,
+            error: 'libraryLoadFailed',
+          ),
+        );
       }
     });
 
@@ -42,24 +49,35 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
     /// SORT SONGS
     /// =========================
     on<SortSongsEvent>((event, emit) async {
+      final generation = ++_songsGeneration;
+      _pending.add(_songsKey);
       emit(state.copyWith(isLoading: true));
 
       try {
         await repository.sortSongs(event.sortField, event.sortOrder);
+        if (generation != _songsGeneration || emit.isDone) return;
         final songs = await repository.getSongs();
-
+        if (generation != _songsGeneration || emit.isDone) return;
+        _pending.remove(_songsKey);
         emit(
           state.copyWith(
-            isLoading: false,
+            isLoading: _pending.isNotEmpty,
             songs: songs,
             sortType: event.sortField,
             sortOrder: event.sortOrder,
+            error: null,
           ),
         );
       } catch (e, s) {
+        if (generation != _songsGeneration || emit.isDone) return;
+        _pending.remove(_songsKey);
         debugPrintStack(label: e.toString(), stackTrace: s);
-
-        emit(state.copyWith(isLoading: false, error: 'libraryLoadFailed'));
+        emit(
+          state.copyWith(
+            isLoading: _pending.isNotEmpty,
+            error: 'libraryLoadFailed',
+          ),
+        );
       }
     });
 
@@ -68,17 +86,31 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
     /// =========================
     on<GetArtistsEvent>((event, emit) async {
       if (!event.forceRefresh && state.artists.isNotEmpty) return;
-
+      final generation = ++_artistsGeneration;
+      _pending.add(_artistsKey);
       emit(state.copyWith(isLoading: true));
 
       try {
         final artists = await repository.getArtists();
-
-        emit(state.copyWith(isLoading: false, artists: artists));
+        if (generation != _artistsGeneration || emit.isDone) return;
+        _pending.remove(_artistsKey);
+        emit(
+          state.copyWith(
+            isLoading: _pending.isNotEmpty,
+            artists: artists,
+            error: null,
+          ),
+        );
       } catch (e, s) {
+        if (generation != _artistsGeneration || emit.isDone) return;
+        _pending.remove(_artistsKey);
         debugPrintStack(label: e.toString(), stackTrace: s);
-
-        emit(state.copyWith(isLoading: false, error: 'libraryLoadFailed'));
+        emit(
+          state.copyWith(
+            isLoading: _pending.isNotEmpty,
+            error: 'libraryLoadFailed',
+          ),
+        );
       }
     });
 
@@ -87,17 +119,31 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
     /// =========================
     on<GetAlbumsEvent>((event, emit) async {
       if (!event.forceRefresh && state.albums.isNotEmpty) return;
-
+      final generation = ++_albumsGeneration;
+      _pending.add(_albumsKey);
       emit(state.copyWith(isLoading: true));
 
       try {
         final albums = await repository.getAlbums();
-
-        emit(state.copyWith(isLoading: false, albums: albums));
+        if (generation != _albumsGeneration || emit.isDone) return;
+        _pending.remove(_albumsKey);
+        emit(
+          state.copyWith(
+            isLoading: _pending.isNotEmpty,
+            albums: albums,
+            error: null,
+          ),
+        );
       } catch (e, s) {
+        if (generation != _albumsGeneration || emit.isDone) return;
+        _pending.remove(_albumsKey);
         debugPrintStack(label: e.toString(), stackTrace: s);
-
-        emit(state.copyWith(isLoading: false, error: 'libraryLoadFailed'));
+        emit(
+          state.copyWith(
+            isLoading: _pending.isNotEmpty,
+            error: 'libraryLoadFailed',
+          ),
+        );
       }
     });
 
@@ -106,18 +152,43 @@ class LibraryBloc extends Bloc<LibraryEvent, LibraryState> {
     /// =========================
     on<GetGenresEvent>((event, emit) async {
       if (!event.forceRefresh && state.genres.isNotEmpty) return;
-
+      final generation = ++_genresGeneration;
+      _pending.add(_genresKey);
       emit(state.copyWith(isLoading: true));
 
       try {
         final genres = await repository.getGenres();
-
-        emit(state.copyWith(isLoading: false, genres: genres));
+        if (generation != _genresGeneration || emit.isDone) return;
+        _pending.remove(_genresKey);
+        emit(
+          state.copyWith(
+            isLoading: _pending.isNotEmpty,
+            genres: genres,
+            error: null,
+          ),
+        );
       } catch (e, s) {
+        if (generation != _genresGeneration || emit.isDone) return;
+        _pending.remove(_genresKey);
         debugPrintStack(label: e.toString(), stackTrace: s);
-
-        emit(state.copyWith(isLoading: false, error: 'libraryLoadFailed'));
+        emit(
+          state.copyWith(
+            isLoading: _pending.isNotEmpty,
+            error: 'libraryLoadFailed',
+          ),
+        );
       }
     });
   }
+
+  static const String _songsKey = 'songs';
+  static const String _albumsKey = 'albums';
+  static const String _artistsKey = 'artists';
+  static const String _genresKey = 'genres';
+
+  final Set<String> _pending = {};
+  int _songsGeneration = 0;
+  int _albumsGeneration = 0;
+  int _artistsGeneration = 0;
+  int _genresGeneration = 0;
 }

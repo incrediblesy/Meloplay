@@ -1,4 +1,4 @@
-import 'package:meloplay/src/features/appearance/data/app_icon_service.dart';
+import 'package:meloplay/src/core/platform/app_icon_service.dart';
 import 'package:meloplay/src/core/storage/app_storage.dart';
 import 'package:meloplay/src/core/storage/hive_box.dart';
 import 'package:meloplay/src/features/playlists/data/storage/playlist_cover_storage.dart';

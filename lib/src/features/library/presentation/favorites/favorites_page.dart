@@ -1,7 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
-import 'package:meloplay/src/shared/media/presentation/collections/smart_collection_scaffold.dart';
+import 'package:meloplay/src/app/widgets/collections/smart_collection_scaffold.dart';
 import 'package:meloplay/src/features/library/bloc/favorites/favorites_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/song/song_bloc.dart';
 
@@ -38,7 +38,9 @@ class _FavoritesPageState extends State<FavoritesPage> {
             accentColor: const Color(0xFFEF4444),
             songs: state is FavoritesLoaded ? state.favoriteSongs : const [],
             isLoading: state is FavoritesLoading,
-            errorMessage: state is FavoritesError ? state.message : null,
+            errorMessage: state is FavoritesError
+                ? l10n.tr(state.message)
+                : null,
             emptyTitle: l10n.tr('noLikedSongs'),
             onRefresh: () async {
               context.read<FavoritesBloc>().add(FetchFavorites());

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/design_system/widgets/sheets/app_bottom_sheet.dart';
 import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 
 /// Opens the playback speed selector bottom sheet.
 void showPlaybackSpeedSheet(
@@ -18,8 +19,8 @@ void showPlaybackSpeedSheet(
     title: l10n.tr('playbackSpeed'),
     subtitle: l10n.tr('playbackSpeedSub'),
     builder: (sheetContext) => Wrap(
-      spacing: 8,
-      runSpacing: 8,
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.sm,
       children: speedOptions.map((option) {
         final selected = (option - currentSpeed).abs() < 0.01;
         return ChoiceChip(
@@ -32,10 +33,10 @@ void showPlaybackSpeedSheet(
           ),
           side: BorderSide.none,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(11),
+            borderRadius: BorderRadius.circular(AppRadius.artworkSm),
           ),
           labelStyle: TextStyle(
-            fontSize: 13,
+            fontSize: AppSizing.font13,
             fontWeight: FontWeight.w600,
             color: selected ? colorScheme.onPrimary : colorScheme.onSurface,
           ),

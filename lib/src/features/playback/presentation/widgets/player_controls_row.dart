@@ -1,9 +1,10 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/shared/presentation/player/buttons/next_button.dart';
-import 'package:meloplay/src/shared/presentation/player/buttons/play_pause_button.dart';
-import 'package:meloplay/src/shared/presentation/player/buttons/previous_button.dart';
-import 'package:meloplay/src/shared/presentation/player/buttons/repeat_button.dart';
-import 'package:meloplay/src/shared/presentation/player/buttons/shuffle_button.dart';
+import 'package:meloplay/src/app/widgets/player/buttons/next_button.dart';
+import 'package:meloplay/src/app/widgets/player/buttons/play_pause_button.dart';
+import 'package:meloplay/src/app/widgets/player/buttons/previous_button.dart';
+import 'package:meloplay/src/app/widgets/player/buttons/repeat_button.dart';
+import 'package:meloplay/src/app/widgets/player/buttons/shuffle_button.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 
 class PlayerControlsRow extends StatelessWidget {
   const PlayerControlsRow({super.key});
@@ -15,13 +16,13 @@ class PlayerControlsRow extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         const SizedBox(
-          width: 48,
-          height: 48,
+          width: AppSizing.size48,
+          height: AppSizing.size48,
           child: Center(child: ShuffleButton()),
         ),
         const SizedBox(
-          width: 48,
-          height: 48,
+          width: AppSizing.size48,
+          height: AppSizing.size48,
           child: Center(child: PreviousButton()),
         ),
         Container(
@@ -32,7 +33,7 @@ class PlayerControlsRow extends StatelessWidget {
             color: colorScheme.primary,
           ),
           child: PlayPauseButton(
-            width: 28,
+            width: AppSizing.size28,
             color: colorScheme.onPrimary,
             padding: EdgeInsets.zero,
             constraints: BoxConstraints.tightFor(
@@ -42,13 +43,13 @@ class PlayerControlsRow extends StatelessWidget {
           ),
         ),
         const SizedBox(
-          width: 48,
-          height: 48,
+          width: AppSizing.size48,
+          height: AppSizing.size48,
           child: Center(child: NextButton()),
         ),
         const SizedBox(
-          width: 48,
-          height: 48,
+          width: AppSizing.size48,
+          height: AppSizing.size48,
           child: Center(child: RepeatButton()),
         ),
       ],
@@ -59,7 +60,7 @@ class PlayerControlsRow extends StatelessWidget {
         if (constraints.maxWidth >= 256) return row(64);
         return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          child: SizedBox(width: 256, child: row(64)),
+          child: SizedBox(width: AppSizing.size256, child: row(64)),
         );
       },
     );

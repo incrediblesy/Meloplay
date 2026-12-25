@@ -22,7 +22,6 @@ class _BackupSettings {
 
   static const Set<String> _stringSettingKeys = {
     HiveBox.themeKey,
-    HiveBox.localeKey,
     HiveBox.equalizerPresetKey,
   };
 
@@ -51,7 +50,11 @@ class _BackupSettings {
       final value = entry.value;
       if (!HiveBox.backupPreferenceKeys.contains(key)) continue;
 
-      if (_boolSettingKeys.contains(key)) {
+      if (key == HiveBox.localeKey) {
+        if (value is String && const {'en', 'ru', 'uz', 'es'}.contains(value)) {
+          clean[key] = value;
+        }
+      } else if (_boolSettingKeys.contains(key)) {
         if (value is bool) clean[key] = value;
       } else if (_stringSettingKeys.contains(key)) {
         if (value is String && value.length <= 128) clean[key] = value;

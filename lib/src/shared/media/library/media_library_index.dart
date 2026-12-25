@@ -201,7 +201,7 @@ class MediaLibraryIndex {
           rawSongs: rawSongs,
           filteredSongs: applyFilters(rawSongs, _storage),
         );
-        if (loadVersion >= (_cached?.version ?? 0)) {
+        if (loadVersion == _version) {
           _cached = snapshot;
         }
         return snapshot;
@@ -219,6 +219,7 @@ class MediaLibraryIndex {
   void invalidate() {
     _version++;
     _cached = null;
+    _inFlight = null;
   }
 
   Future<void> dispose() async {

@@ -30,7 +30,7 @@ class DailyListeningBarChart extends StatelessWidget {
     final denominator = maxSeconds > 0 ? maxSeconds : 1;
 
     return SizedBox(
-      height: 120,
+      height: AppSizing.size120,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final isShortRange = series.length <= 7;
@@ -83,15 +83,15 @@ class DailyListeningBarChart extends StatelessWidget {
                           borderRadius: BorderRadius.circular(AppRadius.sm),
                         ),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: AppSpacing.xsSm),
                       SizedBox(
-                        height: 16,
+                        height: AppSizing.size16,
                         child: Text(
                           showLabel ? '${entry.date.day}' : '',
                           maxLines: 1,
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            fontSize: 10.5,
+                            fontSize: AppSizing.font10,
                             color: ThemeColors.onSurfaceMuted(context),
                           ),
                         ),

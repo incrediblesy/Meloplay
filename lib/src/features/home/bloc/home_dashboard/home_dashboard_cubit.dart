@@ -1,21 +1,26 @@
 import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
+import 'package:meloplay/src/core/services/preferences/app_preferences.dart';
+import 'package:meloplay/src/core/services/preferences/app_storage_preferences.dart';
 import 'package:meloplay/src/core/storage/app_storage.dart';
-import 'package:meloplay/src/core/storage/hive_box.dart';
 import 'package:meloplay/src/features/home/bloc/home_dashboard/home_dashboard_state.dart';
-import 'package:meloplay/src/features/library/data/repositories/song_repository.dart';
+import 'package:meloplay/src/shared/presentation/config/home_sections_config.dart';
+import 'package:meloplay/src/features/library/data/song_catalog.dart';
 import 'package:meloplay/src/features/listening_history/data/listening_stats.dart';
-import 'package:meloplay/src/features/playlists/data/storage/playlist_db.dart';
+import 'package:meloplay/src/features/playlists/data/pinned_playlist_reader.dart';
 
 class HomeDashboardCubit extends Cubit<HomeDashboardState> {
   HomeDashboardCubit({
-    SongRepository? songRepository,
-    PlaylistDB? playlistDB,
+    SongCatalog? songRepository,
+    PinnedPlaylistReader? playlistDB,
     AppStorage? storage,
+    AppPreferences? preferences,
   }) : _songRepository = songRepository,
        _playlistDB = playlistDB,
        _storage = storage,
+       _preferences = preferences,
        super(const HomeDashboardState()) {
     final statsStream = _songRepository?.statsStream;
     if (statsStream != null) {
@@ -25,9 +30,10 @@ class HomeDashboardCubit extends Cubit<HomeDashboardState> {
     }
   }
 
-  final SongRepository? _songRepository;
-  final PlaylistDB? _playlistDB;
+  final SongCatalog? _songRepository;
+  final PinnedPlaylistReader? _playlistDB;
   final AppStorage? _storage;
+  final AppPreferences? _preferences;
   StreamSubscription<void>? _statsSubscription;
   int _loadGeneration = 0;
 
@@ -60,8 +66,15 @@ class HomeDashboardCubit extends Cubit<HomeDashboardState> {
         sectionOrder: _resolveSectionOrder(),
       );
       emit(nextState);
-    } catch (_) {
+    } catch (error, stack) {
       // The dashboard treats history and playlist highlights as optional.
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'HomeDashboardRefresh',
+        ),
+      );
     }
   }
 
@@ -72,14 +85,17 @@ class HomeDashboardCubit extends Cubit<HomeDashboardState> {
   }
 
   List<String> _resolveSectionOrder() {
-    final storage = _storage;
-    if (storage == null) return defaultHomeSectionOrder;
-
-    final rawOrder = storage.getNullable<List<dynamic>>(
-      HiveBox.homeSectionsOrderKey,
+    final preferences = _preferences;
+    if (preferences == null) {
+      return resolveVisibleHomeSections(
+        _storage == null ? null : AppStoragePreferences(_storage),
+      );
+    }
+    final rawOrder = preferences.get<List<dynamic>>(
+      PreferenceKey.homeSectionsOrder,
     );
-    final rawHidden = storage.getNullable<List<dynamic>>(
-      HiveBox.homeHiddenSectionsKey,
+    final rawHidden = preferences.get<List<dynamic>>(
+      PreferenceKey.homeHiddenSections,
     );
     final hidden = rawHidden?.map((item) => item.toString()).toSet() ?? {};
     final validSections = defaultHomeSectionOrder.toSet();

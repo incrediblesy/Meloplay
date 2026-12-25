@@ -8,10 +8,11 @@ import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/app/navigation/app_router.dart';
 import 'package:meloplay/src/core/storage/app_storage.dart';
+import 'package:meloplay/src/core/storage/hive_box.dart';
 import 'package:meloplay/src/core/updates/update_check_service.dart';
 import 'package:meloplay/src/shared/presentation/layout/primary_tab_header.dart';
 import 'package:meloplay/src/shared/presentation/sheets/app_update_sheet.dart';
-import 'package:meloplay/src/shared/presentation/player/player_bottom_app_bar.dart';
+import 'package:meloplay/src/app/widgets/player/player_bottom_app_bar.dart';
 import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 import 'package:meloplay/src/features/appearance/bloc/theme/theme_bloc.dart';
 import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
@@ -24,9 +25,15 @@ import 'package:meloplay/src/features/library/presentation/genres/genres_view.da
 import 'package:meloplay/src/features/home/presentation/views/home_tab_view.dart';
 import 'package:meloplay/src/features/playlists/presentation/playlists_view.dart';
 import 'package:meloplay/src/features/library/presentation/songs/songs_view.dart';
-import 'package:meloplay/src/features/library/presentation/widgets/library_tabs_sheet.dart';
+import 'package:meloplay/src/shared/presentation/sheets/library_tabs_sheet.dart';
 import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/shared/presentation/config/library_tabs_config.dart';
+import 'package:meloplay/src/core/services/preferences/app_storage_preferences.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_state_views.dart';
+import 'package:meloplay/src/core/design_system/theme/app_motion.dart';
+import 'package:meloplay/src/core/design_system/widgets/immersive_scaffold.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -50,10 +57,14 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
 
   void _scrollToTop(ScrollController controller) {
     if (!controller.hasClients || controller.offset <= 0) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      controller.jumpTo(0);
+      return;
+    }
     unawaited(
       controller.animateTo(
         0,
-        duration: const Duration(milliseconds: 340),
+        duration: AppMotion.slow,
         curve: Curves.easeOutCubic,
       ),
     );
@@ -69,7 +80,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       _selectedNavIndex = 1;
     }
     _visibleLibraryTabs = resolveVisibleLibraryTabs(
-      sl.isRegistered<AppStorage>() ? sl<AppStorage>() : null,
+      sl.isRegistered<AppStorage>()
+          ? AppStoragePreferences(sl<AppStorage>())
+          : null,
     );
     _libraryTabController = _createLibraryTabController(
       _visibleLibraryTabs.length,
@@ -89,6 +102,13 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   }
 
   Future<void> _checkForUpdates() async {
+    final autoCheck =
+        sl.isRegistered<AppStorage>() &&
+        sl<AppStorage>().getValue<bool>(
+          HiveBox.autoUpdateCheckKey,
+          defaultValue: false,
+        );
+    if (!autoCheck) return;
     final info = await UpdateCheckService().checkForUpdate();
     if (!mounted || info == null) return;
     await showAppUpdateSheet(context, info);
@@ -109,7 +129,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
 
   void _reloadLibraryTabs() {
     final nextTabs = resolveVisibleLibraryTabs(
-      sl.isRegistered<AppStorage>() ? sl<AppStorage>() : null,
+      sl.isRegistered<AppStorage>()
+          ? AppStoragePreferences(sl<AppStorage>())
+          : null,
     );
     final changed =
         nextTabs.length != _visibleLibraryTabs.length ||
@@ -193,7 +215,15 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
               curr.errorMessage != null &&
               prev.errorMessage != curr.errorMessage,
           listener: (context, state) {
-            AppSnackBar.show(context, state.errorMessage!, isError: true);
+            final l10n = AppLocalizations.of(context);
+            final key = state.errorMessage!;
+            AppSnackBar.show(
+              context,
+              key == 'playbackTrackFailed'
+                  ? l10n.tr(key, {'title': state.currentSong?.title ?? ''})
+                  : l10n.tr(key),
+              isError: true,
+            );
           },
         ),
         BlocListener<LibraryBloc, LibraryState>(
@@ -252,7 +282,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                   color: colorScheme.outlineVariant.withValues(
                     alpha: isDark ? 0.2 : 0.45,
                   ),
-                  width: 0.6,
+                  width: AppSizing.strokeHairline,
                 ),
               ),
             ),
@@ -289,7 +319,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
             ),
           );
 
-          return Scaffold(
+          return ImmersiveScaffold(
             backgroundColor: Theme.of(context).scaffoldBackgroundColor,
             body: bodyContent,
             bottomNavigationBar: isKeyboardOpen
@@ -325,7 +355,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
             titleSize: 26,
             onOpenSettings: _openSettings,
             trailingAction: IconButton(
-              icon: const Icon(Icons.tune_rounded, size: 21),
+              icon: const Icon(Icons.tune_rounded, size: AppSizing.size21),
               tooltip: l10n.tr('libraryTabsCustomize'),
               onPressed: () => showCustomizeLibraryTabsSheet(
                 context,
@@ -345,8 +375,10 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
             },
             isScrollable: true,
             tabAlignment: TabAlignment.start,
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            labelPadding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+            labelPadding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.smMd,
+            ),
             indicatorSize: TabBarIndicatorSize.label,
             indicatorWeight: 3,
             indicatorColor: colorScheme.primary,
@@ -355,23 +387,28 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
             labelColor: colorScheme.onSurface,
             unselectedLabelColor: colorScheme.onSurface.withValues(alpha: 0.52),
             labelStyle: const TextStyle(
-              fontSize: 14,
+              fontSize: AppSizing.font14,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.1,
             ),
             unselectedLabelStyle: const TextStyle(
-              fontSize: 14,
+              fontSize: AppSizing.font14,
               fontWeight: FontWeight.w500,
             ),
             tabs: _visibleLibraryTabs
-                .map((id) => Tab(height: 48, text: libraryTabLabel(l10n, id)))
+                .map(
+                  (id) => Tab(
+                    height: AppSizing.size48,
+                    text: libraryTabLabel(l10n, id),
+                  ),
+                )
                 .toList(),
           ),
           Expanded(
             child: BlocBuilder<PermissionCubit, PermissionState>(
               builder: (context, permState) {
                 if (permState.isChecking) {
-                  return const Center(child: CircularProgressIndicator());
+                  return const AppLoadingView();
                 }
                 if (!permState.isGranted) {
                   return _buildPermissionPrompt(context);
@@ -432,7 +469,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           child: BlocBuilder<PermissionCubit, PermissionState>(
             builder: (context, permState) {
               if (permState.isChecking) {
-                return const Center(child: CircularProgressIndicator());
+                return const AppLoadingView();
               }
               if (!permState.isGranted) {
                 return _buildPermissionPrompt(context);
@@ -451,7 +488,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     return BlocBuilder<PermissionCubit, PermissionState>(
       builder: (context, permState) {
         if (permState.isChecking) {
-          return const Center(child: CircularProgressIndicator());
+          return const AppLoadingView();
         }
         if (!permState.isGranted) {
           return _buildPermissionPrompt(context);
@@ -469,47 +506,47 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     final colorScheme = Theme.of(context).colorScheme;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(28),
+        padding: const EdgeInsets.all(AppSpacing.lgXl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              width: 68,
-              height: 68,
+              width: AppSizing.size68,
+              height: AppSizing.size68,
               decoration: BoxDecoration(
                 color: colorScheme.primary.withValues(alpha: 0.14),
                 shape: BoxShape.circle,
               ),
               child: Icon(
                 Icons.library_music_rounded,
-                size: 32,
+                size: AppSizing.size32,
                 color: colorScheme.primary,
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
             Text(
               AppLocalizations.of(context).tr('accessYourMusic'),
               style: TextStyle(
-                fontSize: 18,
+                fontSize: AppSizing.font18,
                 fontWeight: FontWeight.w700,
                 color: colorScheme.onSurface,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.sm),
             Text(
               AppLocalizations.of(context).tr('accessYourMusicSub'),
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: 14,
+                fontSize: AppSizing.font14,
                 color: colorScheme.onSurface.withValues(alpha: 0.65),
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: AppSpacing.lgSm),
             Wrap(
               alignment: WrapAlignment.center,
-              spacing: 12,
-              runSpacing: 8,
+              spacing: AppSpacing.smMd,
+              runSpacing: AppSpacing.sm,
               children: [
                 FilledButton(
                   onPressed: () => context

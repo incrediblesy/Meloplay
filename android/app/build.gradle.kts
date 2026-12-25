@@ -14,6 +14,8 @@ if (keystorePropertiesFile.exists()) {
 val requireReleaseSigning =
     (project.findProperty("requireReleaseSigning")?.toString()?.equals("true", ignoreCase = true) == true) ||
         (System.getenv("REQUIRE_RELEASE_SIGNING")?.equals("true", ignoreCase = true) == true)
+val allowDebugReleaseSigning =
+    project.findProperty("allowDebugReleaseSigning")?.toString()?.equals("true", ignoreCase = true) == true
 
 fun hasCompleteReleaseSigning(): Boolean {
     if (!keystorePropertiesFile.exists()) return false
@@ -68,12 +70,10 @@ android {
 
     buildTypes {
         release {
-            signingConfig = if (hasCompleteReleaseSigning()) {
-                signingConfigs.getByName("release")
-            } else if (requireReleaseSigning) {
-                throw GradleException("Refusing to fall back to debug signing for an official release.")
-            } else {
-                signingConfigs.getByName("debug")
+            signingConfig = when {
+                hasCompleteReleaseSigning() -> signingConfigs.getByName("release")
+                allowDebugReleaseSigning -> signingConfigs.getByName("debug")
+                else -> null
             }
             isMinifyEnabled = true
             isShrinkResources = true
@@ -87,6 +87,22 @@ android {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+}
+
+// Fail closed only when a release variant is actually part of the task graph,
+// so local debug builds/tests still work without production signing material.
+gradle.taskGraph.whenReady {
+    val buildingRelease = allTasks.any { task ->
+        task.name.contains("Release", ignoreCase = true)
+    }
+    if (buildingRelease && !hasCompleteReleaseSigning() && !allowDebugReleaseSigning) {
+        throw GradleException(
+            "Official release signing is missing or incomplete (android/key.properties " +
+                "and keystore are required). Refusing to fall back to debug signing for a " +
+                "release build. Pass -PallowDebugReleaseSigning=true to explicitly opt in " +
+                "to debug signing for a non-official release build.",
+        )
+    }
 }
 
 kotlin {

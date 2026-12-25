@@ -4,6 +4,7 @@ import 'package:meloplay/src/core/design_system/widgets/themed_scaffold.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/features/settings/presentation/widgets/developer_card.dart';
 import 'package:meloplay/src/features/settings/presentation/widgets/settings_group.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 
 typedef SettingsGroupData = ({String title, List<SettingsRow> rows});
 
@@ -68,29 +69,40 @@ class _SettingsContentState extends State<SettingsContent> {
 
     final list = ListView(
       physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.viewTop,
+        AppSpacing.md,
+        AppSpacing.lgXl,
+      ),
       children: [
         if (widget.embedded) ...[
           Text(
             l10n.tr('settings'),
             style: TextStyle(
-              fontSize: 22,
+              fontSize: AppSizing.font22,
               fontWeight: FontWeight.w800,
               letterSpacing: -0.5,
               color: colorScheme.onSurface,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpacing.smLg),
         ],
         TextField(
           controller: _searchController,
           onChanged: (value) => setState(() => _searchQuery = value),
           decoration: InputDecoration(
             hintText: l10n.tr('searchSettingsHint'),
-            prefixIcon: const Icon(Icons.search_rounded, size: 20),
+            prefixIcon: const Icon(
+              Icons.search_rounded,
+              size: AppSizing.size20,
+            ),
             suffixIcon: _searchQuery.isNotEmpty
                 ? IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 18),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      size: AppSizing.size18,
+                    ),
                     tooltip: l10n.tr('clear'),
                     onPressed: _clearSearch,
                   )
@@ -99,14 +111,14 @@ class _SettingsContentState extends State<SettingsContent> {
             filled: true,
             fillColor: ThemeColors.surfaceSubtle(context),
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(AppRadius.card),
               borderSide: BorderSide.none,
             ),
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: AppSpacing.mdSm),
         for (var index = 0; index < filteredGroups.length; index++) ...[
-          if (index > 0) const SizedBox(height: 18),
+          if (index > 0) const SizedBox(height: AppSpacing.mdLg),
           SettingsGroup(
             title: filteredGroups[index].title,
             children: filteredGroups[index].rows,
@@ -114,17 +126,17 @@ class _SettingsContentState extends State<SettingsContent> {
         ],
         if (filteredGroups.isEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 32),
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
             child: Column(
               children: [
                 Text(
                   l10n.tr('noMatchingSettings'),
                   style: TextStyle(
-                    fontSize: 13.5,
+                    fontSize: AppSizing.font13,
                     color: ThemeColors.onSurfaceMuted(context),
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: AppSpacing.smLg),
                 TextButton(
                   onPressed: _clearSearch,
                   child: Text(l10n.tr('clearSearch')),
@@ -133,7 +145,7 @@ class _SettingsContentState extends State<SettingsContent> {
             ),
           ),
         if (query.isEmpty) ...[
-          const SizedBox(height: 18),
+          const SizedBox(height: AppSpacing.mdLg),
           DeveloperCard(
             name: 'Shokh',
             subtitle: 'Software Engineer',

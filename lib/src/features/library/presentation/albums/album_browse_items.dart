@@ -5,10 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/app/navigation/app_router.dart';
 import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
-import 'package:meloplay/src/shared/presentation/songs/collection_actions.dart';
+import 'package:meloplay/src/app/widgets/songs/collection_actions.dart';
 import 'package:meloplay/src/shared/media/presentation/songs/quick_play_button.dart';
 import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 
 class AlbumBrowseCard extends StatelessWidget {
   const AlbumBrowseCard({required this.album, super.key});
@@ -21,7 +22,7 @@ class AlbumBrowseCard extends StatelessWidget {
 
     final l10n = AppLocalizations.of(context);
     final subtitle =
-        '${album.artist ?? l10n.tr('unknown')} • ${album.numOfSongs} ${l10n.tr(album.numOfSongs == 1 ? 'songSingular' : 'songPlural')}';
+        '${l10n.mediaLabel(album.artist, fallback: l10n.tr('unknown'))} • ${album.numOfSongs} ${l10n.tr(album.numOfSongs == 1 ? 'songSingular' : 'songPlural')}';
 
     Future<List<SongModel>> fetchSongs() =>
         context.read<LibraryBloc>().repository.getSongsByAlbum(
@@ -30,13 +31,13 @@ class AlbumBrowseCard extends StatelessWidget {
         );
 
     return InkWell(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       onTap: () =>
           Navigator.of(context)
               .pushNamed(AppRouter.albumRoute, arguments: album),
       onLongPress: () => showCollectionActionsSheet(
         context: context,
-        title: album.album,
+        title: l10n.mediaLabel(album.album),
         subtitle: subtitle,
         fetchSongs: fetchSongs,
       ),
@@ -53,35 +54,35 @@ class AlbumBrowseCard extends StatelessWidget {
                 type: ArtworkKind.album,
                 size: null,
                 decodeSize: 384,
-                borderRadius: 10,
+                borderRadius: AppRadius.artwork,
                 placeholderIcon: Icons.album_rounded,
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.sm),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxs),
             child: Text(
-              album.album,
+              l10n.mediaLabel(album.album),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 14,
+                fontSize: AppSizing.font14,
                 fontWeight: FontWeight.w600,
                 color: colorScheme.onSurface,
                 letterSpacing: -0.15,
               ),
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: AppSpacing.xxs),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxs),
             child: Text(
               subtitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: AppSizing.font12,
                 color: colorScheme.onSurface.withValues(alpha: 0.58),
               ),
             ),
@@ -103,7 +104,7 @@ class AlbumBrowseListTile extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final l10n = AppLocalizations.of(context);
     final subtitle =
-        '${album.artist ?? l10n.tr('unknown')} • ${album.numOfSongs} ${l10n.tr(album.numOfSongs == 1 ? 'songSingular' : 'songPlural')}';
+        '${l10n.mediaLabel(album.artist, fallback: l10n.tr('unknown'))} • ${album.numOfSongs} ${l10n.tr(album.numOfSongs == 1 ? 'songSingular' : 'songPlural')}';
 
     Future<List<SongModel>> fetchSongs() =>
         context.read<LibraryBloc>().repository.getSongsByAlbum(
@@ -112,25 +113,28 @@ class AlbumBrowseListTile extends StatelessWidget {
         );
 
     return InkWell(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       onTap: () =>
           Navigator.of(context)
               .pushNamed(AppRouter.albumRoute, arguments: album),
       onLongPress: () => showCollectionActionsSheet(
         context: context,
-        title: album.album,
+        title: l10n.mediaLabel(album.album),
         subtitle: subtitle,
         fetchSongs: fetchSongs,
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.xsSm,
+          vertical: AppSpacing.sm,
+        ),
         child: Row(
           children: [
             Container(
-              width: 54,
-              height: 54,
+              width: AppSizing.size54,
+              height: AppSizing.size54,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppRadius.md),
                 border: Border.all(
                   color: colorScheme.onSurface.withValues(
                     alpha: isDark ? 0.12 : 0.08,
@@ -143,47 +147,47 @@ class AlbumBrowseListTile extends StatelessWidget {
                 child: CachedArtwork(
                   id: album.id,
                   type: ArtworkKind.album,
-                  size: 54,
+                  size: AppSizing.size54,
                   decodeSize: 160,
-                  borderRadius: 11,
+                  borderRadius: AppRadius.artworkSm,
                   placeholderIcon: Icons.album_rounded,
                 ),
               ),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: AppSpacing.mdSm),
             Expanded(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    album.album,
+                    l10n.mediaLabel(album.album),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 14.5,
+                      fontSize: AppSizing.font14,
                       fontWeight: FontWeight.w600,
                       color: colorScheme.onSurface,
                       letterSpacing: -0.15,
                     ),
                   ),
-                  const SizedBox(height: 2.5),
+                  const SizedBox(height: AppSpacing.xxsPlus),
                   Text(
                     subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: AppSizing.font12,
                       color: colorScheme.onSurface.withValues(alpha: 0.58),
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: AppSpacing.sm),
             QuickPlayButton(
               iconSize: 18,
-              padding: const EdgeInsets.all(6),
+              padding: const EdgeInsets.all(AppSpacing.xsSm),
               onTap: () => playCollection(context, fetchSongs),
             ),
           ],

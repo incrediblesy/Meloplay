@@ -12,6 +12,22 @@ import 'package:meloplay/src/core/design_system/widgets/sheets/app_dialog.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 import 'package:meloplay/src/features/equalizer/bloc/equalizer/equalizer_cubit.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_state_views.dart';
+import 'package:meloplay/src/core/design_system/theme/app_motion.dart';
+
+String equalizerPresetLabel(AppLocalizations l10n, String preset) {
+  final key = switch (preset) {
+    'Flat' => 'eqPresetFlat',
+    'Bass Boost' => 'eqPresetBassBoost',
+    'Rock' => 'eqPresetRock',
+    'Pop' => 'eqPresetPop',
+    'Jazz' => 'eqPresetJazz',
+    'Classical' => 'eqPresetClassical',
+    'Electronic' => 'eqPresetElectronic',
+    _ => null,
+  };
+  return key == null ? preset : l10n.tr(key);
+}
 
 class EqualizerPage extends StatefulWidget {
   const EqualizerPage({super.key});
@@ -125,7 +141,7 @@ class _EqualizerPageState extends State<EqualizerPage> {
   Widget _buildBody(BuildContext context, EqualizerState state) {
     if (state.status == EqualizerStatus.loading ||
         state.status == EqualizerStatus.initial) {
-      return const Center(child: CircularProgressIndicator());
+      return const AppLoadingView();
     }
 
     if (state.status == EqualizerStatus.unsupported ||
@@ -145,7 +161,12 @@ class _EqualizerPageState extends State<EqualizerPage> {
 
     final l10n = AppLocalizations.of(context);
     return ListView(
-      padding: const EdgeInsets.all(AppSpacing.md),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.viewTop,
+        AppSpacing.md,
+        AppSpacing.md,
+      ),
       children: [
         // Enable toggle card
         Material(
@@ -159,12 +180,15 @@ class _EqualizerPageState extends State<EqualizerPage> {
             dense: true,
             title: Text(
               l10n.tr('enableEqualizer'),
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                fontSize: AppSizing.font14,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             subtitle: Text(
               state.enabled ? l10n.tr('active') : l10n.tr('bypassed'),
               style: TextStyle(
-                fontSize: 12,
+                fontSize: AppSizing.font12,
                 color: ThemeColors.iconColor(context),
               ),
             ),
@@ -202,25 +226,33 @@ class _EqualizerPageState extends State<EqualizerPage> {
               TextButton.icon(
                 style: TextButton.styleFrom(
                   visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.smLg,
+                  ),
                 ),
                 onPressed: _promptSavePreset,
-                icon: const Icon(Icons.bookmark_add_outlined, size: 17),
+                icon: const Icon(
+                  Icons.bookmark_add_outlined,
+                  size: AppSizing.size17,
+                ),
                 label: Text(l10n.tr('savePreset')),
               ),
           ],
         ),
         const SizedBox(height: AppSpacing.xs),
         Wrap(
-          spacing: 6,
-          runSpacing: 6,
+          spacing: AppSpacing.xsSm,
+          runSpacing: AppSpacing.xsSm,
           children: [
             ...EqualizerCubit.presets.keys.map((preset) {
               final isSelected = state.selectedPreset == preset;
               return ChoiceChip(
                 visualDensity: VisualDensity.compact,
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                label: Text(preset, style: const TextStyle(fontSize: 12.5)),
+                label: Text(
+                  equalizerPresetLabel(l10n, preset),
+                  style: const TextStyle(fontSize: AppSizing.font12),
+                ),
                 selected: isSelected,
                 onSelected: state.enabled
                     ? (_) => context.read<EqualizerCubit>().applyPreset(preset)
@@ -232,9 +264,15 @@ class _EqualizerPageState extends State<EqualizerPage> {
               return InputChip(
                 visualDensity: VisualDensity.compact,
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                label: Text(preset, style: const TextStyle(fontSize: 12.5)),
+                label: Text(
+                  preset,
+                  style: const TextStyle(fontSize: AppSizing.font12),
+                ),
                 selected: isSelected,
-                deleteIcon: const Icon(Icons.close_rounded, size: 15),
+                deleteIcon: const Icon(
+                  Icons.close_rounded,
+                  size: AppSizing.size15,
+                ),
                 onDeleted: () =>
                     context.read<EqualizerCubit>().deleteCustomPreset(preset),
                 onSelected: state.enabled
@@ -250,7 +288,7 @@ class _EqualizerPageState extends State<EqualizerPage> {
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 label: Text(
                   l10n.tr('custom'),
-                  style: const TextStyle(fontSize: 12.5),
+                  style: const TextStyle(fontSize: AppSizing.font12),
                 ),
                 selected: true,
                 onSelected: null,
@@ -268,12 +306,15 @@ class _EqualizerPageState extends State<EqualizerPage> {
         ),
         const SizedBox(height: AppSpacing.sm),
         AnimatedOpacity(
-          duration: const Duration(milliseconds: 220),
+          duration: AppMotion.resolve(
+            context,
+            const Duration(milliseconds: 220),
+          ),
           opacity: state.enabled ? 1.0 : 0.48,
           child: Container(
             padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.sm,
-              vertical: 12,
+              vertical: AppSpacing.smMd,
             ),
             decoration: BoxDecoration(
               color: ThemeColors.surfaceColor(context),
@@ -292,7 +333,7 @@ class _EqualizerPageState extends State<EqualizerPage> {
                     child: IgnorePointer(
                       child: Center(
                         child: Divider(
-                          height: 1,
+                          height: AppSizing.strokeThin,
                           thickness: 1,
                           color: ThemeColors.borderColor(context),
                         ),
@@ -328,7 +369,7 @@ class _EqualizerPageState extends State<EqualizerPage> {
                                     '${band.gain >= 0 ? '+' : ''}${band.gain.toStringAsFixed(1)} dB',
                                     maxLines: 1,
                                     style: TextStyle(
-                                      fontSize: 11,
+                                      fontSize: AppSizing.font11,
                                       fontFeatures: const [
                                         FontFeature.tabularFigures(),
                                       ],
@@ -357,7 +398,7 @@ class _EqualizerPageState extends State<EqualizerPage> {
                                     freqLabel,
                                     maxLines: 1,
                                     style: const TextStyle(
-                                      fontSize: 12,
+                                      fontSize: AppSizing.font12,
                                       fontWeight: FontWeight.w500,
                                     ),
                                   ),
@@ -413,13 +454,18 @@ class _EqResponseCurveCard extends StatelessWidget {
         side: BorderSide(color: ThemeColors.borderColor(context)),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.smMd,
+          AppSpacing.smLg,
+          AppSpacing.smMd,
+          AppSpacing.sm,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             RepaintBoundary(
               child: SizedBox(
-                height: 76,
+                height: AppSizing.size76,
                 width: double.infinity,
                 child: CustomPaint(
                   painter: _EqResponseCurvePainter(
@@ -434,11 +480,11 @@ class _EqResponseCurveCard extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: AppSpacing.xs),
             Text(
               caption,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: AppSizing.font11,
                 color: colorScheme.onSurface.withValues(alpha: 0.55),
               ),
             ),

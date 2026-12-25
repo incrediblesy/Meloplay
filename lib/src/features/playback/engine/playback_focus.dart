@@ -50,6 +50,7 @@ class PlaybackFocus {
   }
 
   Future<void> dispose() async {
+    _resume = false;
     final cancellation = Future.wait<void>([
       if (_noisy != null) _noisy!.cancel(),
       if (_interruptions != null) _interruptions!.cancel(),

@@ -3,6 +3,7 @@ import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 import 'package:meloplay/src/features/library/presentation/folders/folders_view.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_state_views.dart';
 
 class ExcludedFoldersSection extends StatefulWidget {
   const ExcludedFoldersSection({
@@ -73,7 +74,7 @@ class ExcludedFoldersSectionState extends State<ExcludedFoldersSection> {
                   child: Text(
                     l10n.tr('excludedFolders'),
                     style: TextStyle(
-                      fontSize: 16,
+                      fontSize: AppSizing.font16,
                       fontWeight: FontWeight.w700,
                       color: colorScheme.onSurface,
                     ),
@@ -82,17 +83,17 @@ class ExcludedFoldersSectionState extends State<ExcludedFoldersSection> {
                 if (excludedFolders.isNotEmpty)
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
+                      horizontal: AppSpacing.sm,
+                      vertical: AppSpacing.xxs,
                     ),
                     decoration: BoxDecoration(
                       color: colorScheme.error.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(AppRadius.artwork),
                     ),
                     child: Text(
                       '${excludedFolders.length}',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: AppSizing.font12,
                         fontWeight: FontWeight.w700,
                         color: colorScheme.error,
                       ),
@@ -100,33 +101,33 @@ class ExcludedFoldersSectionState extends State<ExcludedFoldersSection> {
                   ),
               ],
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: AppSpacing.xs),
             Text(
               l10n.tr('excludedFoldersSub'),
               style: TextStyle(
-                fontSize: 13,
+                fontSize: AppSizing.font13,
                 color: colorScheme.onSurface.withValues(alpha: 0.6),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.smMd),
             if (isLoading)
               const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
+                padding: EdgeInsets.symmetric(vertical: AppSpacing.smMd),
                 child: Center(
                   child: SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    width: AppSizing.size22,
+                    height: AppSizing.size22,
+                    child: AppInlineSpinner(),
                   ),
                 ),
               )
             else if (folders.isEmpty)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
                 child: Text(
                   l10n.tr('noFoldersFound'),
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: AppSizing.font13,
                     color: colorScheme.onSurface.withValues(alpha: 0.5),
                   ),
                 ),
@@ -139,14 +140,17 @@ class ExcludedFoldersSectionState extends State<ExcludedFoldersSection> {
                       setState(() => _query = v.trim().toLowerCase()),
                   decoration: InputDecoration(
                     hintText: l10n.tr('searchFoldersHint'),
-                    prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                    prefixIcon: const Icon(
+                      Icons.search_rounded,
+                      size: AppSizing.size18,
+                    ),
                     isDense: true,
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                     ),
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.sm),
               ],
               Column(
                 children: visibleFolders.map((folder) {
@@ -161,7 +165,7 @@ class ExcludedFoldersSectionState extends State<ExcludedFoldersSection> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 14,
+                        fontSize: AppSizing.font14,
                         fontWeight: FontWeight.w600,
                         color: isExcluded
                             ? colorScheme.onSurface.withValues(alpha: 0.5)
@@ -176,7 +180,7 @@ class ExcludedFoldersSectionState extends State<ExcludedFoldersSection> {
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: AppSizing.font12,
                         color: colorScheme.onSurfaceVariant,
                       ),
                     ),
@@ -231,23 +235,23 @@ class ScanFilterSection extends StatelessWidget {
             Text(
               title,
               style: TextStyle(
-                fontSize: 16,
+                fontSize: AppSizing.font16,
                 fontWeight: FontWeight.w700,
                 color: colorScheme.onSurface,
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: AppSpacing.xs),
             Text(
               subtitle,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: AppSizing.font13,
                 color: colorScheme.onSurface.withValues(alpha: 0.6),
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: AppSpacing.mdSm),
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
               children: [
                 ...options.entries.map((entry) {
                   final selected = entry.key == selectedValue;
@@ -260,7 +264,7 @@ class ScanFilterSection extends StatelessWidget {
                         .withValues(alpha: 0.45),
                     side: BorderSide.none,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                     ),
                     labelStyle: TextStyle(
                       fontWeight: FontWeight.w600,
@@ -275,7 +279,7 @@ class ScanFilterSection extends StatelessWidget {
                   ChoiceChip(
                     avatar: Icon(
                       Icons.tune_rounded,
-                      size: 16,
+                      size: AppSizing.size16,
                       color: isCustomSelected
                           ? colorScheme.onPrimary
                           : colorScheme.onSurface,
@@ -288,7 +292,7 @@ class ScanFilterSection extends StatelessWidget {
                         .withValues(alpha: 0.45),
                     side: BorderSide.none,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                     ),
                     labelStyle: TextStyle(
                       fontWeight: FontWeight.w600,

@@ -156,6 +156,7 @@ class EqualizerCubit extends Cubit<EqualizerState> {
 
   Future<void> setBandGain(int bandIndex, double gain) async {
     if (bandIndex < 0 || bandIndex >= state.bands.length) return;
+    final previous = state;
     final band = state.bands[bandIndex];
     final clamped = gain.clamp(band.minDecibels, band.maxDecibels);
 
@@ -164,8 +165,21 @@ class EqualizerCubit extends Cubit<EqualizerState> {
 
     emit(state.copyWith(bands: updatedBands, selectedPreset: 'Custom'));
 
-    await _storage.setValue(HiveBox.equalizerPresetKey, 'Custom');
-    await _musicPlayer.setEqualizerBandLevel(bandIndex, clamped);
+    try {
+      await _storage.setValue(HiveBox.equalizerPresetKey, 'Custom');
+      await _musicPlayer.setEqualizerBandLevel(bandIndex, clamped);
+    } catch (error, stack) {
+      emit(
+        previous.copyWith(status: EqualizerStatus.error, errorMessage: null),
+      );
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'EqualizerBandGain',
+        ),
+      );
+    }
   }
 
   Future<void> applyPreset(String presetName) async {
@@ -175,60 +189,99 @@ class EqualizerCubit extends Cubit<EqualizerState> {
     final customGains = state.customPresets[presetName];
     if (builtInCurve == null && customGains == null) return;
 
-    final updatedBands = <EqualizerBand>[];
-    for (var i = 0; i < state.bands.length; i++) {
-      final band = state.bands[i];
-      final double gain;
-      if (builtInCurve != null) {
-        final curveIndex = ((i / state.bands.length) * builtInCurve.length)
-            .floor()
-            .clamp(0, builtInCurve.length - 1);
-        final normalized = builtInCurve[curveIndex];
-        gain = normalized >= 0
-            ? normalized * band.maxDecibels
-            : normalized * band.minDecibels.abs();
-      } else {
-        gain = i < customGains!.length ? customGains[i] : 0.0;
+    try {
+      final updatedBands = <EqualizerBand>[];
+      for (var i = 0; i < state.bands.length; i++) {
+        final band = state.bands[i];
+        final double gain;
+        if (builtInCurve != null) {
+          final curveIndex = ((i / state.bands.length) * builtInCurve.length)
+              .floor()
+              .clamp(0, builtInCurve.length - 1);
+          final normalized = builtInCurve[curveIndex];
+          gain = normalized >= 0
+              ? normalized * band.maxDecibels
+              : normalized * band.minDecibels.abs();
+        } else {
+          gain = i < customGains!.length ? customGains[i] : 0.0;
+        }
+        final clamped = gain.clamp(band.minDecibels, band.maxDecibels);
+
+        updatedBands.add(band.copyWith(gain: clamped));
+        await _musicPlayer.setEqualizerBandLevel(i, clamped);
       }
-      final clamped = gain.clamp(band.minDecibels, band.maxDecibels);
 
-      updatedBands.add(band.copyWith(gain: clamped));
-      await _musicPlayer.setEqualizerBandLevel(i, clamped);
+      await _storage.setValue(HiveBox.equalizerPresetKey, presetName);
+      emit(state.copyWith(bands: updatedBands, selectedPreset: presetName));
+    } catch (error, stack) {
+      emit(state.copyWith(status: EqualizerStatus.error, errorMessage: null));
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'EqualizerApplyPreset',
+        ),
+      );
     }
-
-    await _storage.setValue(HiveBox.equalizerPresetKey, presetName);
-    emit(state.copyWith(bands: updatedBands, selectedPreset: presetName));
   }
 
   Future<bool> saveCustomPreset(String rawName) async {
     final name = rawName.trim();
     if (name.isEmpty ||
+        name.length > 64 ||
         presets.containsKey(name) ||
         name == 'Custom' ||
-        state.bands.isEmpty) {
+        state.bands.isEmpty ||
+        (!state.customPresets.containsKey(name) &&
+            state.customPresets.length >= 100)) {
       return false;
     }
     final gains = state.bands.map((b) => b.gain).toList();
     final updated = Map<String, List<double>>.from(state.customPresets)
       ..[name] = gains;
-    await _persistCustomPresets(updated);
-    await _storage.setValue(HiveBox.equalizerPresetKey, name);
-    emit(state.copyWith(customPresets: updated, selectedPreset: name));
-    return true;
+    try {
+      await _persistCustomPresets(updated);
+      await _storage.setValue(HiveBox.equalizerPresetKey, name);
+      emit(state.copyWith(customPresets: updated, selectedPreset: name));
+      return true;
+    } catch (error, stack) {
+      emit(state.copyWith(status: EqualizerStatus.error, errorMessage: null));
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'EqualizerSavePreset',
+        ),
+      );
+      return false;
+    }
   }
 
   Future<void> deleteCustomPreset(String name) async {
     if (!state.customPresets.containsKey(name)) return;
     final updated = Map<String, List<double>>.from(state.customPresets)
       ..remove(name);
-    await _persistCustomPresets(updated);
-    final nextSelected = state.selectedPreset == name
-        ? 'Custom'
-        : state.selectedPreset;
-    if (nextSelected != state.selectedPreset) {
-      await _storage.setValue(HiveBox.equalizerPresetKey, nextSelected);
+    try {
+      await _persistCustomPresets(updated);
+      final nextSelected = state.selectedPreset == name
+          ? 'Custom'
+          : state.selectedPreset;
+      if (nextSelected != state.selectedPreset) {
+        await _storage.setValue(HiveBox.equalizerPresetKey, nextSelected);
+      }
+      emit(
+        state.copyWith(customPresets: updated, selectedPreset: nextSelected),
+      );
+    } catch (error, stack) {
+      emit(state.copyWith(status: EqualizerStatus.error, errorMessage: null));
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'EqualizerDeletePreset',
+        ),
+      );
     }
-    emit(state.copyWith(customPresets: updated, selectedPreset: nextSelected));
   }
 
   Future<void> reset() async {

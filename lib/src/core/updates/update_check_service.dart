@@ -101,8 +101,19 @@ class UpdateCheckService {
     if (uri == null || uri.scheme != 'https') return false;
     if (uri.userInfo.isNotEmpty) return false;
     if (uri.hasPort && uri.port != 443) return false;
+    final normalized = uri.normalizePath();
+    if (uri.pathSegments.any((segment) => segment == '.' || segment == '..')) {
+      return false;
+    }
+    if (normalized.pathSegments.any(
+      (segment) => segment == '.' || segment == '..',
+    )) {
+      return false;
+    }
     if (uri.host.toLowerCase() != 'github.com') return false;
-    return uri.path.toLowerCase().startsWith(_officialRepoPrefix);
+    final path = normalized.path.toLowerCase();
+    if (!path.startsWith(_officialRepoPrefix)) return false;
+    return path.length > _officialRepoPrefix.length;
   }
 
   /// Returns `true` when [raw] is a valid SemVer release tag (e.g. `v2.3.1`).

@@ -4,6 +4,8 @@ import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/updates/update_check_service.dart';
 import 'package:meloplay/src/core/design_system/widgets/sheets/app_bottom_sheet.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/core/design_system/widgets/sheets/app_sheet_actions.dart';
 
 /// Displays a clean bottom sheet when a newer release of Meloplay is available.
 Future<void> showAppUpdateSheet(BuildContext context, AppUpdateInfo info) {
@@ -22,68 +24,36 @@ Future<void> showAppUpdateSheet(BuildContext context, AppUpdateInfo info) {
           Text(
             info.releaseNotes,
             style: TextStyle(
-              fontSize: 13,
-              height: 1.45,
+              fontSize: AppSizing.font13,
+              height: AppSizing.lineHeightApp,
               color: colorScheme.onSurface.withValues(alpha: 0.82),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpacing.mdSm),
         ],
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () => Navigator.of(sheetContext).pop(),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: Text(
-                  l10n.tr('later'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 2,
-              child: FilledButton.icon(
-                onPressed: () async {
-                  Navigator.of(sheetContext).pop();
-                  final target = info.downloadUrl ?? info.releaseUrl;
-                  final uri = Uri.tryParse(target);
-                  if (uri == null ||
-                      !await launchUrl(
-                        uri,
-                        mode: LaunchMode.externalApplication,
-                      )) {
-                    if (context.mounted) {
-                      AppSnackBar.show(
-                        context,
-                        l10n.tr('couldNotOpenLink'),
-                        isError: true,
-                      );
-                    }
-                  }
-                },
-                icon: const Icon(Icons.download_rounded, size: 18),
-                label: Text(
-                  l10n.tr('downloadUpdate'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-            ),
-          ],
+        AppSheetActions(
+          stacked: false,
+          primaryFlex: 2,
+          secondaryLabel: l10n.tr('later'),
+          onSecondary: () => Navigator.of(sheetContext).pop(),
+          primaryLabel: l10n.tr('downloadUpdate'),
+          primaryIcon: Icons.download_rounded,
+          onPrimary: () async {
+            Navigator.of(sheetContext).pop();
+            final target = info.downloadUrl ?? info.releaseUrl;
+            final uri = Uri.tryParse(target);
+            if (uri == null ||
+                !UpdateCheckService.isTrustedOfficialUrl(target) ||
+                !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+              if (context.mounted) {
+                AppSnackBar.show(
+                  context,
+                  l10n.tr('couldNotOpenLink'),
+                  isError: true,
+                );
+              }
+            }
+          },
         ),
       ],
     ),

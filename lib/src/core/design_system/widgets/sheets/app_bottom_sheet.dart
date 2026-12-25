@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 
 /// Displays a consistent Material 3 modal bottom sheet with a drag handle,
 /// optional title/subtitle header, and safe-area padding.
@@ -10,7 +11,12 @@ Future<T?> showAppBottomSheet<T>({
   Widget? trailing,
   bool isScrollControlled = true,
   bool scrollContent = true,
-  EdgeInsetsGeometry contentPadding = const EdgeInsets.fromLTRB(16, 10, 16, 16),
+  EdgeInsetsGeometry contentPadding = const EdgeInsets.fromLTRB(
+    AppSpacing.md,
+    AppSpacing.smLg,
+    AppSpacing.md,
+    AppSpacing.md,
+  ),
 }) {
   final colorScheme = Theme.of(context).colorScheme;
   final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -25,7 +31,7 @@ Future<T?> showAppBottomSheet<T>({
       maxWidth: 640,
     ),
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
     ),
     builder: (sheetContext) {
       return SafeArea(
@@ -40,18 +46,26 @@ Future<T?> showAppBottomSheet<T>({
             children: [
               Center(
                 child: Container(
-                  width: 32,
-                  height: 3.5,
-                  margin: const EdgeInsets.only(top: 10, bottom: 6),
+                  width: AppSizing.size32,
+                  height: AppSizing.sheetHandleHeight,
+                  margin: const EdgeInsets.only(
+                    top: AppSpacing.smLg,
+                    bottom: AppSpacing.xsSm,
+                  ),
                   decoration: BoxDecoration(
                     color: colorScheme.onSurface.withValues(alpha: 0.22),
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: BorderRadius.circular(AppRadius.xs),
                   ),
                 ),
               ),
               if (title != null) ...[
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 2, 12, 10),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.mdLg,
+                    AppSpacing.xxs,
+                    AppSpacing.smMd,
+                    AppSpacing.smLg,
+                  ),
                   child: Row(
                     children: [
                       Expanded(
@@ -63,20 +77,20 @@ Future<T?> showAppBottomSheet<T>({
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 17,
+                                fontSize: AppSizing.font18,
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: -0.3,
                                 color: colorScheme.onSurface,
                               ),
                             ),
                             if (subtitle != null) ...[
-                              const SizedBox(height: 1.5),
+                              const SizedBox(height: AppSpacing.hairlinePlus),
                               Text(
                                 subtitle,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 12.5,
+                                  fontSize: AppSizing.font12,
                                   color: colorScheme.onSurface.withValues(
                                     alpha: 0.6,
                                   ),
@@ -91,7 +105,7 @@ Future<T?> showAppBottomSheet<T>({
                   ),
                 ),
                 Divider(
-                  height: 1,
+                  height: AppSizing.strokeThin,
                   thickness: 0.6,
                   color: colorScheme.outlineVariant.withValues(
                     alpha: isDark ? 0.2 : 0.45,

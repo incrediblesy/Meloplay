@@ -8,6 +8,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/features/lyrics/data/lrc_parser.dart';
 import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/core/design_system/theme/app_motion.dart';
 
 class SyncedLyricsPanel extends StatefulWidget {
   const SyncedLyricsPanel({
@@ -28,8 +30,16 @@ class SyncedLyricsPanel extends StatefulWidget {
 }
 
 class _SyncedLyricsPanelState extends State<SyncedLyricsPanel> {
-  static const _listPadding = EdgeInsets.fromLTRB(20, 48, 20, 96);
-  static const _linePadding = EdgeInsets.symmetric(horizontal: 6, vertical: 11);
+  static const _listPadding = EdgeInsets.fromLTRB(
+    AppSpacing.lgSm,
+    AppSpacing.xxl,
+    AppSpacing.lgSm,
+    AppSpacing.huge,
+  );
+  static const _linePadding = EdgeInsets.symmetric(
+    horizontal: AppSpacing.xsSm,
+    vertical: AppSpacing.smMd,
+  );
 
   final _scrollController = ScrollController();
   _LyricExtents? _extents;
@@ -124,7 +134,7 @@ class _SyncedLyricsPanelState extends State<SyncedLyricsPanel> {
       unawaited(
         _scrollController.animateTo(
           target,
-          duration: const Duration(milliseconds: 150),
+          duration: AppMotion.standardOf(context),
           curve: Curves.easeOutCubic,
         ),
       );
@@ -198,11 +208,11 @@ class _SyncedLyricsPanelState extends State<SyncedLyricsPanel> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final style = DefaultTextStyle.of(context).style.copyWith(
-      fontSize: 19.5 * widget.fontScale,
+      fontSize: AppSizing.font20 * widget.fontScale,
       fontWeight: MediaQuery.boldTextOf(context)
           ? FontWeight.bold
           : FontWeight.w500,
-      height: 1.4,
+      height: AppSizing.lineHeightSnug,
     );
     final scaler = MediaQuery.textScalerOf(context);
     final direction = Directionality.of(context);
@@ -269,7 +279,7 @@ class _SyncedLyricsPanelState extends State<SyncedLyricsPanel> {
                       return Semantics(
                         selected: active,
                         child: InkWell(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
                           onTap: () => _seekToLine(index),
                           child: Padding(
                             padding: _linePadding,
@@ -300,13 +310,16 @@ class _SyncedLyricsPanelState extends State<SyncedLyricsPanel> {
               ),
               if (_manualScroll && _activeIndex >= 0)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.only(bottom: AppSpacing.smMd),
                   child: FilledButton.tonalIcon(
                     onPressed: () {
                       HapticFeedback.selectionClick();
                       _resumeFollow();
                     },
-                    icon: const Icon(Icons.my_location_rounded, size: 16),
+                    icon: const Icon(
+                      Icons.my_location_rounded,
+                      size: AppSizing.size16,
+                    ),
                     label: Text(
                       AppLocalizations.of(context).tr('backToCurrentLine'),
                     ),

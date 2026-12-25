@@ -6,6 +6,7 @@ import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 
 class PlayerUpNextRow extends StatelessWidget {
   const PlayerUpNextRow({super.key});
@@ -50,22 +51,22 @@ class PlayerUpNextRow extends StatelessWidget {
       child: Tooltip(
         message: l10n.tr('playQueue'),
         child: InkWell(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
           onTap: () => Navigator.of(context).pushNamed(AppRouter.queueRoute),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
               child: Row(
                 children: [
                   if (next.id case final id?) ...[
                     CachedArtwork(
                       id: id,
                       type: ArtworkKind.audio,
-                      size: 36,
-                      borderRadius: 6,
+                      size: AppSizing.size36,
+                      borderRadius: AppRadius.chip,
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: AppSpacing.smLg),
                   ],
                   Expanded(
                     child: Column(
@@ -90,10 +91,10 @@ class PlayerUpNextRow extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppSpacing.sm),
                   Icon(
                     Icons.queue_music_rounded,
-                    size: 22,
+                    size: AppSizing.size22,
                     color: colors.onSurfaceVariant,
                   ),
                 ],

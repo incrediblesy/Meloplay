@@ -10,7 +10,11 @@ import 'package:meloplay/src/features/playback/presentation/widgets/player_up_ne
 import 'package:meloplay/src/features/playback/presentation/widgets/sleep_timer_indicator.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
-import 'package:meloplay/src/shared/presentation/player/seek_bar.dart';
+import 'package:meloplay/src/app/widgets/player/seek_bar.dart';
+import 'package:meloplay/src/features/playback/presentation/widgets/player_lyrics_builder.dart';
+import 'package:meloplay/src/core/design_system/theme/app_motion.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
 
 class ArtworkPlayerBody extends StatelessWidget {
   const ArtworkPlayerBody({
@@ -26,6 +30,7 @@ class ArtworkPlayerBody extends StatelessWidget {
     required this.immersiveSurface,
     required this.onToggleLyrics,
     required this.speedOptions,
+    this.lyricsBuilder,
   });
 
   final Widget header;
@@ -39,10 +44,12 @@ class ArtworkPlayerBody extends StatelessWidget {
   final Color? immersiveSurface;
   final VoidCallback onToggleLyrics;
   final List<double> speedOptions;
+  final PlayerLyricsBuilder? lyricsBuilder;
 
   @override
   Widget build(BuildContext context) {
     final artwork = PlayerArtworkStage(
+      lyricsBuilder: lyricsBuilder,
       mediaItem: mediaItem,
       songModel: songModel,
       showLyrics: showLyrics,
@@ -63,8 +70,21 @@ class ArtworkPlayerBody extends StatelessWidget {
       children: [
         SizedBox(height: sectionGap),
         inset(PlayerTrackHeader(mediaItem: mediaItem, songModel: songModel)),
-        SizedBox(height: sectionGap),
-        inset(const SleepTimerIndicator()),
+        BlocSelector<PlayerBloc, PlayerState, bool>(
+          selector: (state) =>
+              state.isSleepTimerActive &&
+              (state.sleepAtEndOfTrack ||
+                  state.effectiveSleepTimerRemaining != null),
+          builder: (context, showTimer) => showTimer
+              ? Column(
+                  children: [
+                    SizedBox(height: sectionGap),
+                    inset(const SleepTimerIndicator()),
+                    SizedBox(height: sectionGap),
+                  ],
+                )
+              : SizedBox(height: sectionGap),
+        ),
         PlayerUtilityDock(
           gutter: gutter,
           song: songModel,
@@ -179,9 +199,10 @@ class _ImmersiveArtwork extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         AnimatedSwitcher(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 150),
+          duration: AppMotion.resolve(
+            context,
+            const Duration(milliseconds: 150),
+          ),
           child: CachedArtwork(
             key: ValueKey(id),
             id: id,
@@ -192,16 +213,17 @@ class _ImmersiveArtwork extends StatelessWidget {
           ),
         ),
         AnimatedContainer(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 150),
+          duration: AppMotion.resolve(
+            context,
+            const Duration(milliseconds: 150),
+          ),
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                Colors.black.withValues(alpha: 0.68),
-                Colors.black.withValues(alpha: 0.05),
+                AppArtworkColors.scrim(0.68),
+                AppArtworkColors.scrim(0.05),
                 surface.withValues(alpha: 0.55),
                 surface,
               ],

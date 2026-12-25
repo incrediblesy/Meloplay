@@ -4,14 +4,14 @@ import 'package:meloplay/src/features/lyrics/presentation/widgets/synced_lyrics_
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/shared/presentation/di/app_scope.dart';
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
 import 'package:meloplay/src/features/lyrics/data/lrc_parser.dart';
 import 'package:meloplay/src/features/lyrics/data/current_track_lyrics_cache.dart';
+import 'package:meloplay/src/features/lyrics/data/lyrics_resolver_factory.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/features/lyrics/data/lyrics_resolver.dart';
-import 'package:meloplay/src/core/storage/app_storage.dart';
-import 'package:meloplay/src/core/storage/hive_box.dart';
 import 'package:meloplay/src/features/lyrics/data/online_lyrics_service.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:meloplay/src/core/design_system/widgets/sheets/app_bottom_sheet.dart';
@@ -19,6 +19,9 @@ import 'package:meloplay/src/core/design_system/widgets/empty_state_view.dart';
 import 'package:meloplay/src/features/lyrics/presentation/lyrics_editor_sheet.dart';
 import 'package:meloplay/src/features/lyrics/presentation/widgets/player_lyrics_action_bar.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/core/services/preferences/app_preferences.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_state_views.dart';
 
 /// Immersive in-player lyrics canvas displayed over [PlayerPage]'s ambient
 /// gradient with soft top/bottom edge fades, auto-scrolling synced lines,
@@ -52,40 +55,71 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
   double _fontScale = 1.0;
   bool _centered = false;
 
-  String get _offsetStorageKey =>
-      '${HiveBox.lyricsOffsetPrefix}${widget.song.id}';
-
   @override
   void initState() {
     super.initState();
-    final storage = sl.isRegistered<AppStorage>() ? sl<AppStorage>() : null;
-    _resolver = LyricsResolver(storage: storage, onlineService: _onlineService);
-    if (storage != null) {
-      _fontScale = storage
-          .getValue<double>(HiveBox.lyricsFontScaleKey, defaultValue: 1.0)
+    final preferences = AppScope.maybe<AppPreferences>(context);
+    final resolverFactory = AppScope.maybe<LyricsResolverFactory>(context);
+    _resolver =
+        resolverFactory?.create(_onlineService) ??
+        LyricsResolver(onlineService: _onlineService);
+    if (preferences != null) {
+      _fontScale = preferences
+          .getOrDefault<double>(PreferenceKey.lyricsFontScale, 1.0)
           .clamp(0.85, 1.35);
-      _centered = storage.getValue<bool>(
-        HiveBox.lyricsCenteredKey,
-        defaultValue: false,
+      _centered = preferences.getOrDefault<bool>(
+        PreferenceKey.lyricsCentered,
+        false,
       );
     }
     _loadLyrics();
   }
 
+  void _persistLyricsPreference(PreferenceKey key, Object? value) {
+    final preferences = AppScope.maybe<AppPreferences>(context);
+    if (preferences == null) return;
+    unawaited(
+      preferences.set(key, value).catchError((Object error, StackTrace stack) {
+        unawaited(
+          ErrorLogger.instance.recordError(
+            error,
+            stack,
+            context: 'LyricsPreference',
+          ),
+        );
+      }),
+    );
+  }
+
+  void _persistLyricsOffset(int offsetMs) {
+    final preferences = AppScope.maybe<AppPreferences>(context);
+    if (preferences == null) return;
+    unawaited(
+      preferences.setLyricsOffsetMs(widget.song.id, offsetMs).catchError((
+        Object error,
+        StackTrace stack,
+      ) {
+        unawaited(
+          ErrorLogger.instance.recordError(
+            error,
+            stack,
+            context: 'LyricsOffset',
+          ),
+        );
+      }),
+    );
+  }
+
   void _cycleFontScale() {
     final next = _fontScale < 0.95 ? 1.0 : (_fontScale < 1.15 ? 1.22 : 0.88);
     setState(() => _fontScale = next);
-    if (sl.isRegistered<AppStorage>()) {
-      unawaited(sl<AppStorage>().setValue(HiveBox.lyricsFontScaleKey, next));
-    }
+    _persistLyricsPreference(PreferenceKey.lyricsFontScale, next);
   }
 
   void _toggleAlignment() {
     final next = !_centered;
     setState(() => _centered = next);
-    if (sl.isRegistered<AppStorage>()) {
-      unawaited(sl<AppStorage>().setValue(HiveBox.lyricsCenteredKey, next));
-    }
+    _persistLyricsPreference(PreferenceKey.lyricsCentered, next);
   }
 
   Future<void> _shareLyricsExcerpt() async {
@@ -98,7 +132,11 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
       await SharePlus.instance.share(
         ShareParams(text: '$text\n\n$header', subject: widget.song.title),
       );
-    } catch (_) {}
+    } catch (error, stack) {
+      unawaited(
+        ErrorLogger.instance.recordError(error, stack, context: 'ShareLyrics'),
+      );
+    }
   }
 
   @override
@@ -124,9 +162,8 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
     final epoch = ++_loadEpoch;
     final song = widget.song;
 
-    final savedOffset = sl.isRegistered<AppStorage>()
-        ? sl<AppStorage>().getValue<int>(_offsetStorageKey, defaultValue: 0)
-        : 0;
+    final savedOffset =
+        AppScope.maybe<AppPreferences>(context)?.lyricsOffsetMs(song.id) ?? 0;
 
     final cache = _cache;
     if (forceOnline) cache?.clear();
@@ -145,12 +182,28 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
       _offsetMs = savedOffset.clamp(-10000, 10000);
     });
 
-    final resolution = !forceOnline && cache != null
-        ? await cache.resolve(song, _resolver)
-        : await _resolver.resolve(song, forceOnline: forceOnline);
-    if (!mounted || epoch != _loadEpoch) return;
-    if (forceOnline) cache?.store(song, _resolver, resolution);
-    _applyResolution(resolution);
+    try {
+      final resolution = !forceOnline && cache != null
+          ? await cache.resolve(song, _resolver)
+          : await _resolver.resolve(song, forceOnline: forceOnline);
+      if (!mounted || epoch != _loadEpoch) return;
+      if (forceOnline) cache?.store(song, _resolver, resolution);
+      _applyResolution(resolution);
+    } catch (error, stack) {
+      if (!mounted || epoch != _loadEpoch) return;
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'LyricsResolve',
+        ),
+      );
+      setState(() {
+        _errorMessage = 'lyricsFetchFailed';
+        _isLoading = false;
+        _isFetchingOnline = false;
+      });
+    }
   }
 
   void _applyResolution(LyricsResolution resolution) {
@@ -170,7 +223,25 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
     final id = widget.song.id;
     ++_loadEpoch;
     _cache?.clear();
-    await _resolver.clearUserOverride(id);
+    try {
+      await _resolver.clearUserOverride(id);
+    } catch (error, stack) {
+      if (mounted) {
+        AppSnackBar.show(
+          context,
+          AppLocalizations.of(context).tr('error'),
+          isError: true,
+        );
+      }
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'ResetLyricsOverride',
+        ),
+      );
+      return;
+    }
     if (!mounted || widget.song.id != id) return;
     await _loadLyrics();
   }
@@ -232,11 +303,13 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
       final chosen = await showAppBottomSheet<OnlineLyricsResult>(
         context: context,
         title: l10n.tr('selectLyricsMatch'),
+        scrollContent: false,
         subtitle: song.title,
         builder: (sheetCtx) => ListView.separated(
           shrinkWrap: true,
           itemCount: candidates.length.clamp(0, 8),
-          separatorBuilder: (_, _) => const Divider(height: 1),
+          separatorBuilder: (_, _) =>
+              const Divider(height: AppSizing.strokeThin),
           itemBuilder: (_, idx) {
             final cand = candidates[idx].result;
             final typeLabel = cand.hasSynced
@@ -275,6 +348,16 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
       if (!mounted || epoch != _loadEpoch) return;
       setState(() {
         _errorMessage = e.message;
+        _isLoading = false;
+        _isFetchingOnline = false;
+      });
+    } catch (error, stack) {
+      if (!mounted || epoch != _loadEpoch) return;
+      unawaited(
+        ErrorLogger.instance.recordError(error, stack, context: 'LyricsSearch'),
+      );
+      setState(() {
+        _errorMessage = 'lyricsFetchFailed';
         _isLoading = false;
         _isFetchingOnline = false;
       });
@@ -337,11 +420,28 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
     }
 
     final parsed = LrcParser.parse(content);
-    if (widget.song.id == targetSongId) {
-      ++_loadEpoch;
-      _cache?.clear();
+    if (!mounted || widget.song.id != targetSongId) return;
+    ++_loadEpoch;
+    _cache?.clear();
+    try {
+      await _resolver.saveUserOverride(targetSongId, content);
+    } catch (error, stack) {
+      if (mounted) {
+        AppSnackBar.show(
+          context,
+          AppLocalizations.of(context).tr('error'),
+          isError: true,
+        );
+      }
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'SaveLyricsOverride',
+        ),
+      );
+      return;
     }
-    await _resolver.saveUserOverride(targetSongId, content);
     if (!mounted || widget.song.id != targetSongId) return;
     final resolution = LyricsResolution(
       sourceType: LyricsSourceType.userOverride,
@@ -358,9 +458,7 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
     setState(() {
       _offsetMs = next;
     });
-    if (sl.isRegistered<AppStorage>()) {
-      unawaited(sl<AppStorage>().setValue(_offsetStorageKey, next));
-    }
+    _persistLyricsOffset(next);
   }
 
   String _formatOffsetLabel() {
@@ -377,8 +475,8 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
         end: Alignment.bottomCenter,
         colors: [
           Colors.transparent,
-          Colors.white,
-          Colors.white,
+          AppArtworkColors.foreground,
+          AppArtworkColors.foreground,
           Colors.transparent,
         ],
         stops: [0.0, 0.1, 0.88, 1.0],
@@ -413,23 +511,8 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
     final colorScheme = Theme.of(context).colorScheme;
 
     if (_isLoading) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const CircularProgressIndicator(),
-            if (_isFetchingOnline) ...[
-              const SizedBox(height: 12),
-              Text(
-                l10n.tr('fetchingLyrics'),
-                style: TextStyle(
-                  fontSize: 13,
-                  color: colorScheme.onSurface.withValues(alpha: 0.65),
-                ),
-              ),
-            ],
-          ],
-        ),
+      return AppLoadingView(
+        message: _isFetchingOnline ? l10n.tr('fetchingLyrics') : null,
       );
     }
 
@@ -457,16 +540,16 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
         title: _errorMessage != null
             ? l10n.tr('lyricsFetchFailed')
             : l10n.tr('noSyncedLyrics'),
-        subtitle: _errorMessage ?? l10n.tr('lyricsNotFoundSub'),
+        subtitle: l10n.tr('lyricsNotFoundSub'),
         action: Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
           alignment: WrapAlignment.center,
           children: [
             if (canOnline)
               FilledButton.icon(
                 onPressed: _searchCandidatesAndPick,
-                icon: const Icon(Icons.search_rounded, size: 18),
+                icon: const Icon(Icons.search_rounded, size: AppSizing.size18),
                 label: Text(
                   _errorMessage != null
                       ? l10n.tr('retry')
@@ -475,7 +558,7 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
               ),
             FilledButton.tonalIcon(
               onPressed: _openEditorSheet,
-              icon: const Icon(Icons.edit_note_rounded, size: 18),
+              icon: const Icon(Icons.edit_note_rounded, size: AppSizing.size18),
               label: Text(l10n.tr('attachLrc')),
             ),
           ],
@@ -494,7 +577,12 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
             child: _buildEdgeFade(
               child: SingleChildScrollView(
                 controller: _scrollController,
-                padding: const EdgeInsets.fromLTRB(24, 24, 24, 48),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.lg,
+                  AppSpacing.lg,
+                  AppSpacing.xxl,
+                ),
                 child: Align(
                   alignment: _centered
                       ? Alignment.topCenter
@@ -503,9 +591,9 @@ class _PlayerLyricsViewState extends State<PlayerLyricsView> {
                     _plainLyrics!,
                     textAlign: _centered ? TextAlign.center : TextAlign.start,
                     style: TextStyle(
-                      fontSize: 18 * _fontScale,
+                      fontSize: AppSizing.font18 * _fontScale,
                       fontWeight: FontWeight.w600,
-                      height: 1.65,
+                      height: AppSizing.lineHeightRelaxed,
                       letterSpacing: -0.2,
                       color: colorScheme.onSurface.withValues(alpha: 0.86),
                     ),

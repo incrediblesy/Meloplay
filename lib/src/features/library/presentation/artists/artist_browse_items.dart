@@ -5,10 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/app/navigation/app_router.dart';
 import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
-import 'package:meloplay/src/shared/presentation/songs/collection_actions.dart';
+import 'package:meloplay/src/app/widgets/songs/collection_actions.dart';
 import 'package:meloplay/src/shared/media/presentation/songs/quick_play_button.dart';
 import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 
 class ArtistBrowseCard extends StatelessWidget {
   const ArtistBrowseCard({required this.artist, super.key});
@@ -26,13 +27,13 @@ class ArtistBrowseCard extends StatelessWidget {
         context.read<LibraryBloc>().repository.getSongsByArtist(artist.id);
 
     return InkWell(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(AppRadius.soft),
       onTap: () =>
           Navigator.of(context)
               .pushNamed(AppRouter.artistRoute, arguments: artist),
       onLongPress: () => showCollectionActionsSheet(
         context: context,
-        title: artist.artist,
+        title: l10n.mediaLabel(artist.artist),
         subtitle: countLabel,
         fetchSongs: fetchSongs,
       ),
@@ -54,27 +55,27 @@ class ArtistBrowseCard extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.sm),
           Text(
-            artist.artist,
+            l10n.mediaLabel(artist.artist),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 14,
+              fontSize: AppSizing.font14,
               fontWeight: FontWeight.w600,
               color: colorScheme.onSurface,
               letterSpacing: -0.15,
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: AppSpacing.xxs),
           Text(
             countLabel,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 12,
+              fontSize: AppSizing.font12,
               color: colorScheme.onSurface.withValues(alpha: 0.58),
             ),
           ),
@@ -100,23 +101,26 @@ class ArtistBrowseListTile extends StatelessWidget {
         context.read<LibraryBloc>().repository.getSongsByArtist(artist.id);
 
     return InkWell(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       onTap: () =>
           Navigator.of(context)
               .pushNamed(AppRouter.artistRoute, arguments: artist),
       onLongPress: () => showCollectionActionsSheet(
         context: context,
-        title: artist.artist,
+        title: l10n.mediaLabel(artist.artist),
         subtitle: subtitle,
         fetchSongs: fetchSongs,
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.xsSm,
+          vertical: AppSpacing.sm,
+        ),
         child: Row(
           children: [
             Container(
-              width: 52,
-              height: 52,
+              width: AppSizing.size52,
+              height: AppSizing.size52,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
@@ -131,7 +135,7 @@ class ArtistBrowseListTile extends StatelessWidget {
                   child: CachedArtwork(
                     id: artist.id,
                     type: ArtworkKind.artist,
-                    size: 52,
+                    size: AppSizing.size52,
                     decodeSize: 160,
                     borderRadius: 0,
                     placeholderIcon: Icons.person_rounded,
@@ -139,40 +143,40 @@ class ArtistBrowseListTile extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: AppSpacing.mdSm),
             Expanded(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    artist.artist,
+                    l10n.mediaLabel(artist.artist),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 14.5,
+                      fontSize: AppSizing.font14,
                       fontWeight: FontWeight.w600,
                       color: colorScheme.onSurface,
                       letterSpacing: -0.15,
                     ),
                   ),
-                  const SizedBox(height: 2.5),
+                  const SizedBox(height: AppSpacing.xxsPlus),
                   Text(
                     subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: AppSizing.font12,
                       color: colorScheme.onSurface.withValues(alpha: 0.58),
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: AppSpacing.sm),
             QuickPlayButton(
               iconSize: 18,
-              padding: const EdgeInsets.all(6),
+              padding: const EdgeInsets.all(AppSpacing.xsSm),
               onTap: () => playCollection(context, fetchSongs),
             ),
           ],

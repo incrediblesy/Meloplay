@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:meloplay/src/core/storage/app_storage.dart';
 import 'package:meloplay/src/core/storage/hive_box.dart';
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 
 /// Manages Android hardware equalizer state and Hive persistence for
 /// [JustAudioPlayer].
@@ -58,7 +61,15 @@ class JustAudioEqualizerController {
     if (Platform.isAndroid) {
       try {
         await _equalizer.setEnabled(enabled);
-      } catch (_) {}
+      } catch (error, stack) {
+        unawaited(
+          ErrorLogger.instance.recordError(
+            error,
+            stack,
+            context: 'EqualizerSetEnabled',
+          ),
+        );
+      }
     }
   }
 
@@ -94,7 +105,15 @@ class JustAudioEqualizerController {
       if (bandIndex >= 0 && bandIndex < params.bands.length) {
         await params.bands[bandIndex].setGain(gain);
       }
-    } catch (_) {}
+    } catch (error, stack) {
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'EqualizerSetBand',
+        ),
+      );
+    }
   }
 
   Future<void> reset() async {
@@ -110,6 +129,14 @@ class JustAudioEqualizerController {
       for (final band in params.bands) {
         await band.setGain(0.0);
       }
-    } catch (_) {}
+    } catch (error, stack) {
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'EqualizerReset',
+        ),
+      );
+    }
   }
 }

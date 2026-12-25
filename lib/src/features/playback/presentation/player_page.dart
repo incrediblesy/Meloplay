@@ -5,16 +5,21 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
+import 'package:meloplay/src/core/design_system/widgets/immersive_scaffold.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/features/appearance/bloc/theme/theme_bloc.dart';
 import 'package:meloplay/src/features/lyrics/data/current_track_lyrics_cache.dart';
 import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/features/playback/presentation/layouts/player_layout.dart';
+import 'package:meloplay/src/features/playback/presentation/widgets/player_lyrics_builder.dart';
 import 'package:meloplay/src/shared/media/artwork/artwork_color_extractor.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/core/design_system/theme/app_motion.dart';
 
 class PlayerPage extends StatefulWidget {
-  const PlayerPage({super.key});
+  const PlayerPage({super.key, this.lyricsBuilder});
+
+  final PlayerLyricsBuilder? lyricsBuilder;
 
   @override
   State<PlayerPage> createState() => _PlayerPageState();
@@ -128,7 +133,7 @@ class _PlayerPageState extends State<PlayerPage> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _showLyrics) setState(() => _showLyrics = false);
       },
-      child: Scaffold(
+      child: ImmersiveScaffold(
         backgroundColor:
             preferences.style == PlayerStyle.immersive &&
                 !preferences.solid &&
@@ -199,12 +204,12 @@ class _PlayerPageState extends State<PlayerPage> {
                       colorScheme: colors.copyWith(
                         brightness: Brightness.dark,
                         surface: surface,
-                        onSurface: Colors.white,
-                        onSurfaceVariant: Colors.white70,
+                        onSurface: AppArtworkColors.foreground,
+                        onSurfaceVariant: AppArtworkColors.foregroundMuted,
                         primary: accent.primary,
                         onPrimary: accent.onPrimary,
-                        secondary: Colors.white70,
-                        onSecondary: Colors.black,
+                        secondary: AppArtworkColors.foregroundMuted,
+                        onSecondary: AppArtworkColors.background,
                       ),
                       extensions: [
                         for (final extension in Theme.of(
@@ -213,21 +218,20 @@ class _PlayerPageState extends State<PlayerPage> {
                           if (extension is MeloplayThemeExtension)
                             extension.copyWith(
                               primaryColor: accent.primary,
-                              secondaryColor: Colors.white70,
-                              textColor: Colors.white,
-                              iconColor: Colors.white,
-                              surfaceSubtle: Colors.white.withValues(
-                                alpha: 0.10,
-                              ),
+                              secondaryColor: AppArtworkColors.foregroundMuted,
+                              textColor: AppArtworkColors.foreground,
+                              iconColor: AppArtworkColors.foreground,
+                              surfaceSubtle: AppArtworkColors.foreground
+                                  .withValues(alpha: 0.10),
                               surfaceRaised: surface,
-                              onSurfaceMuted: Colors.white70,
+                              onSurfaceMuted: AppArtworkColors.foregroundMuted,
                             )
                           else
                             extension,
                       ],
                       textTheme: Theme.of(context).textTheme.apply(
-                        bodyColor: Colors.white,
-                        displayColor: Colors.white,
+                        bodyColor: AppArtworkColors.foreground,
+                        displayColor: AppArtworkColors.foreground,
                       ),
                     )
                   : Theme.of(context);
@@ -257,7 +261,7 @@ class _PlayerPageState extends State<PlayerPage> {
                       AnimatedContainer(
                         duration: reduceMotion
                             ? Duration.zero
-                            : const Duration(milliseconds: 150),
+                            : AppMotion.standard,
                         curve: Curves.easeOut,
                         decoration: !cinematic && tonal && _ambientColor != null
                             ? BoxDecoration(
@@ -303,6 +307,7 @@ class _PlayerPageState extends State<PlayerPage> {
                                         >.value(
                                           value: _lyricsCache,
                                           child: PlayerLayout(
+                                            lyricsBuilder: widget.lyricsBuilder,
                                             mediaItem: item,
                                             songModel: _songFor(state, item),
                                             screenHeight: constraints.maxHeight,

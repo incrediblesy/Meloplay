@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/shared/presentation/di/app_scope.dart';
 import 'package:meloplay/src/shared/media/models/song_model_extensions.dart';
 import 'package:meloplay/src/shared/media/artwork/artwork_color_extractor.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
@@ -9,15 +9,15 @@ import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/shared/media/presentation/collections/media_collection_header.dart';
-import 'package:meloplay/src/shared/media/presentation/collections/smart_collection_scaffold.dart';
-import 'package:meloplay/src/shared/media/presentation/songs/song_list_tile.dart';
-import 'package:meloplay/src/features/library/data/repositories/library_repository.dart';
+import 'package:meloplay/src/app/widgets/collections/smart_collection_scaffold.dart';
+import 'package:meloplay/src/app/widgets/songs/song_list_tile.dart';
+import 'package:meloplay/src/features/library/data/library_catalog.dart';
 
 class AlbumPage extends StatefulWidget {
   const AlbumPage({super.key, required this.album, this.repository});
 
   final AlbumModel album;
-  final LibraryRepository? repository;
+  final LibraryCatalog? repository;
 
   @override
   State<AlbumPage> createState() => _AlbumPageState();
@@ -54,7 +54,8 @@ class _AlbumPageState extends State<AlbumPage> {
 
   Future<void> _loadSongs() async {
     try {
-      final repo = widget.repository ?? sl<LibraryRepository>();
+      final repo =
+          widget.repository ?? AppScope.require<LibraryCatalog>(context);
       final groupKey = widget.album.getMap['group_key'] as String?;
       final songs = await repo.getSongsByAlbum(
         widget.album.id,
@@ -103,9 +104,9 @@ class _AlbumPageState extends State<AlbumPage> {
     final year = _albumYear;
     final discCount = _isLoading ? 1 : _discCount;
     final isMultiDisc = discCount > 1;
-    final runtime = _isLoading ? '' : formatTotalRuntime(_songs);
+    final runtime = _isLoading ? '' : formatTotalRuntime(_songs, l10n);
     final subtitleParts = <String>[
-      widget.album.artist ?? l10n.tr('unknown'),
+      l10n.mediaLabel(widget.album.artist, fallback: l10n.tr('unknown')),
       if (year != null) '$year',
       if (isMultiDisc) '$discCount ${l10n.tr('discs')}',
       '$count ${l10n.tr(count == 1 ? 'songSingular' : 'songPlural')}',
@@ -113,7 +114,7 @@ class _AlbumPageState extends State<AlbumPage> {
     ];
 
     return SmartCollectionScaffold(
-      title: widget.album.album,
+      title: l10n.mediaLabel(widget.album.album),
       icon: Icons.album_rounded,
       accentColor: _ambientColor,
       songs: _songs,
@@ -127,7 +128,7 @@ class _AlbumPageState extends State<AlbumPage> {
         artworkKind: ArtworkKind.album,
         heroTag:
             'album_art_${widget.album.getMap['group_key'] ?? '${widget.album.id}_${widget.album.album}_${widget.album.artist ?? ''}'}',
-        title: widget.album.album,
+        title: l10n.mediaLabel(widget.album.album),
         subtitle: subtitleParts.join(' • '),
         songs: _songs,
         artworkSize: 196,
@@ -165,9 +166,9 @@ class _DiscDivider extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        16,
+        AppSpacing.md,
         AppSpacing.smMd,
-        16,
+        AppSpacing.md,
         AppSpacing.xs,
       ),
       child: Row(
@@ -175,7 +176,7 @@ class _DiscDivider extends StatelessWidget {
           Text(
             '${l10n.tr('discLabel')} $disc',
             style: TextStyle(
-              fontSize: 12,
+              fontSize: AppSizing.font12,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.2,
               color: colorScheme.primary,
@@ -184,7 +185,7 @@ class _DiscDivider extends StatelessWidget {
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Divider(
-              height: 1,
+              height: AppSizing.strokeThin,
               color: ThemeColors.dividerSubtle(context),
             ),
           ),

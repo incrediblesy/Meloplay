@@ -2,18 +2,19 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/shared/presentation/di/app_scope.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/app/navigation/app_router.dart';
-import 'package:meloplay/src/core/storage/app_storage.dart';
-import 'package:meloplay/src/core/storage/hive_box.dart';
-import 'package:meloplay/src/shared/presentation/songs/collection_actions.dart';
+import 'package:meloplay/src/app/widgets/songs/collection_actions.dart';
 import 'package:meloplay/src/core/design_system/widgets/empty_state_view.dart';
 import 'package:meloplay/src/shared/media/presentation/collections/library_section_bar.dart';
 import 'package:meloplay/src/shared/media/presentation/songs/quick_play_button.dart';
 import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/core/services/preferences/app_preferences.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_state_views.dart';
 
 enum _FolderSort { nameAZ, nameZA, mostTracks }
 
@@ -43,7 +44,7 @@ List<FolderGroup> groupSongsByFolder(List<SongModel> songs) {
 
   final folders = map.entries.map((entry) {
     final segments = entry.key.split('/').where((s) => s.isNotEmpty).toList();
-    final name = segments.isNotEmpty ? segments.last : 'Storage';
+    final name = segments.isNotEmpty ? segments.last : '/';
     return FolderGroup(path: entry.key, name: name, songs: entry.value);
   }).toList();
 
@@ -79,11 +80,9 @@ class _FoldersViewState extends State<FoldersView>
   @override
   void initState() {
     super.initState();
-    if (sl.isRegistered<AppStorage>()) {
-      final sortIdx = sl<AppStorage>().getValue<int>(
-        HiveBox.foldersSortKey,
-        defaultValue: 0,
-      );
+    if (AppScope.maybe<AppPreferences>(context) != null) {
+      final sortIdx = AppScope.require<AppPreferences>(context)
+          .getOrDefault<int>(PreferenceKey.foldersSort, 0);
       if (sortIdx >= 0 && sortIdx < _FolderSort.values.length) {
         _sort = _FolderSort.values[sortIdx];
       }
@@ -138,9 +137,10 @@ class _FoldersViewState extends State<FoldersView>
       ],
       onSelected: (value) {
         setState(() => _sort = value);
-        if (sl.isRegistered<AppStorage>()) {
+        if (AppScope.maybe<AppPreferences>(context) != null) {
           unawaited(
-            sl<AppStorage>().setValue(HiveBox.foldersSortKey, value.index),
+            AppScope.require<AppPreferences>(context)
+                .set(PreferenceKey.foldersSort, value.index),
           );
         }
       },
@@ -157,7 +157,7 @@ class _FoldersViewState extends State<FoldersView>
           prev.songs != curr.songs || prev.isLoading != curr.isLoading,
       builder: (context, state) {
         if (state.isLoading && state.songs.isEmpty) {
-          return const Center(child: CircularProgressIndicator());
+          return const AppLoadingView();
         }
 
         final l10n = AppLocalizations.of(context);
@@ -216,19 +216,25 @@ class _FoldersViewState extends State<FoldersView>
                 ),
               ),
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                  AppSpacing.md,
+                  AppSpacing.lg,
+                ),
                 sliver: SliverList.separated(
                   itemCount: folders.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(height: AppSpacing.smLg),
                   itemBuilder: (context, index) {
                     final folder = folders[index];
                     final songCountText =
                         '${folder.songs.length} ${l10n.tr(folder.songs.length == 1 ? 'songSingular' : 'songPlural')}';
                     return Material(
                       color: ThemeColors.surfaceSubtle(context),
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(AppRadius.soft),
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(AppRadius.soft),
                         onTap: () => Navigator.of(
                           context,
                         ).pushNamed(AppRouter.folderRoute, arguments: folder),
@@ -240,17 +246,17 @@ class _FoldersViewState extends State<FoldersView>
                         ),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
+                            horizontal: AppSpacing.smMd,
+                            vertical: AppSpacing.sm,
                           ),
                           child: Row(
                             children: [
                               Icon(
                                 Icons.folder_outlined,
-                                size: 28,
+                                size: AppSizing.size28,
                                 color: colorScheme.primary,
                               ),
-                              const SizedBox(width: 14),
+                              const SizedBox(width: AppSpacing.mdSm),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -260,18 +266,18 @@ class _FoldersViewState extends State<FoldersView>
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        fontSize: 15,
+                                        fontSize: AppSizing.font16,
                                         fontWeight: FontWeight.w600,
                                         color: colorScheme.onSurface,
                                       ),
                                     ),
-                                    const SizedBox(height: 2),
+                                    const SizedBox(height: AppSpacing.xxs),
                                     Text(
                                       '$songCountText • ${_formatFolderPath(folder.path, l10n)}',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        fontSize: 12,
+                                        fontSize: AppSizing.font12,
                                         color: colorScheme.onSurface.withValues(
                                           alpha: 0.58,
                                         ),
@@ -280,10 +286,10 @@ class _FoldersViewState extends State<FoldersView>
                                   ],
                                 ),
                               ),
-                              const SizedBox(width: 8),
+                              const SizedBox(width: AppSpacing.sm),
                               QuickPlayButton(
                                 iconSize: 18,
-                                padding: const EdgeInsets.all(6),
+                                padding: const EdgeInsets.all(AppSpacing.xsSm),
                                 onTap: () => playCollection(
                                   context,
                                   () async => folder.songs,

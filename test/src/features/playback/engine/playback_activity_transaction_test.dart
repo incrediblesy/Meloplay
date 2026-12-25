@@ -89,4 +89,78 @@ void main() {
       expect(transaction.hasReceipt('activity-0'), isFalse);
     },
   );
+
+  test(
+    'corrupt spool entries are discarded without blocking valid replay',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('spool_corrupt');
+      addTearDown(() => directory.delete(recursive: true));
+      final folder = Directory('${directory.path}/pending_playback');
+      await folder.create(recursive: true);
+      await File('${folder.path}/broken.json').writeAsString('{not json');
+      final spool = PlaybackActivitySpool(directory: () async => directory);
+      await spool.save(
+        PlaybackActivity(
+          id: 'valid',
+          songId: '1',
+          seconds: 4,
+          plays: 1,
+          now: DateTime(2026, 12, 10),
+        ),
+      );
+      final replayed = <String>[];
+      await spool.replay(({
+        required activityId,
+        required songId,
+        required addedSeconds,
+        required addedPlays,
+        required now,
+      }) async {
+        replayed.add(activityId);
+      });
+      expect(replayed, ['valid']);
+      expect(folder.listSync().whereType<File>(), isEmpty);
+    },
+  );
+
+  test('spool persistence failures keep the entry for retry', () async {
+    final directory = await Directory.systemTemp.createTemp('spool_retry');
+    addTearDown(() => directory.delete(recursive: true));
+    final spool = PlaybackActivitySpool(directory: () async => directory);
+    await spool.save(
+      PlaybackActivity(
+        id: 'retry',
+        songId: '2',
+        seconds: 3,
+        plays: 1,
+        now: DateTime(2026, 12, 10),
+      ),
+    );
+    await expectLater(
+      spool.replay(({
+        required activityId,
+        required songId,
+        required addedSeconds,
+        required addedPlays,
+        required now,
+      }) async {
+        throw StateError('persistence failed');
+      }),
+      throwsStateError,
+    );
+    final folder = Directory('${directory.path}/pending_playback');
+    expect(folder.listSync().whereType<File>(), hasLength(1));
+    var replayed = 0;
+    await spool.replay(({
+      required activityId,
+      required songId,
+      required addedSeconds,
+      required addedPlays,
+      required now,
+    }) async {
+      replayed++;
+    });
+    expect(replayed, 1);
+    expect(folder.listSync().whereType<File>(), isEmpty);
+  });
 }

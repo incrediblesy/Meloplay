@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 
 /// Shared 50dp top header for primary navigation tabs (`Home`, `Library`,
 /// `Playlists`, `Search`) matching [AppBarTheme.toolbarHeight].
@@ -30,7 +31,12 @@ class PrimaryTabHeader extends StatelessWidget {
     return SizedBox(
       height: headerHeight,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 0, hasTrailing ? 4 : 16, 0),
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          0,
+          hasTrailing ? AppSpacing.xs : AppSpacing.md,
+          0,
+        ),
         child: Row(
           children: [
             Expanded(

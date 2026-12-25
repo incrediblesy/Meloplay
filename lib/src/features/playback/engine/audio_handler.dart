@@ -6,7 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:meloplay/src/features/playback/engine/playback_constants.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
-import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
+import 'package:meloplay/src/shared/media/artwork/artwork_memory_cache.dart';
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
+import 'package:meloplay/src/core/constants/artwork_sizes.dart';
 
 /// Bridges [AudioPlayer] playback state and media controls with [AudioService]
 /// for Android notification and lock-screen controls.
@@ -27,6 +29,7 @@ class MeloplayAudioHandler extends BaseAudioHandler
   final bool Function(String songId)? isFavorite;
   final Future<void> Function(LoopMode mode)? onSetLoopMode;
   final Future<void> Function(bool enabled)? onSetShuffleMode;
+  final String Function(String key)? translate;
   static const int _maxCachedNotifArtFiles = 20;
   String? _lastWidgetFingerprint;
   StreamSubscription<PlaybackEvent>? _playbackEventSub;
@@ -48,6 +51,7 @@ class MeloplayAudioHandler extends BaseAudioHandler
     this.isFavorite,
     this.onSetLoopMode,
     this.onSetShuffleMode,
+    this.translate,
   }) {
     _playbackEventSub = _player.playbackEventStream.listen(_broadcastState);
     _playingSub = _player.playingStream.listen((_) {
@@ -69,6 +73,12 @@ class MeloplayAudioHandler extends BaseAudioHandler
   void _syncMediaItemDuration(Duration? resolvedDuration) {
     if (resolvedDuration == null || resolvedDuration <= Duration.zero) return;
     final current = mediaItem.value;
+    final playerItem = _player.sequenceState.currentSource?.tag;
+    if (playerItem is MediaItem &&
+        current != null &&
+        playerItem.id != current.id) {
+      return;
+    }
     if (current != null && current.duration != resolvedDuration) {
       mediaItem.add(current.copyWith(duration: resolvedDuration));
     }
@@ -103,7 +113,7 @@ class MeloplayAudioHandler extends BaseAudioHandler
       } else {
         unawaited(_resolveNotificationArtUri(item));
       }
-    } else if (currentQueue.isEmpty) {
+    } else {
       mediaItem.add(null);
       _broadcastState(_player.playbackEvent);
       _syncHomeWidget();
@@ -151,7 +161,7 @@ class MeloplayAudioHandler extends BaseAudioHandler
         final bytes = await ArtworkMemoryCache.load(
           id: songId,
           type: ArtworkKind.audio,
-          size: 512,
+          size: ArtworkSizes.notificationArt,
         );
         if (bytes != null && bytes.isNotEmpty) {
           await file.writeAsBytes(bytes, flush: true);
@@ -183,7 +193,9 @@ class MeloplayAudioHandler extends BaseAudioHandler
             androidIcon: shuffled
                 ? 'drawable/ic_shuffle_on'
                 : 'drawable/ic_shuffle_off',
-            label: shuffled ? 'Shuffle On' : 'Shuffle Off',
+            label:
+                translate?.call(shuffled ? 'shuffleOn' : 'shuffleOff') ??
+                (shuffled ? 'Shuffle On' : 'Shuffle Off'),
             name: 'toggle_shuffle',
           ),
           MediaControl.skipToPrevious,
@@ -193,7 +205,9 @@ class MeloplayAudioHandler extends BaseAudioHandler
             androidIcon: liked
                 ? 'drawable/ic_favorite'
                 : 'drawable/ic_favorite_border',
-            label: liked ? 'Unlike' : 'Like',
+            label:
+                translate?.call(liked ? 'unlike' : 'like') ??
+                (liked ? 'Unlike' : 'Like'),
             name: 'toggle_favorite',
           ),
         ],
@@ -269,9 +283,25 @@ class MeloplayAudioHandler extends BaseAudioHandler
         try {
           await file.delete();
           deleted++;
-        } catch (_) {}
+        } catch (error, stack) {
+          unawaited(
+            ErrorLogger.instance.recordError(
+              error,
+              stack,
+              context: 'NotificationArtCleanup',
+            ),
+          );
+        }
       }
-    } catch (_) {}
+    } catch (error, stack) {
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'NotificationArtPrune',
+        ),
+      );
+    }
   }
 
   @override

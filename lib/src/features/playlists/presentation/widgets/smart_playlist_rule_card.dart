@@ -154,12 +154,12 @@ class SmartPlaylistRuleCard extends StatelessWidget {
                   children: [
                     Expanded(child: selectors),
                     if (onRemove != null) ...[
-                      const SizedBox(width: 4),
+                      const SizedBox(width: AppSpacing.xs),
                       IconButton(
                         onPressed: onRemove,
                         icon: Icon(
                           Icons.close_rounded,
-                          size: 18,
+                          size: AppSizing.size18,
                           color: ThemeColors.onSurfaceMuted(context),
                         ),
                         tooltip: l10n.tr('delete'),
@@ -189,7 +189,7 @@ class SmartPlaylistRuleCard extends StatelessWidget {
                       ? l10n.tr('ruleValueHintNumber')
                       : l10n.tr('ruleValueHintText'),
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(AppRadius.artwork),
                     borderSide: BorderSide.none,
                   ),
                 ),
@@ -228,10 +228,13 @@ class _RuleSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     constraints: const BoxConstraints(minHeight: 48),
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppSpacing.smLg,
+      vertical: AppSpacing.sm,
+    ),
     decoration: BoxDecoration(
       color: background,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(AppRadius.artwork),
     ),
     child: Row(
       children: [
@@ -241,13 +244,17 @@ class _RuleSelector extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: AppSizing.font13,
               fontWeight: FontWeight.w600,
               color: foreground,
             ),
           ),
         ),
-        Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: foreground),
+        Icon(
+          Icons.keyboard_arrow_down_rounded,
+          size: AppSizing.size18,
+          color: foreground,
+        ),
       ],
     ),
   );

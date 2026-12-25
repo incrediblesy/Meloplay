@@ -8,8 +8,9 @@ import 'package:meloplay/src/features/playlists/data/storage/playlist_cover_stor
 import 'package:meloplay/src/core/storage/storage_mutation_coordinator.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
 import 'package:meloplay/src/features/playlists/data/models/smart_playlist.dart';
+import 'package:meloplay/src/features/playlists/data/pinned_playlist_reader.dart';
 
-class PlaylistDB {
+class PlaylistDB implements PinnedPlaylistReader {
   Box<dynamic>? _playlistsBox;
   Box<dynamic>? _playlistSongsBox;
   Future<List<SongModel>> Function() _querySongs = () =>
@@ -72,6 +73,16 @@ class PlaylistDB {
     return _playlistSongsBox!;
   }
 
+  static const int maxPlaylistNameLength = 4096;
+  static const int maxPlaylistDescriptionLength = 65536;
+
+  static void _validateMetadata(String name, String description) {
+    if (name.length > maxPlaylistNameLength ||
+        description.length > maxPlaylistDescriptionLength) {
+      throw ArgumentError('Playlist metadata exceeds backup limits');
+    }
+  }
+
   Future<int> _getNextIdUnlocked() async {
     final counter =
         (_playlistsBoxInstance.get(HiveBox.counterKey) as num?)?.toInt() ?? 0;
@@ -103,6 +114,7 @@ class PlaylistDB {
 
   Future<List<Playlist>> getPlaylists() => _queries.getPlaylists();
 
+  @override
   Future<List<Playlist>> getPinnedPlaylists() => _queries.getPinnedPlaylists();
 
   Future<int> createPlaylist(String name) => createPlaylistWithMetadata(name);
@@ -130,6 +142,7 @@ class PlaylistDB {
     bool isPinned = false,
     int pinOrder = 0,
   }) async {
+    _validateMetadata(name, description);
     final id = await _getNextIdUnlocked();
     await _playlistsBoxInstance.put(id, {
       'name': name,
@@ -171,6 +184,7 @@ class PlaylistDB {
     if (!definition.isValidDefinition) {
       throw ArgumentError('Invalid smart playlist definition');
     }
+    _validateMetadata(name, description);
     final id = await _getNextIdUnlocked();
     await _playlistsBoxInstance.put(id, {
       'name': name,
@@ -198,33 +212,35 @@ class PlaylistDB {
     bool clearCover = false,
     SmartPlaylistDefinition? smartDefinition,
   }) => _resolvedCoordinator.runExclusive(() async {
+    _validateMetadata(name ?? '', description ?? '');
     final raw = _playlistsBoxInstance.get(id);
-    if (raw is Map) {
-      final data = Map<String, dynamic>.from(raw);
-      final oldCover = data['coverPath'] as String?;
-      if (name != null) data['name'] = name;
-      if (description != null) data['description'] = description;
-      if (clearCover) {
-        data.remove('coverPath');
-      } else if (coverPath != null) {
-        data['coverPath'] = coverPath;
+    if (raw is! Map) {
+      throw StateError('Playlist not found');
+    }
+    final data = Map<String, dynamic>.from(raw);
+    final oldCover = data['coverPath'] as String?;
+    if (name != null) data['name'] = name;
+    if (description != null) data['description'] = description;
+    if (clearCover) {
+      data.remove('coverPath');
+    } else if (coverPath != null) {
+      data['coverPath'] = coverPath;
+    }
+    if (smartDefinition != null) {
+      if (!smartDefinition.isValidDefinition) {
+        throw ArgumentError('Invalid smart playlist definition');
       }
-      if (smartDefinition != null) {
-        if (!smartDefinition.isValidDefinition) {
-          throw ArgumentError('Invalid smart playlist definition');
-        }
-        data['isSmart'] = true;
-        data['smartDefinition'] = smartDefinition.toJson();
-      }
-      await _playlistsBoxInstance.put(id, data);
-      if (oldCover != null &&
-          (clearCover || (coverPath != null && coverPath != oldCover))) {
-        final all = await getPlaylists();
-        await PlaylistCoverStorage.deleteIfUnreferenced(
-          oldCover,
-          activeCoverPaths: all.map((p) => p.coverPath),
-        );
-      }
+      data['isSmart'] = true;
+      data['smartDefinition'] = smartDefinition.toJson();
+    }
+    await _playlistsBoxInstance.put(id, data);
+    if (oldCover != null &&
+        (clearCover || (coverPath != null && coverPath != oldCover))) {
+      final all = await getPlaylists();
+      await PlaylistCoverStorage.deleteIfUnreferenced(
+        oldCover,
+        activeCoverPaths: all.map((p) => p.coverPath),
+      );
     }
   });
 

@@ -10,11 +10,17 @@ class FavoriteTracks {
   final AppStorage _storage;
   final MediaLibrary _library;
 
-  List<String> readIds() =>
-      (_storage.getNullable<List<dynamic>>(HiveBox.favoriteSongsKey) ??
-              const [])
-          .map((id) => id.toString())
-          .toList();
+  List<String> readIds() {
+    final seen = <String>{};
+    final ids = <String>[];
+    for (final raw
+        in _storage.getNullable<List<dynamic>>(HiveBox.favoriteSongsKey) ??
+            const <dynamic>[]) {
+      final id = raw.toString();
+      if (seen.add(id)) ids.add(id);
+    }
+    return ids;
+  }
 
   Future<void> save(List<String> ids) =>
       _storage.setValue(HiveBox.favoriteSongsKey, ids);

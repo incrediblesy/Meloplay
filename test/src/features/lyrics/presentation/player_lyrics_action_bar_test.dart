@@ -126,4 +126,45 @@ void main() {
       expect(find.text('Attach / Paste .lrc'), findsOneWidget);
     },
   );
+
+  testWidgets('narrow width keeps badge and offset controls overflow-free', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [AppLocalizations.delegate],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: SizedBox(
+            width: 320,
+            child: PlayerLyricsActionBar(
+              sourceType: LyricsSourceType.embedded,
+              policy: OnlineLyricsPolicy.automatic,
+              hasLyrics: true,
+              centered: false,
+              offsetMs: 500,
+              offsetLabel: '+0.5s',
+              badge: 'Embedded ? Synced lyrics',
+              onNudgeOffset: (_) {},
+              onCycleFontScale: () {},
+              onToggleAlignment: () {},
+              onShare: () {},
+              onResetOverride: () {},
+              onSearchOnline: () {},
+              onEdit: () {},
+              showOffsetControls: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('-0.5s'), findsOneWidget);
+    expect(find.byTooltip('Options'), findsOneWidget);
+  });
 }

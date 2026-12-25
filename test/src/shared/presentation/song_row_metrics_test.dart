@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/shared/presentation/layout/song_row_metrics.dart';
+import 'package:meloplay/src/app/widgets/layout/song_row_metrics.dart';
 
 void main() {
   testWidgets(

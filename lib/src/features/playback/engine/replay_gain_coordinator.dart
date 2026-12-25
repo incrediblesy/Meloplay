@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 import 'package:meloplay/src/features/metadata/data/audio_metadata_reader.dart';
 import 'package:meloplay/src/features/metadata/data/metadata_models.dart';
 import 'package:meloplay/src/features/playback/engine/replay_gain_metadata_cache.dart';
@@ -71,21 +72,36 @@ class ReplayGainCoordinator {
     ReplayGainMode mode,
     int epoch,
   ) async {
-    final cacheKey = await _cache.keyForPath(track.path);
-    if (epoch != _epoch) return;
-
-    final cached = _cache.get(cacheKey);
-    final ReplayGainTags? tags;
-    if (cached.found) {
-      tags = cached.tags;
-    } else {
-      tags = await _readTags(track.path);
+    try {
+      final cacheKey = await _cache.keyForPath(track.path);
       if (epoch != _epoch) return;
-      _cache.put(cacheKey, tags);
-    }
 
-    if (epoch != _epoch || _currentTrack()?.id != track.id) return;
-    _setScale(ReplayGainTags.computeScale(tags, mode));
+      final cached = _cache.get(cacheKey);
+      final ReplayGainTags? tags;
+      if (cached.found) {
+        tags = cached.tags;
+      } else {
+        tags = await _readTags(track.path);
+        if (epoch != _epoch) return;
+        _cache.put(cacheKey, tags);
+      }
+
+      final current = _currentTrack();
+      if (epoch != _epoch ||
+          current?.id != track.id ||
+          current?.path != track.path) {
+        return;
+      }
+      _setScale(ReplayGainTags.computeScale(tags, mode));
+    } catch (error, stack) {
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'ReplayGainResolve',
+        ),
+      );
+    }
   }
 
   void _setScale(double value) {

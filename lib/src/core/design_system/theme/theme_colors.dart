@@ -64,4 +64,11 @@ class ThemeColors {
 
   static Color dividerSubtle(BuildContext context) =>
       _ext(context).dividerSubtle;
+
+  static Color inputFill(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.black.withValues(alpha: 0.05);
+  }
 }

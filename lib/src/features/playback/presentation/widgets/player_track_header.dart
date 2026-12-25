@@ -7,8 +7,7 @@ import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/app/navigation/app_router.dart';
 import 'package:meloplay/src/core/design_system/widgets/marquee_text.dart';
 import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
-import 'package:meloplay/src/features/playlists/bloc/song/song_bloc.dart';
-import 'package:meloplay/src/shared/presentation/player/buttons/animated_favorite_button.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 
 void openArtistFromPlayer(
   BuildContext context,
@@ -65,21 +64,24 @@ class PlayerTrackHeader extends StatelessWidget {
         MarqueeText(
           mediaItem.title,
           style: TextStyle(
-            fontSize: 25,
-            height: 1.2,
+            fontSize: AppSizing.font24,
+            height: AppSizing.lineHeightTight,
             fontWeight: FontWeight.w700,
             letterSpacing: -0.4,
             color: colorScheme.onSurface,
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: AppSpacing.xxs),
         GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => openArtistFromPlayer(context, mediaItem, songModel),
           child: MarqueeText(
-            songModel?.artist ?? mediaItem.artist ?? l10n.tr('unknownArtist'),
+            l10n.mediaLabel(
+              songModel?.artist ?? mediaItem.artist,
+              fallback: l10n.tr('unknownArtist'),
+            ),
             style: TextStyle(
-              fontSize: 16,
+              fontSize: AppSizing.font16,
               fontWeight: FontWeight.w500,
               color: colorScheme.onSurfaceVariant,
             ),
@@ -87,21 +89,6 @@ class PlayerTrackHeader extends StatelessWidget {
         ),
       ],
     );
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(child: metadata),
-        const SizedBox(width: 8),
-        StreamBuilder<Set<String>>(
-          stream: context.read<SongBloc>().favoritesStream,
-          builder: (context, _) => BlocBuilder<SongBloc, SongState>(
-            builder: (context, state) => AnimatedFavoriteButton(
-              isFavorite: context.read<SongBloc>().isFavorite(mediaItem.id),
-              mediaItem: mediaItem,
-            ),
-          ),
-        ),
-      ],
-    );
+    return SizedBox(width: double.infinity, child: metadata);
   }
 }

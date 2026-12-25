@@ -21,6 +21,7 @@ import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.d
 import 'package:meloplay/src/features/listening_history/bloc/recents/recents_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/song/song_bloc.dart';
 import 'package:meloplay/src/features/library/data/repositories/song_repository.dart';
+import 'package:meloplay/src/shared/media/artwork/artwork_memory_cache.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/shared/media/library/media_library_index.dart';
 
@@ -31,6 +32,7 @@ void initStorage({
   required PlaylistDB playlistDb,
   PlaybackActivitySpool? activitySpool,
 }) {
+  ArtworkMemoryCache.defaultMediaLibrary = () => sl<MediaLibrary>();
   if (sl.isRegistered<AppStorage>()) return;
 
   /// -----------------------
@@ -135,8 +137,12 @@ void init({required AppStorage storage, required PlaylistDB playlistDb}) {
   /// -----------------------
 
   sl.registerLazySingleton(
-    () =>
-        LibraryRepository(audioQuery: sl(), storage: sl(), libraryIndex: sl()),
+    () => LibraryRepository(
+      audioQuery: sl(),
+      storage: sl(),
+      libraryIndex: sl(),
+      coordinator: sl(),
+    ),
   );
   sl.registerLazySingleton(
     () => SongRepository(

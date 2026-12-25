@@ -22,6 +22,7 @@ import com.ryanheise.audioservice.MediaButtonReceiver
 import com.sy.meloplay.MainActivity
 import com.sy.meloplay.R
 import java.io.File
+import java.util.concurrent.Executors
 
 class MeloplayAppWidgetProvider : AppWidgetProvider() {
 
@@ -30,8 +31,19 @@ class MeloplayAppWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
-        for (appWidgetId in appWidgetIds) {
-            updateWidget(context, appWidgetManager, appWidgetId)
+        val pendingResult = goAsync()
+        val appContext = context.applicationContext
+        val widgetIds = appWidgetIds.copyOf()
+        widgetExecutor.execute {
+            try {
+                val manager = AppWidgetManager.getInstance(appContext)
+                for (appWidgetId in widgetIds) {
+                    updateWidget(appContext, manager, appWidgetId)
+                }
+            } catch (_: Exception) {
+            } finally {
+                pendingResult.finish()
+            }
         }
     }
 
@@ -43,10 +55,36 @@ class MeloplayAppWidgetProvider : AppWidgetProvider() {
         private const val KEY_ART_PATH = "art_path"
         private const val KEY_HAS_MEDIA = "has_media"
 
+        private val widgetExecutor = Executors.newSingleThreadExecutor()
+        private val artworkCacheLock = Any()
         private var cachedArtKey: String? = null
         private var cachedRoundedBitmap: Bitmap? = null
 
         fun updateFromFlutter(
+            context: Context,
+            title: String,
+            artist: String,
+            isPlaying: Boolean,
+            artPath: String?,
+            hasMedia: Boolean,
+        ) {
+            val appContext = context.applicationContext
+            widgetExecutor.execute {
+                try {
+                    updateFromFlutterInternal(
+                        appContext,
+                        title,
+                        artist,
+                        isPlaying,
+                        artPath,
+                        hasMedia,
+                    )
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        private fun updateFromFlutterInternal(
             context: Context,
             title: String,
             artist: String,
@@ -180,9 +218,11 @@ class MeloplayAppWidgetProvider : AppWidgetProvider() {
             if (!file.exists()) return null
 
             val key = "${file.absolutePath}:${file.lastModified()}"
-            val existing = cachedRoundedBitmap
-            if (cachedArtKey == key && existing != null && !existing.isRecycled) {
-                return existing
+            synchronized(artworkCacheLock) {
+                val existing = cachedRoundedBitmap
+                if (cachedArtKey == key && existing != null && !existing.isRecycled) {
+                    return existing
+                }
             }
 
             return try {
@@ -196,10 +236,19 @@ class MeloplayAppWidgetProvider : AppWidgetProvider() {
                 ) ?: return null
 
                 val targetSize = 180
-                val rounded = createRoundedCenterCrop(raw, targetSize, 36f)
-                if (raw !== rounded) raw.recycle()
-                cachedArtKey = key
-                cachedRoundedBitmap = rounded
+                val rounded = try {
+                    createRoundedCenterCrop(raw, targetSize, 36f)
+                } finally {
+                    if (!raw.isRecycled) raw.recycle()
+                }
+                synchronized(artworkCacheLock) {
+                    val previous = cachedRoundedBitmap
+                    cachedArtKey = key
+                    cachedRoundedBitmap = rounded
+                    if (previous != null && previous !== rounded && !previous.isRecycled) {
+                        previous.recycle()
+                    }
+                }
                 rounded
             } catch (_: Exception) {
                 null

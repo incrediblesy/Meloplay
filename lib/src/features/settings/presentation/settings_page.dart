@@ -6,7 +6,7 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/shared/presentation/di/app_scope.dart';
 import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
 import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
@@ -17,7 +17,7 @@ import 'package:meloplay/src/shared/presentation/sheets/app_update_sheet.dart';
 import 'package:meloplay/src/features/settings/bloc/locale/locale_cubit.dart';
 import 'package:meloplay/src/features/appearance/bloc/theme/theme_bloc.dart';
 import 'package:meloplay/src/features/settings/presentation/widgets/error_logs_sheet.dart';
-import 'package:meloplay/src/features/backup/presentation/restore_backup_sheet.dart';
+import 'package:meloplay/src/app/widgets/sheets/restore_backup_sheet.dart';
 import 'package:meloplay/src/features/settings/presentation/widgets/settings_content.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -71,7 +71,15 @@ class _SettingsPageState extends State<SettingsPage>
     try {
       final granted = await Permission.ignoreBatteryOptimizations.isGranted;
       if (mounted) setState(() => _ignoringBatteryOptimizations = granted);
-    } catch (_) {}
+    } catch (error, stack) {
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'BatteryOptimizationStatus',
+        ),
+      );
+    }
   }
 
   Future<void> _requestBackgroundPlayback() async {
@@ -91,8 +99,14 @@ class _SettingsPageState extends State<SettingsPage>
   }
 
   Future<void> _loadPackageInfo() async {
-    final info = await PackageInfo.fromPlatform();
-    if (mounted) setState(() => _packageInfo = info);
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (mounted) setState(() => _packageInfo = info);
+    } catch (error, stack) {
+      unawaited(
+        ErrorLogger.instance.recordError(error, stack, context: 'PackageInfo'),
+      );
+    }
   }
 
   Future<void> _launchUrl(String url) async {
@@ -144,7 +158,15 @@ class _SettingsPageState extends State<SettingsPage>
         final android = await DeviceInfoPlugin().androidInfo;
         deviceDetails =
             '${android.manufacturer} ${android.model} (Android ${android.version.release}, SDK ${android.version.sdkInt})';
-      } catch (_) {}
+      } catch (error, stack) {
+        unawaited(
+          ErrorLogger.instance.recordError(
+            error,
+            stack,
+            context: 'BugReportDeviceInfo',
+          ),
+        );
+      }
     }
 
     final body =
@@ -163,10 +185,12 @@ class _SettingsPageState extends State<SettingsPage>
 
   Future<void> _shareApp() async {
     try {
+      final l10n = AppLocalizations.of(context);
       await SharePlus.instance.share(
         ShareParams(
-          text: 'Check out Meloplay Music Player!\nhttps://github.com/incrediblesy/Meloplay/releases',
-          subject: 'Meloplay Music Player',
+          text:
+              '${l10n.tr('shareMeloplay')} — Meloplay\nhttps://github.com/incrediblesy/Meloplay/releases',
+          subject: 'Meloplay',
         ),
       );
     } catch (_) {
@@ -184,7 +208,7 @@ class _SettingsPageState extends State<SettingsPage>
     if (_isExportingBackup) return;
     setState(() => _isExportingBackup = true);
     try {
-      final backupService = sl<BackupService>();
+      final backupService = AppScope.require<BackupService>(context);
       final file = await backupService.writeBackupTempFile();
       await SharePlus.instance.share(
         ShareParams(files: [XFile(file.path)], subject: 'meloplay_backup.json'),

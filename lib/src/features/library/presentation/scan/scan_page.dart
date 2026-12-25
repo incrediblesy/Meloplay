@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
+
 import 'package:meloplay/src/features/library/presentation/scan/scan_sections.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/shared/presentation/di/app_scope.dart';
 import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/design_system/widgets/themed_scaffold.dart';
@@ -12,8 +14,9 @@ import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 import 'package:meloplay/src/features/library/bloc/scan/scan_cubit.dart';
 import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
-import 'package:meloplay/src/features/library/data/repositories/library_repository.dart';
+import 'package:meloplay/src/features/library/data/library_catalog.dart';
 import 'package:meloplay/src/features/library/presentation/folders/folders_view.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_state_views.dart';
 
 class ScanPage extends StatefulWidget {
   const ScanPage({super.key});
@@ -62,12 +65,13 @@ class _ScanPageState extends State<ScanPage> {
   }
 
   Future<void> _loadFolders() async {
-    if (!sl.isRegistered<LibraryRepository>()) {
+    if (AppScope.maybe<LibraryCatalog>(context) == null) {
       if (mounted) setState(() => _loadingFolders = false);
       return;
     }
     try {
-      final songs = await sl<LibraryRepository>().getAllSongsUnfiltered();
+      final songs = await AppScope.require<LibraryCatalog>(context)
+          .getAllSongsUnfiltered();
       final folders = groupSongsByFolder(songs);
       if (!mounted) return;
       setState(() {
@@ -89,30 +93,66 @@ class _ScanPageState extends State<ScanPage> {
   }
 
   Future<void> _setDuration(int value) async {
+    final previous = _durationValue;
     setState(() => _durationValue = value);
-    await context.read<ScanCubit>().setDuration(value);
-    if (!mounted) return;
-    _refreshLibrary();
+    try {
+      await context.read<ScanCubit>().setDuration(value);
+      if (!mounted) return;
+      _refreshLibrary();
+    } catch (error, stack) {
+      if (mounted) setState(() => _durationValue = previous);
+      unawaited(
+        ErrorLogger.instance.recordError(error, stack, context: 'ScanDuration'),
+      );
+    }
   }
 
   Future<void> _setSize(int value) async {
+    final previous = _sizeValue;
     setState(() => _sizeValue = value);
-    await context.read<ScanCubit>().setSize(value);
-    if (!mounted) return;
-    _refreshLibrary();
+    try {
+      await context.read<ScanCubit>().setSize(value);
+      if (!mounted) return;
+      _refreshLibrary();
+    } catch (error, stack) {
+      if (mounted) setState(() => _sizeValue = previous);
+      unawaited(
+        ErrorLogger.instance.recordError(error, stack, context: 'ScanSize'),
+      );
+    }
   }
 
   Future<void> _toggleFolder(String folderPath) async {
+    final wasExcluded = _excludedFolders.contains(folderPath);
     setState(() {
-      if (_excludedFolders.contains(folderPath)) {
+      if (wasExcluded) {
         _excludedFolders.remove(folderPath);
       } else {
         _excludedFolders.add(folderPath);
       }
     });
-    await context.read<ScanCubit>().toggleFolderExcluded(folderPath);
-    if (!mounted) return;
-    _refreshLibrary();
+    try {
+      await context.read<ScanCubit>().toggleFolderExcluded(folderPath);
+      if (!mounted) return;
+      _refreshLibrary();
+    } catch (error, stack) {
+      if (mounted) {
+        setState(() {
+          if (wasExcluded) {
+            _excludedFolders.add(folderPath);
+          } else {
+            _excludedFolders.remove(folderPath);
+          }
+        });
+      }
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'ScanExcludedFolder',
+        ),
+      );
+    }
   }
 
   /// Counts tracks included after the current duration, size, and folder
@@ -168,14 +208,33 @@ class _ScanPageState extends State<ScanPage> {
       _excludedFolders.clear();
     });
     final cubit = context.read<ScanCubit>();
-    await Future.wait([
-      cubit.setDuration(0),
-      cubit.setSize(0),
-      cubit.clearExcludedFolders(),
-    ]);
-    if (!mounted) return;
-    _refreshLibrary();
-    AppSnackBar.show(context, AppLocalizations.of(context).tr('filtersReset'));
+    try {
+      await Future.wait([
+        cubit.setDuration(0),
+        cubit.setSize(0),
+        cubit.clearExcludedFolders(),
+      ]);
+      if (!mounted) return;
+      _refreshLibrary();
+      AppSnackBar.show(
+        context,
+        AppLocalizations.of(context).tr('filtersReset'),
+      );
+    } catch (error, stack) {
+      if (!mounted) return;
+      AppSnackBar.show(
+        context,
+        AppLocalizations.of(context).tr('error'),
+        isError: true,
+      );
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'ScanResetFilters',
+        ),
+      );
+    }
   }
 
   Future<void> _promptCustomDuration() async {
@@ -225,18 +284,23 @@ class _ScanPageState extends State<ScanPage> {
       ],
       body: ListView(
         physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.viewTop,
+          AppSpacing.md,
+          AppSpacing.lgXl,
+        ),
         children: [
           if (!_loadingFolders && _folders.isNotEmpty) ...[
             Builder(
               builder: (context) {
                 final counts = _trackCounts();
                 return Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.only(bottom: AppSpacing.smMd),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
+                      horizontal: AppSpacing.mdSm,
+                      vertical: AppSpacing.smMd,
                     ),
                     decoration: BoxDecoration(
                       color: ThemeColors.surfaceSubtle(context),
@@ -246,10 +310,10 @@ class _ScanPageState extends State<ScanPage> {
                       children: [
                         Icon(
                           Icons.library_music_outlined,
-                          size: 18,
+                          size: AppSizing.size18,
                           color: colorScheme.primary,
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: AppSpacing.smLg),
                         Expanded(
                           child: Text(
                             l10n.tr('scanTrackCounts', {
@@ -257,7 +321,7 @@ class _ScanPageState extends State<ScanPage> {
                               'excluded': counts.excluded,
                             }),
                             style: TextStyle(
-                              fontSize: 13,
+                              fontSize: AppSizing.font13,
                               fontWeight: FontWeight.w600,
                               color: colorScheme.onSurface,
                             ),
@@ -281,7 +345,7 @@ class _ScanPageState extends State<ScanPage> {
                 : '${l10n.tr('custom')} ($_durationValue ${l10n.tr('unitSec')})',
             onCustomTap: () => unawaited(_promptCustomDuration()),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: AppSpacing.lgSm),
           ScanFilterSection(
             title: l10n.tr('minFileSize'),
             subtitle: l10n.tr('minFileSizeSub'),
@@ -293,35 +357,31 @@ class _ScanPageState extends State<ScanPage> {
                 : '${l10n.tr('custom')} ($_sizeValue KB)',
             onCustomTap: () => unawaited(_promptCustomSize()),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: AppSpacing.lgSm),
           ExcludedFoldersSection(
             folders: _folders,
             excludedFolders: _excludedFolders,
             isLoading: _loadingFolders,
             onToggle: (path) => unawaited(_toggleFolder(path)),
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: AppSpacing.lgXl),
           FilledButton.icon(
             onPressed: _isScanning ? null : _scanLibrary,
             icon: _isScanning
-                ? SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: colorScheme.onPrimary,
-                    ),
+                ? AppInlineSpinner(
+                    size: AppSizing.size18,
+                    color: colorScheme.onPrimary,
                   )
-                : const Icon(Icons.radar_rounded, size: 20),
+                : const Icon(Icons.radar_rounded, size: AppSizing.size20),
             label: Text(
               _isScanning
                   ? l10n.tr('scanningLibrary')
                   : l10n.tr('rescanLibrary'),
             ),
             style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(50),
+              minimumSize: const Size.fromHeight(AppSizing.buttonRegular),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(AppRadius.soft),
               ),
             ),
           ),

@@ -1,20 +1,21 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/shared/presentation/di/app_scope.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/features/listening_history/data/listening_stats.dart';
-import 'package:meloplay/src/shared/media/presentation/collections/smart_collection_scaffold.dart';
-import 'package:meloplay/src/shared/media/presentation/songs/song_list_tile.dart';
+import 'package:meloplay/src/app/widgets/collections/smart_collection_scaffold.dart';
+import 'package:meloplay/src/app/widgets/songs/song_list_tile.dart';
 import 'package:meloplay/src/features/listening_history/data/listening_insights.dart';
-import 'package:meloplay/src/features/library/data/repositories/song_repository.dart';
+import 'package:meloplay/src/features/library/data/song_catalog.dart';
 import 'package:meloplay/src/features/listening_history/presentation/widgets/listening_insights_card.dart';
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 
 class MostPlayedPage extends StatefulWidget {
   const MostPlayedPage({super.key, this.repository});
 
-  final SongRepository? repository;
+  final SongCatalog? repository;
 
   @override
   State<MostPlayedPage> createState() => _MostPlayedPageState();
@@ -28,7 +29,8 @@ class _MostPlayedPageState extends State<MostPlayedPage> {
   ListeningStatsPeriod _statsPeriod = ListeningStatsPeriod.week;
   ListeningStatsSummary? _statsSummary;
 
-  SongRepository get _repo => widget.repository ?? sl<SongRepository>();
+  SongCatalog get _repo =>
+      widget.repository ?? AppScope.require<SongCatalog>(context);
 
   @override
   void initState() {
@@ -60,7 +62,14 @@ class _MostPlayedPageState extends State<MostPlayedPage> {
         _statsSummary = stats;
         _isLoading = false;
       });
-    } catch (_) {
+    } catch (error, stack) {
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'MostPlayedPage',
+        ),
+      );
       if (!mounted) return;
       setState(() => _isLoading = false);
     }
@@ -93,8 +102,14 @@ class _MostPlayedPageState extends State<MostPlayedPage> {
               totalPlays: _listedPlays,
               duration: _estimatedTrackTime,
               estimatedTrackTime: true,
-              topArtist: insights.artists.firstOrNull?.artist.artist,
-              topAlbum: insights.albums.firstOrNull?.album.album,
+              topArtist: insights.artists.firstOrNull == null
+                  ? null
+                  : l10n.mediaLabel(
+                      insights.artists.firstOrNull!.artist.artist,
+                    ),
+              topAlbum: insights.albums.firstOrNull == null
+                  ? null
+                  : l10n.mediaLabel(insights.albums.firstOrNull!.album.album),
               periodSummary:
                   _statsSummary != null &&
                       (_statsSummary!.plays > 0 ||

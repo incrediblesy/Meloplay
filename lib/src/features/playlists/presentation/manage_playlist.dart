@@ -5,11 +5,18 @@ import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/design_system/widgets/empty_state_view.dart';
 import 'package:meloplay/src/core/design_system/widgets/themed_scaffold.dart';
 import 'package:meloplay/src/core/design_system/widgets/sheets/app_dialog.dart';
-import 'package:meloplay/src/shared/media/presentation/songs/song_list_tile.dart';
+import 'package:meloplay/src/app/widgets/songs/song_list_tile.dart';
 import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+
+import 'dart:async';
+
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_state_views.dart';
+import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 
 class ManagePlaylist extends StatefulWidget {
   const ManagePlaylist({super.key, required this.playlist});
@@ -73,7 +80,14 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
         ..clear()
         ..addAll(_existingSongIds);
       setState(() => _isLoading = false);
-    } catch (_) {
+    } catch (error, stack) {
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'ManagePlaylistLoad',
+        ),
+      );
       if (!mounted) return;
       setState(() => _isLoading = false);
     }
@@ -84,7 +98,9 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
     final query = _searchQuery.toLowerCase();
     return songs.where((song) {
       return song.title.toLowerCase().contains(query) ||
-          (song.artist ?? 'Unknown').toLowerCase().contains(query);
+          (song.artist ?? AppLocalizations.of(context).tr('unknown'))
+              .toLowerCase()
+              .contains(query);
     }).toList();
   }
 
@@ -129,7 +145,7 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
     }
     AppSnackBar.show(
       context,
-      '${AppLocalizations.of(context).tr('updated')} "${widget.playlist.playlist}"',
+      '${AppLocalizations.of(context).tr('updated')} "${AppLocalizations.of(context).playlistName(widget.playlist.playlist)}"',
     );
     Navigator.of(context).pop();
   }
@@ -137,7 +153,6 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return BlocBuilder<LibraryBloc, LibraryState>(
       builder: (context, homeState) {
@@ -152,10 +167,11 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
             if (_hasUnsavedChanges) _confirmDiscard();
           },
           child: ThemedScaffold(
-            title: widget.playlist.playlist,
+            title: AppLocalizations.of(context)
+                .playlistName(widget.playlist.playlist),
             actions: [
               Padding(
-                padding: const EdgeInsets.only(right: 8),
+                padding: const EdgeInsets.only(right: AppSpacing.sm),
                 child: FilledButton(
                   onPressed: _isLoading || _isSaving || !_hasUnsavedChanges
                       ? null
@@ -163,28 +179,29 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
                   style: FilledButton.styleFrom(
                     visualDensity: VisualDensity.compact,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                     ),
                   ),
                   child: _isSaving
-                      ? SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: colorScheme.onPrimary,
-                          ),
+                      ? AppInlineSpinner(
+                          size: AppSizing.size16,
+                          color: colorScheme.onPrimary,
                         )
                       : Text(AppLocalizations.of(context).tr('save')),
                 ),
               ),
             ],
             body: _isLoading
-                ? const Center(child: CircularProgressIndicator())
+                ? const AppLoadingView()
                 : Column(
                     children: [
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.md,
+                          AppSpacing.viewTop,
+                          AppSpacing.md,
+                          AppSpacing.smLg,
+                        ),
                         child: TextField(
                           controller: _searchController,
                           onChanged: (value) =>
@@ -197,8 +214,10 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
                                 ? IconButton(
                                     icon: const Icon(
                                       Icons.close_rounded,
-                                      size: 18,
+                                      size: AppSizing.size18,
                                     ),
+                                    tooltip: AppLocalizations.of(context)
+                                        .tr('clear'),
                                     onPressed: () {
                                       _searchController.clear();
                                       setState(() => _searchQuery = '');
@@ -206,21 +225,26 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
                                   )
                                 : null,
                             filled: true,
-                            fillColor: isDark
-                                ? Colors.white.withValues(alpha: 0.08)
-                                : Colors.black.withValues(alpha: 0.05),
+                            fillColor: ThemeColors.inputFill(context),
                             border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.card,
+                              ),
                               borderSide: BorderSide.none,
                             ),
                             contentPadding: const EdgeInsets.symmetric(
-                              vertical: 10,
+                              vertical: AppSpacing.smLg,
                             ),
                           ),
                         ),
                       ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.md,
+                          0,
+                          AppSpacing.md,
+                          AppSpacing.xsSm,
+                        ),
                         child: Row(
                           children: [
                             Expanded(
@@ -229,7 +253,7 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 13,
+                                  fontSize: AppSizing.font13,
                                   fontWeight: FontWeight.w600,
                                   color: colorScheme.onSurface.withValues(
                                     alpha: 0.65,
@@ -237,7 +261,7 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: AppSpacing.sm),
                             TextButton(
                               onPressed: () {
                                 setState(() {
@@ -274,7 +298,9 @@ class _ManagePlaylistState extends State<ManagePlaylist> {
                                 keyboardDismissBehavior:
                                     ScrollViewKeyboardDismissBehavior.onDrag,
                                 physics: const BouncingScrollPhysics(),
-                                padding: const EdgeInsets.only(bottom: 24),
+                                padding: const EdgeInsets.only(
+                                  bottom: AppSpacing.lg,
+                                ),
                                 itemCount: filteredSongs.length,
                                 itemBuilder: (context, index) {
                                   final song = filteredSongs[index];

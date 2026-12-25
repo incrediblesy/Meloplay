@@ -21,9 +21,10 @@ class PlaylistsSongsLoaded extends PlaylistsState {
 }
 
 class PlaylistsError extends PlaylistsState {
-  final String message;
+  final String errorKey;
+  final String? message;
 
-  PlaylistsError({required this.message});
+  PlaylistsError({required this.errorKey, this.message});
 }
 
 class PlaylistDeleted extends PlaylistsState {

@@ -7,8 +7,10 @@ import 'package:meloplay/src/features/search/bloc/search_bloc.dart';
 import 'package:meloplay/src/features/search/presentation/widgets/search_history_panel.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
-import 'package:meloplay/src/shared/media/presentation/songs/song_list_tile.dart';
-import 'package:meloplay/src/shared/presentation/layout/song_row_metrics.dart';
+import 'package:meloplay/src/app/widgets/songs/song_list_tile.dart';
+import 'package:meloplay/src/app/widgets/layout/song_row_metrics.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_state_views.dart';
 
 enum SearchFilter { all, songs, albums, artists, genres }
 
@@ -58,21 +60,21 @@ class SearchResultsContent extends StatelessWidget {
       }
       return Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
                 Icons.search_rounded,
-                size: 44,
+                size: AppSizing.size44,
                 color: colorScheme.onSurface.withValues(alpha: 0.25),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.smLg),
               Text(
                 l10n.tr('searchYourLibrary'),
                 style: TextStyle(
-                  fontSize: 14.5,
+                  fontSize: AppSizing.font14,
                   fontWeight: FontWeight.w600,
                   color: colorScheme.onSurface.withValues(alpha: 0.65),
                 ),
@@ -84,7 +86,7 @@ class SearchResultsContent extends StatelessWidget {
     }
 
     if (currentState is SearchLoading && currentState.previousResult == null) {
-      return const Center(child: CircularProgressIndicator());
+      return const AppLoadingView();
     }
 
     if (currentState is SearchError) {
@@ -94,7 +96,7 @@ class SearchResultsContent extends StatelessWidget {
         subtitle: l10n.tr('searchFailed'),
         action: FilledButton.tonalIcon(
           onPressed: () => onRetryQuery(query),
-          icon: const Icon(Icons.refresh_rounded, size: 18),
+          icon: const Icon(Icons.refresh_rounded, size: AppSizing.size18),
           label: Text(l10n.tr('retry')),
         ),
       );
@@ -171,15 +173,16 @@ class SearchResultsContent extends StatelessWidget {
         if (filterChips.length > 2)
           SliverToBoxAdapter(
             child: SizedBox(
-              height: 48,
+              height: AppSizing.size48,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 4,
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.xs,
                 ),
                 itemCount: filterChips.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                separatorBuilder: (_, _) =>
+                    const SizedBox(width: AppSpacing.sm),
                 itemBuilder: (context, index) {
                   final (filter, label) = filterChips[index];
                   final selected = filter == activeFilter;
@@ -193,14 +196,14 @@ class SearchResultsContent extends StatelessWidget {
                         .withValues(alpha: 0.45),
                     side: BorderSide.none,
                     labelStyle: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: AppSizing.font12,
                       fontWeight: FontWeight.w600,
                       color: selected
                           ? colorScheme.onPrimary
                           : colorScheme.onSurface,
                     ),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(AppRadius.soft),
                     ),
                     onSelected: (_) {
                       HapticFeedback.selectionClick();
@@ -283,22 +286,22 @@ class SearchResultsContent extends StatelessWidget {
                 leading: CachedArtwork(
                   id: album.id,
                   type: ArtworkKind.album,
-                  size: 40,
+                  size: AppSizing.size40,
                   decodeSize: 96,
-                  borderRadius: 8,
+                  borderRadius: AppRadius.sm,
                   placeholderIcon: Icons.album_rounded,
                 ),
                 title: Text(
-                  album.album,
+                  l10n.mediaLabel(album.album),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 14),
+                  style: const TextStyle(fontSize: AppSizing.font14),
                 ),
                 subtitle: Text(
-                  album.artist ?? l10n.tr('unknown'),
+                  l10n.mediaLabel(album.artist, fallback: l10n.tr('unknown')),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12),
+                  style: const TextStyle(fontSize: AppSizing.font12),
                 ),
                 onTap: () {
                   onSaveSearchTerm(query);
@@ -320,20 +323,20 @@ class SearchResultsContent extends StatelessWidget {
                 leading: CachedArtwork(
                   id: artist.id,
                   type: ArtworkKind.artist,
-                  size: 40,
+                  size: AppSizing.size40,
                   decodeSize: 96,
-                  borderRadius: 20,
+                  borderRadius: AppRadius.lg,
                   placeholderIcon: Icons.person_rounded,
                 ),
                 title: Text(
-                  artist.artist,
+                  l10n.mediaLabel(artist.artist),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 14),
+                  style: const TextStyle(fontSize: AppSizing.font14),
                 ),
                 subtitle: Text(
                   '${artist.numberOfTracks ?? 0} ${l10n.tr((artist.numberOfTracks ?? 0) == 1 ? 'songSingular' : 'songPlural')}',
-                  style: const TextStyle(fontSize: 12),
+                  style: const TextStyle(fontSize: AppSizing.font12),
                 ),
                 onTap: () {
                   onSaveSearchTerm(query);
@@ -353,13 +356,13 @@ class SearchResultsContent extends StatelessWidget {
               return ListTile(
                 dense: true,
                 leading: CircleAvatar(
-                  radius: 18,
+                  radius: AppSizing.avatarRadiusLg,
                   backgroundColor: colorScheme.secondary.withValues(
                     alpha: 0.15,
                   ),
                   child: Icon(
                     Icons.category_rounded,
-                    size: 18,
+                    size: AppSizing.size18,
                     color: colorScheme.secondary,
                   ),
                 ),
@@ -367,11 +370,11 @@ class SearchResultsContent extends StatelessWidget {
                   genre.genre,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 14),
+                  style: const TextStyle(fontSize: AppSizing.font14),
                 ),
                 subtitle: Text(
                   '${genre.numOfSongs} ${AppLocalizations.of(context).tr(genre.numOfSongs == 1 ? 'songSingular' : 'songPlural')}',
-                  style: const TextStyle(fontSize: 12),
+                  style: const TextStyle(fontSize: AppSizing.font12),
                 ),
                 onTap: () {
                   onSaveSearchTerm(query);
@@ -382,7 +385,7 @@ class SearchResultsContent extends StatelessWidget {
             },
           ),
         ],
-        const SliverToBoxAdapter(child: SizedBox(height: 24)),
+        const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.lg)),
       ],
     );
   }
@@ -395,14 +398,19 @@ class SearchResultsContent extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     return SliverToBoxAdapter(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 12, 4),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.smLg,
+          AppSpacing.smMd,
+          AppSpacing.xs,
+        ),
         child: Row(
           children: [
             Expanded(
               child: Text(
                 title,
                 style: TextStyle(
-                  fontSize: 15,
+                  fontSize: AppSizing.font16,
                   fontWeight: FontWeight.w700,
                   color: Theme.of(context).colorScheme.onSurface,
                 ),

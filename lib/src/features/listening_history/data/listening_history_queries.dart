@@ -1,4 +1,4 @@
-import 'package:meloplay/src/core/services/storage/listening_history_storage.dart';
+import 'package:meloplay/src/features/listening_history/data/listening_history_storage.dart';
 import 'package:meloplay/src/core/storage/app_storage.dart';
 import 'package:meloplay/src/core/storage/hive_box.dart';
 import 'package:meloplay/src/features/listening_history/data/listening_stats.dart';
@@ -25,10 +25,14 @@ class ListeningHistoryQueries {
       HiveBox.playCountsKey,
     );
     if (raw == null) return {};
-    return {
-      for (final entry in raw.entries)
-        entry.key.toString(): (entry.value as num?)?.toInt() ?? 0,
-    };
+    final counts = <String, int>{};
+    for (final entry in raw.entries) {
+      final value = entry.value;
+      if (value is num && value.isFinite && value >= 0) {
+        counts[entry.key.toString()] = value.toInt();
+      }
+    }
+    return counts;
   }
 
   ListeningStatsSummary getListeningStats(

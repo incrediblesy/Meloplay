@@ -2,6 +2,7 @@ package com.sy.meloplay.metadata
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -255,6 +256,172 @@ class Id3TagEditorTest {
         assertEquals(false, writeAttempted)
         assertTrue(backupFile.exists())
         assertTrue(journalFile.exists())
+    }
+
+    @Test
+    fun `recovery journal never overwrites a newer edit that preserves the audio payload`() {
+        val originalAudio = ByteArray(8192) { i -> ((i * 13 + 5) and 0xFF).toByte() }
+        val originalBytes = buildMp3WithId3v2(
+            3,
+            listOf(buildTextFrameV23("TIT2", "Original")),
+            originalAudio,
+        )
+        val newerBytes = buildMp3WithId3v2(
+            3,
+            listOf(buildTextFrameV23("TIT2", "Newer Successful Edit")),
+            originalAudio,
+        )
+        val backupFile = tempFolder.newFile("backup_newer.mp3").apply { writeBytes(originalBytes) }
+        val targetFile = tempFolder.newFile("target_newer.mp3").apply { writeBytes(newerBytes) }
+        val journalFile = File(tempFolder.root, "journal_newer.properties")
+        val originalFingerprint = Mp3TagPatcher.verifyAudioPayload(backupFile)!!
+
+        TagRecoveryJournal.write(
+            journalFile,
+            TagRecoveryJournal.Entry(
+                uriString = "content://media/external/audio/media/77",
+                backupPath = backupFile.absolutePath,
+                backupFullSha256 = Mp3TagPatcher.sha256File(backupFile)!!,
+                stagedFullSha256 = "0000000000000000000000000000000000000000000000000000000000000000",
+                expectedAudioSha256 = originalFingerprint.sha256Hex,
+                expectedAudioLength = originalFingerprint.audioLength,
+            ),
+        )
+
+        var writeAttempted = false
+        val resolved = TagRecoveryJournal.reconcileEntry(
+            journalFile = journalFile,
+            readTargetFullSha256 = { Mp3TagPatcher.sha256File(targetFile) },
+            writeBackupToTarget = { backup ->
+                writeAttempted = true
+                targetFile.writeBytes(backup.readBytes())
+                true
+            },
+            readTargetAudioPayload = { Mp3TagPatcher.verifyAudioPayload(targetFile) },
+        )
+
+        assertTrue(resolved)
+        assertFalse(writeAttempted)
+        assertArrayEquals(newerBytes, targetFile.readBytes())
+        assertFalse(backupFile.exists())
+        assertFalse(journalFile.exists())
+    }
+
+    @Test
+    fun `recovery journal fails closed instead of overwriting unrelated valid audio`() {
+        val originalAudio = ByteArray(8192) { i -> (i and 0xFF).toByte() }
+        val originalBytes = buildMp3WithId3v2(
+            3,
+            listOf(buildTextFrameV23("TIT2", "Original")),
+            originalAudio,
+        )
+        val unrelatedAudio = ByteArray(8192) { i -> ((i + 1) and 0xFF).toByte() }
+        val unrelatedBytes = buildMp3WithId3v2(
+            3,
+            listOf(buildTextFrameV23("TIT2", "Unrelated Track")),
+            unrelatedAudio,
+        )
+        val backupFile = tempFolder.newFile("backup_unrelated.mp3").apply { writeBytes(originalBytes) }
+        val targetFile = tempFolder.newFile("target_unrelated.mp3").apply { writeBytes(unrelatedBytes) }
+        val journalFile = File(tempFolder.root, "journal_unrelated.properties")
+        val originalFingerprint = Mp3TagPatcher.verifyAudioPayload(backupFile)!!
+
+        TagRecoveryJournal.write(
+            journalFile,
+            TagRecoveryJournal.Entry(
+                uriString = "content://media/external/audio/media/78",
+                backupPath = backupFile.absolutePath,
+                backupFullSha256 = Mp3TagPatcher.sha256File(backupFile)!!,
+                stagedFullSha256 = "0000000000000000000000000000000000000000000000000000000000000000",
+                expectedAudioSha256 = originalFingerprint.sha256Hex,
+                expectedAudioLength = originalFingerprint.audioLength,
+            ),
+        )
+
+        var writeAttempted = false
+        val resolved = TagRecoveryJournal.reconcileEntry(
+            journalFile = journalFile,
+            readTargetFullSha256 = { Mp3TagPatcher.sha256File(targetFile) },
+            writeBackupToTarget = { backup ->
+                writeAttempted = true
+                targetFile.writeBytes(backup.readBytes())
+                true
+            },
+            readTargetAudioPayload = { Mp3TagPatcher.verifyAudioPayload(targetFile) },
+        )
+
+        assertFalse(resolved)
+        assertFalse(writeAttempted)
+        assertArrayEquals(unrelatedBytes, targetFile.readBytes())
+        assertTrue(backupFile.exists())
+        assertTrue(journalFile.exists())
+        // Stale temp journal must never remain after atomic write.
+        assertFalse(File(tempFolder.root, journalFile.name + TagRecoveryJournal.TEMP_SUFFIX).exists())
+    }
+
+    @Test
+    fun `recovery journal still restores truncated partial target with audio fingerprint guard`() {
+        val originalAudio = ByteArray(8192) { i -> ((i * 7) and 0xFF).toByte() }
+        val originalBytes = buildMp3WithId3v2(
+            3,
+            listOf(buildTextFrameV23("TIT2", "Partial")),
+            originalAudio,
+        )
+        val backupFile = tempFolder.newFile("backup_partial.mp3").apply { writeBytes(originalBytes) }
+        val targetFile = tempFolder.newFile("target_partial.mp3").apply {
+            writeBytes(originalBytes.copyOfRange(0, 120))
+        }
+        val journalFile = File(tempFolder.root, "journal_partial.properties")
+        val originalFingerprint = Mp3TagPatcher.verifyAudioPayload(backupFile)!!
+
+        TagRecoveryJournal.write(
+            journalFile,
+            TagRecoveryJournal.Entry(
+                uriString = "content://media/external/audio/media/79",
+                backupPath = backupFile.absolutePath,
+                backupFullSha256 = Mp3TagPatcher.sha256File(backupFile)!!,
+                stagedFullSha256 = "0000000000000000000000000000000000000000000000000000000000000000",
+                expectedAudioSha256 = originalFingerprint.sha256Hex,
+                expectedAudioLength = originalFingerprint.audioLength,
+            ),
+        )
+
+        val resolved = TagRecoveryJournal.reconcileEntry(
+            journalFile = journalFile,
+            readTargetFullSha256 = { Mp3TagPatcher.sha256File(targetFile) },
+            writeBackupToTarget = { backup ->
+                targetFile.writeBytes(backup.readBytes())
+                true
+            },
+            readTargetAudioPayload = { Mp3TagPatcher.verifyAudioPayload(targetFile) },
+        )
+
+        assertTrue(resolved)
+        assertArrayEquals(originalBytes, targetFile.readBytes())
+        assertFalse(backupFile.exists())
+        assertFalse(journalFile.exists())
+    }
+
+    @Test
+    fun `recovery journal write is atomic and leaves no temporary file`() {
+        val backupFile = tempFolder.newFile("backup_atomic.mp3").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val journalFile = File(tempFolder.root, "journal_atomic.properties")
+        TagRecoveryJournal.write(
+            journalFile,
+            TagRecoveryJournal.Entry(
+                uriString = "content://media/external/audio/media/80",
+                backupPath = backupFile.absolutePath,
+                backupFullSha256 = "aaaa",
+                stagedFullSha256 = "bbbb",
+                expectedAudioSha256 = "cccc",
+                expectedAudioLength = 3L,
+            ),
+        )
+        val readBack = TagRecoveryJournal.read(journalFile)
+        assertNotNull(readBack)
+        assertEquals("content://media/external/audio/media/80", readBack!!.uriString)
+        assertFalse(File(tempFolder.root, journalFile.name + TagRecoveryJournal.TEMP_SUFFIX).exists())
+        assertEquals(1, TagRecoveryJournal.listJournals(tempFolder.root).size)
     }
 
     private fun buildMp3WithId3v2(

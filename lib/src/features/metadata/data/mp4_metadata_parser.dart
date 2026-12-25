@@ -208,6 +208,15 @@ class Mp4MetadataParser {
     return null;
   }
 
+  static String _decodeUtf16Be(List<int> bytes) {
+    final units = <int>[];
+    for (var i = 0; i + 1 < bytes.length; i += 2) {
+      final unit = (bytes[i] << 8) | bytes[i + 1];
+      if (unit != 0) units.add(unit);
+    }
+    return String.fromCharCodes(units);
+  }
+
   static String? _extractMp4DataText(Uint8List bytes, int start, int end) {
     var pos = start;
     while (pos + 8 <= end) {
@@ -215,10 +224,13 @@ class Mp4MetadataParser {
       if (size < 8 || pos + size > end) break;
       final type = String.fromCharCodes(bytes.sublist(pos + 4, pos + 8));
       if (type == 'data' && size > 16 && size - 16 <= maxLyricsBytes) {
-        return utf8.decode(
-          bytes.sublist(pos + 16, pos + size),
-          allowMalformed: true,
-        );
+        final dataType = _readBigEndianInt(bytes, pos + 8) & 0xFFFFFF;
+        final payload = bytes.sublist(pos + 16, pos + size);
+        if (dataType == 2) {
+          return _decodeUtf16Be(payload);
+        }
+        if (dataType != 0 && dataType != 1) return null;
+        return utf8.decode(payload, allowMalformed: true);
       }
       pos += size;
     }

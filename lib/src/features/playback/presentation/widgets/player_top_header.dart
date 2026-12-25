@@ -8,8 +8,9 @@ import 'package:meloplay/src/app/navigation/app_router.dart';
 import 'package:meloplay/src/core/design_system/widgets/marquee_text.dart';
 import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
 import 'package:meloplay/src/features/playback/presentation/widgets/player_style_sheet.dart';
-import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/shared/presentation/di/app_scope.dart';
 import 'package:meloplay/src/shared/media/library/media_library_index.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 
 void _openAlbumFromPlayer(
   BuildContext context,
@@ -24,8 +25,10 @@ void _openAlbumFromPlayer(
     return;
   }
   HapticFeedback.selectionClick();
-  if (songModel != null && sl.isRegistered<MediaLibraryIndex>()) {
-    final groups = sl<MediaLibraryIndex>().currentSnapshot?.groupedAlbums;
+  if (songModel != null && AppScope.maybe<MediaLibraryIndex>(context) != null) {
+    final groups = AppScope.require<MediaLibraryIndex>(context)
+        .currentSnapshot
+        ?.groupedAlbums;
     if (groups != null) {
       for (final group in groups) {
         if (group.songs.any(
@@ -85,7 +88,9 @@ class PlayerTopHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
-    final fg = overArtwork ? Colors.white : colorScheme.onSurface;
+    final fg = overArtwork
+        ? AppArtworkColors.foreground
+        : colorScheme.onSurface;
     final textShadows = overArtwork
         ? const [
             Shadow(
@@ -96,41 +101,51 @@ class PlayerTopHeader extends StatelessWidget {
           ]
         : null;
     final buttonBg = overArtwork
-        ? Colors.black.withValues(alpha: 0.30)
+        ? AppArtworkColors.scrim(0.30)
         : Colors.transparent;
 
     return Padding(
       padding: compact
-          ? const EdgeInsets.fromLTRB(8, 2, 8, 0)
-          : const EdgeInsets.fromLTRB(8, 6, 8, 4),
+          ? const EdgeInsets.fromLTRB(
+              AppSpacing.sm,
+              AppSpacing.xxs,
+              AppSpacing.sm,
+              0,
+            )
+          : const EdgeInsets.fromLTRB(
+              AppSpacing.sm,
+              AppSpacing.xsSm,
+              AppSpacing.sm,
+              AppSpacing.xs,
+            ),
       child: Column(
         children: [
           if (!compact)
             Container(
-              width: 36,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: 6),
+              width: AppSizing.size36,
+              height: AppSizing.barThickness,
+              margin: const EdgeInsets.only(bottom: AppSpacing.xsSm),
               decoration: BoxDecoration(
                 color: fg.withValues(alpha: overArtwork ? 0.55 : 0.22),
-                borderRadius: BorderRadius.circular(4),
+                borderRadius: BorderRadius.circular(AppRadius.xs),
               ),
             ),
           SizedBox(
-            height: 48,
+            height: AppSizing.size48,
             child: Stack(
               alignment: Alignment.center,
               children: [
                 Align(
                   alignment: Alignment.centerLeft,
                   child: SizedBox(
-                    width: 48,
+                    width: AppSizing.size48,
                     child: IconButton(
                       style: overArtwork
                           ? IconButton.styleFrom(backgroundColor: buttonBg)
                           : null,
                       icon: Icon(
                         Icons.keyboard_arrow_down_rounded,
-                        size: 28,
+                        size: AppSizing.size28,
                         color: fg,
                       ),
                       onPressed: () => Navigator.of(context).maybePop(),
@@ -139,43 +154,47 @@ class PlayerTopHeader extends StatelessWidget {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 52),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.xxxl,
+                  ),
                   child: MediaQuery.withClampedTextScaling(
                     maxScaleFactor: 1.3,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (showNowPlayingLabel)
-                          Text(
-                            l10n.tr('nowPlaying'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: fg.withValues(
-                                alpha: overArtwork ? 0.80 : 0.52,
+                    child: SizedBox(
+                      height: AppSizing.size48,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap:
+                            mediaItem.album != null &&
+                                mediaItem.album!.isNotEmpty
+                            ? () => _openAlbumFromPlayer(
+                                context,
+                                mediaItem,
+                                songModel,
+                              )
+                            : null,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (showNowPlayingLabel)
+                              Text(
+                                l10n.tr('nowPlaying'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: fg.withValues(
+                                    alpha: overArtwork ? 0.80 : 0.52,
+                                  ),
+                                  fontSize: AppSizing.font10,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.2,
+                                  shadows: textShadows,
+                                ),
                               ),
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.2,
-                              shadows: textShadows,
-                            ),
-                          ),
-                        if (mediaItem.album != null &&
-                            mediaItem.album!.isNotEmpty)
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => _openAlbumFromPlayer(
-                              context,
-                              mediaItem,
-                              songModel,
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 1,
-                              ),
-                              child: MarqueeText(
-                                mediaItem.album!,
+                            if (mediaItem.album != null &&
+                                mediaItem.album!.isNotEmpty)
+                              MarqueeText(
+                                l10n.mediaLabel(mediaItem.album),
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   color: fg.withValues(
@@ -186,9 +205,9 @@ class PlayerTopHeader extends StatelessWidget {
                                   shadows: textShadows,
                                 ),
                               ),
-                            ),
-                          ),
-                      ],
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -196,15 +215,15 @@ class PlayerTopHeader extends StatelessWidget {
                   alignment: Alignment.centerRight,
                   child: IconButton(
                     constraints: const BoxConstraints.tightFor(
-                      width: 48,
-                      height: 48,
+                      width: AppSizing.size48,
+                      height: AppSizing.size48,
                     ),
                     style: overArtwork
                         ? IconButton.styleFrom(backgroundColor: buttonBg)
                         : null,
                     icon: Icon(
                       Icons.auto_awesome_mosaic_outlined,
-                      size: 22,
+                      size: AppSizing.size22,
                       color: fg,
                     ),
                     tooltip: l10n.tr('playerStyle'),

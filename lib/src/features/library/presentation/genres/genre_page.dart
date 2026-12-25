@@ -1,18 +1,18 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/shared/presentation/di/app_scope.dart';
 import 'package:meloplay/src/shared/media/artwork/artwork_color_extractor.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
-import 'package:meloplay/src/shared/media/presentation/collections/smart_collection_scaffold.dart';
-import 'package:meloplay/src/features/library/data/repositories/library_repository.dart';
+import 'package:meloplay/src/app/widgets/collections/smart_collection_scaffold.dart';
+import 'package:meloplay/src/features/library/data/library_catalog.dart';
 
 class GenrePage extends StatefulWidget {
   const GenrePage({super.key, required this.genre, this.repository});
 
   final GenreModel genre;
-  final LibraryRepository? repository;
+  final LibraryCatalog? repository;
 
   @override
   State<GenrePage> createState() => _GenrePageState();
@@ -31,7 +31,8 @@ class _GenrePageState extends State<GenrePage> {
 
   Future<void> _loadSongs() async {
     try {
-      final repo = widget.repository ?? sl<LibraryRepository>();
+      final repo =
+          widget.repository ?? AppScope.require<LibraryCatalog>(context);
       final songs = await repo.getSongsByGenre(widget.genre.id);
       if (!mounted) return;
       setState(() {

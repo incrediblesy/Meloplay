@@ -4,7 +4,7 @@ import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/core/design_system/widgets/sheets/app_dialog.dart';
-import 'package:meloplay/src/shared/media/presentation/collections/smart_collection_scaffold.dart';
+import 'package:meloplay/src/app/widgets/collections/smart_collection_scaffold.dart';
 import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/features/listening_history/bloc/recents/recents_bloc.dart';
 
@@ -57,6 +57,7 @@ class _RecentsPageState extends State<RecentsPage> {
             accentColor: const Color(0xFFF59E0B),
             songs: songs,
             isLoading: state is RecentsLoading,
+            errorMessage: state is RecentsError ? l10n.tr(state.message) : null,
             emptyTitle: l10n.tr('noListeningHistory'),
             emptySubtitle: l10n.tr('recentsSub'),
             actions: [

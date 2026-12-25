@@ -18,21 +18,26 @@ class LanguageTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      title: Text(
-        label,
-        style: TextStyle(
-          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-          color: selected ? colorScheme.primary : colorScheme.onSurface,
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: ListTile(
+        contentPadding: const EdgeInsets.only(right: AppSpacing.xs),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
         ),
+        title: Text(
+          label,
+          style: TextStyle(
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected ? colorScheme.primary : colorScheme.onSurface,
+          ),
+        ),
+        trailing: selected
+            ? Icon(Icons.check_rounded, color: colorScheme.primary)
+            : null,
+        onTap: onTap,
       ),
-      trailing: selected
-          ? Icon(Icons.check_rounded, color: colorScheme.primary)
-          : null,
-      onTap: onTap,
     );
   }
 }

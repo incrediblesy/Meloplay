@@ -38,7 +38,8 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private var mediaLibraryPlugin: MediaLibraryPlugin? = null
-    private var pendingPickFileResult: MethodChannel.Result? = null
+    private var pendingPickFileResult: SingleReplyResult? = null
+    private var inFlightPickFileResult: SingleReplyResult? = null
     private var pendingPickFileMaxBytes = MAX_PICKED_TEXT_BYTES
     private val fileIoExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -114,8 +115,9 @@ class MainActivity : AudioServiceActivity() {
             FILE_PICKER_CHANNEL,
         ).setMethodCallHandler { call, result ->
             if (call.method == "pickTextFile") {
+                val safeResult = SingleReplyResult(result)
                 pendingPickFileResult?.success(null)
-                pendingPickFileResult = result
+                pendingPickFileResult = safeResult
                 pendingPickFileMaxBytes = (call.argument<Int>("maxBytes") ?: MAX_PICKED_TEXT_BYTES)
                     .coerceIn(1, MAX_PICKED_BACKUP_BYTES)
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -127,7 +129,7 @@ class MainActivity : AudioServiceActivity() {
                     startActivityForResult(intent, PICK_TEXT_FILE_REQUEST_CODE)
                 } catch (e: Exception) {
                     pendingPickFileResult = null
-                    result.error("FILE_PICKER_ERROR", e.message, null)
+                    safeResult.error("FILE_PICKER_ERROR", e.message, null)
                 }
             } else {
                 result.notImplemented()
@@ -222,9 +224,14 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onDestroy() {
+        pendingPickFileResult?.success(null)
+        pendingPickFileResult = null
+        inFlightPickFileResult?.success(null)
+        inFlightPickFileResult = null
         mediaLibraryPlugin?.dispose()
         mediaLibraryPlugin = null
-        fileIoExecutor.shutdown()
+        fileIoExecutor.shutdownNow()
+        mainHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
 
@@ -236,16 +243,31 @@ class MainActivity : AudioServiceActivity() {
             pendingPickFileResult = null
             val uri = if (resultCode == Activity.RESULT_OK) data?.data else null
             if (uri != null && res != null) {
-                fileIoExecutor.execute {
-                    try {
-                        val payload = readPickedTextFile(uri, maxBytes)
-                        mainHandler.post {
-                            if (payload == null) res.error("FILE_READ_ERROR", null, null)
-                            else res.success(payload)
+                inFlightPickFileResult = res
+                try {
+                    fileIoExecutor.execute {
+                        try {
+                            val payload = readPickedTextFile(uri, maxBytes)
+                            mainHandler.post {
+                                if (inFlightPickFileResult === res) inFlightPickFileResult = null
+                                if (payload == null) res.error("FILE_READ_ERROR", null, null)
+                                else res.success(payload)
+                            }
+                        } catch (_: PickedFileTooLarge) {
+                            mainHandler.post {
+                                if (inFlightPickFileResult === res) inFlightPickFileResult = null
+                                res.error("FILE_TOO_LARGE", null, null)
+                            }
+                        } catch (_: Exception) {
+                            mainHandler.post {
+                                if (inFlightPickFileResult === res) inFlightPickFileResult = null
+                                res.error("FILE_READ_ERROR", null, null)
+                            }
                         }
-                    } catch (_: PickedFileTooLarge) {
-                        mainHandler.post { res.error("FILE_TOO_LARGE", null, null) }
                     }
+                } catch (_: Exception) {
+                    if (inFlightPickFileResult === res) inFlightPickFileResult = null
+                    res.error("FILE_READ_ERROR", null, null)
                 }
             } else {
                 res?.success(null)

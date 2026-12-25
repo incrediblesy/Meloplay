@@ -5,6 +5,17 @@ Unreleased changes on `main` are listed under **Unreleased** and are not shipped
 
 ## [Unreleased]
 
+## [2.4.7] - 2026-12-25
+
+- Hardened playback coordination with atomic checkpoints, serialized queue commands, safe restore of temporarily unavailable tracks, and corrected play-count/accounting edge cases.
+- Made backup recovery fail-closed, preserved local custom seed on merge, hardened playlist cover storage, and redacted diagnostic logs and exports.
+- Fixed Android tag recovery journals, API 29 MediaStore consent handling, MediaStore query null/64-bit safety, bounded artwork/widget loading, and release signing validation.
+- Corrected album grouping, media-index cache invalidation, ID3/MP4 metadata and lyrics parsing, `.lrc` sidecar lookup, LRCLIB error handling, and M3U export.
+- Enforced architecture boundaries with dependency injection, storage/repository contracts, and automated guardrails across presentation and app widgets.
+- Standardized the design system: canonical typography scale, 48dp controls, shared cards/tiles/sheets/loading/error states, motion tokens, semantic artwork/input colors, unified sorting sheets, and consistent page chrome/top spacing.
+- Localized remaining strings across `en`, `ru`, `uz`, and `es`, improved accessibility/reduced-motion behavior, tuned the playback header/dock layout, and made lyrics controls responsive on narrow screens.
+- Added regression tests, architecture guardrails, design-system consistency tests, and light/dark golden baselines.
+
 ## [2.4.6] - 2026-12-17
 
 - Split Now Playing into shared artwork and minimal layouts, added a compact Up Next row, and added playback option controls to the compact player.

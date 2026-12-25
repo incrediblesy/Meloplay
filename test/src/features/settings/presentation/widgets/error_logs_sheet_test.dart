@@ -56,5 +56,22 @@ void main() {
       expect(find.text('No errors recorded'), findsOneWidget);
       expect(await logger.readLog(), isEmpty);
     });
+
+    testWidgets('redacts sensitive storage paths in displayed logs', (
+      tester,
+    ) async {
+      final logger = _InMemoryErrorLogger(
+        '[2026-01-01] [UnitTest] Failed /storage/emulated/0/Music/secret.mp3',
+      );
+
+      await tester.pumpWidget(_wrap(ErrorLogsSheetContent(logger: logger)));
+      await tester.pumpAndSettle();
+
+      final selectable = tester.widget<SelectableText>(
+        find.byType(SelectableText),
+      );
+      expect(selectable.data, isNot(contains('secret.mp3')));
+      expect(selectable.data, contains('<redacted-path>'));
+    });
   });
 }

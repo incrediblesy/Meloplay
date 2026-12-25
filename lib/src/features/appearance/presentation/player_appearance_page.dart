@@ -25,7 +25,7 @@ class PlayerAppearancePage extends StatelessWidget {
             physics: const BouncingScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(
               AppSpacing.md,
-              8,
+              AppSpacing.viewTop,
               AppSpacing.md,
               AppSpacing.xl,
             ),
@@ -81,7 +81,12 @@ class PlayerAppearancePage extends StatelessWidget {
 
               // Background intensity
               Container(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.mdSm,
+                  AppSpacing.smMd,
+                  AppSpacing.mdSm,
+                  AppSpacing.xs,
+                ),
                 decoration: BoxDecoration(
                   color: ThemeColors.surfaceSubtle(context),
                   borderRadius: BorderRadius.circular(AppRadius.card),
@@ -98,12 +103,12 @@ class PlayerAppearancePage extends StatelessWidget {
                               ? ThemeColors.onSurfaceMuted(context)
                               : colorScheme.primary,
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: AppSpacing.smLg),
                         Expanded(
                           child: Text(
                             l10n.tr('backgroundIntensity'),
                             style: TextStyle(
-                              fontSize: 14,
+                              fontSize: AppSizing.font14,
                               fontWeight: FontWeight.w600,
                               color: state.playerBackgroundSolid
                                   ? ThemeColors.onSurfaceMuted(context)
@@ -114,7 +119,7 @@ class PlayerAppearancePage extends StatelessWidget {
                         Text(
                           '${(state.playerBackgroundIntensity * 100).round()}%',
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: AppSizing.font12,
                             fontWeight: FontWeight.w700,
                             color: state.playerBackgroundSolid
                                 ? ThemeColors.onSurfaceMuted(context)
@@ -147,6 +152,9 @@ class PlayerAppearancePage extends StatelessWidget {
                 child: Column(
                   children: [
                     SwitchListTile(
+                      contentPadding: const EdgeInsets.only(
+                        right: AppSpacing.xs,
+                      ),
                       secondary: Icon(
                         Icons.format_color_fill_rounded,
                         color: colorScheme.primary,
@@ -154,14 +162,14 @@ class PlayerAppearancePage extends StatelessWidget {
                       title: Text(
                         l10n.tr('solidPlayerBg'),
                         style: const TextStyle(
-                          fontSize: 14.5,
+                          fontSize: AppSizing.font14,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       subtitle: Text(
                         l10n.tr('solidPlayerBgSub'),
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: AppSizing.font12,
                           color: ThemeColors.onSurfaceMuted(context),
                         ),
                       ),
@@ -171,12 +179,15 @@ class PlayerAppearancePage extends StatelessWidget {
                       ),
                     ),
                     Divider(
-                      height: 1,
-                      indent: 56,
-                      endIndent: 14,
+                      height: AppSizing.strokeThin,
+                      indent: AppSizing.size56,
+                      endIndent: AppSpacing.mdSm,
                       color: ThemeColors.dividerSubtle(context),
                     ),
                     SwitchListTile(
+                      contentPadding: const EdgeInsets.only(
+                        right: AppSpacing.xs,
+                      ),
                       secondary: Icon(
                         Icons.dock_rounded,
                         color: colorScheme.primary,
@@ -184,14 +195,14 @@ class PlayerAppearancePage extends StatelessWidget {
                       title: Text(
                         l10n.tr('floatingMiniPlayer'),
                         style: const TextStyle(
-                          fontSize: 14.5,
+                          fontSize: AppSizing.font14,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       subtitle: Text(
                         l10n.tr('floatingMiniPlayerSub'),
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: AppSizing.font12,
                           color: ThemeColors.onSurfaceMuted(context),
                         ),
                       ),
@@ -201,12 +212,15 @@ class PlayerAppearancePage extends StatelessWidget {
                       ),
                     ),
                     Divider(
-                      height: 1,
-                      indent: 56,
-                      endIndent: 14,
+                      height: AppSizing.strokeThin,
+                      indent: AppSizing.size56,
+                      endIndent: AppSpacing.mdSm,
                       color: ThemeColors.dividerSubtle(context),
                     ),
                     SwitchListTile(
+                      contentPadding: const EdgeInsets.only(
+                        right: AppSpacing.xs,
+                      ),
                       secondary: Icon(
                         Icons.queue_music_rounded,
                         color: colorScheme.primary,
@@ -214,14 +228,14 @@ class PlayerAppearancePage extends StatelessWidget {
                       title: Text(
                         l10n.tr('showMiniPlayerQueue'),
                         style: const TextStyle(
-                          fontSize: 14.5,
+                          fontSize: AppSizing.font14,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       subtitle: Text(
                         l10n.tr('showMiniPlayerQueueSub'),
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: AppSizing.font12,
                           color: ThemeColors.onSurfaceMuted(context),
                         ),
                       ),
@@ -283,7 +297,7 @@ class _StyleOptionTile extends StatelessWidget {
         side: isSelected
             ? BorderSide(
                 color: colorScheme.primary.withValues(alpha: 0.7),
-                width: 1.5,
+                width: AppSizing.strokeMedium,
               )
             : BorderSide.none,
       ),
@@ -291,34 +305,37 @@ class _StyleOptionTile extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.smMd,
+            vertical: AppSpacing.smLg,
+          ),
           child: Row(
             children: [
               Container(
-                width: 30,
-                height: 30,
+                width: AppSizing.size30,
+                height: AppSizing.size30,
                 decoration: BoxDecoration(
                   color: isSelected
                       ? colorScheme.primary.withValues(alpha: 0.22)
                       : colorScheme.onSurface.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
                 ),
                 child: Icon(
                   icon,
-                  size: 16,
+                  size: AppSizing.size16,
                   color: isSelected
                       ? colorScheme.primary
                       : ThemeColors.onSurfaceMuted(context),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: AppSpacing.smLg),
               Expanded(
                 child: Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: AppSizing.font13,
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
                     color: isSelected
                         ? colorScheme.primary

@@ -343,7 +343,7 @@ void main() {
         await Future<void>.delayed(Duration.zero);
 
         expect(bloc.state.isLoading, false);
-        expect(bloc.state.errorMessage, contains('Broken Track'));
+        expect(bloc.state.errorMessage, 'playbackTrackFailed');
       },
     );
 

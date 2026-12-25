@@ -5,12 +5,12 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:meloplay/src/shared/media/library/media_library.dart';
-import 'package:meloplay/src/features/appearance/data/app_icon_service.dart';
+import 'package:meloplay/src/core/platform/app_icon_service.dart';
 import 'package:meloplay/src/features/listening_history/data/listening_stats.dart';
 import 'package:meloplay/src/core/storage/app_storage.dart';
 import 'package:meloplay/src/features/backup/data/backup_restore_transaction.dart';
 import 'package:meloplay/src/core/storage/hive_box.dart';
-import 'package:meloplay/src/core/services/storage/listening_history_storage.dart';
+import 'package:meloplay/src/features/listening_history/data/listening_history_storage.dart';
 import 'package:meloplay/src/core/services/storage/playback_activity_transaction.dart';
 import 'package:meloplay/src/features/playlists/data/storage/playlist_cover_storage.dart';
 import 'package:meloplay/src/features/playlists/data/storage/playlist_db.dart';
@@ -116,7 +116,9 @@ class BackupService {
 
   Future<File> writeBackupTempFile() async {
     final json = await exportToJson();
-    final file = File('${Directory.systemTemp.path}/meloplay_backup.json');
+    final file = File(
+      '${Directory.systemTemp.path}/meloplay_backup_${DateTime.now().microsecondsSinceEpoch}.json',
+    );
     await file.writeAsString(json);
     return file;
   }
@@ -208,11 +210,11 @@ class BackupService {
           : await _readLauncherIcon();
       final changeIcon = currentIcon != null && currentIcon != desiredIcon;
       final transaction = _transaction;
-      await transaction.begin(
-        changes.keys,
-        launcherIcon: changeIcon ? currentIcon : null,
-      );
       try {
+        await transaction.begin(
+          changes.keys,
+          launcherIcon: changeIcon ? currentIcon : null,
+        );
         for (final entry in changes.entries) {
           if (entry.value == null) {
             await _storage.deleteValue(entry.key);
@@ -236,7 +238,14 @@ class BackupService {
         }
         await transaction.commit();
       } catch (_) {
-        await transaction.recover();
+        try {
+          await transaction.recover();
+        } catch (_) {
+          // Any unconfirmed rollback/journal cleanup must stop all mutations
+          // until startup recovery succeeds, otherwise the stale snapshot
+          // could later overwrite newer user changes.
+          _coordinator.blockMutationsForRecovery();
+        }
         _onDataChanged?.call();
         rethrow;
       }
@@ -345,7 +354,11 @@ class BackupService {
     final changes = {
       if (replace)
         for (final key in allowedSettingsKeys) key: null,
-      ...incoming,
+      for (final entry in incoming.entries)
+        if (replace ||
+            entry.key != HiveBox.customSeedColorKey ||
+            entry.value != null)
+          entry.key: entry.value,
     };
     if (incoming[HiveBox.equalizerCustomPresetsKey]
         case final Map<Object?, Object?> presets when !replace) {

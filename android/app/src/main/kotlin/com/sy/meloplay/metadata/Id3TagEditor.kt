@@ -1,17 +1,22 @@
 package com.sy.meloplay.metadata
 
+import android.app.RecoverableSecurityException
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
 import android.media.MediaScannerConnection
 import android.net.Uri
+import android.os.Build
 import android.provider.MediaStore
+import android.system.Os
+import android.system.OsConstants
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.charset.StandardCharsets
@@ -19,6 +24,7 @@ import java.security.MessageDigest
 import java.util.Properties
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Result status returned to Dart over `com.sy.meloplay/media_library`.
@@ -146,7 +152,8 @@ object Mp3TagPatcher {
         try {
             FileInputStream(sourceFile).use { fis ->
                 skipFully(fis, parsed.audioOffset)
-                BufferedOutputStream(FileOutputStream(stagedFile), IO_BUFFER_SIZE).use { out ->
+                FileOutputStream(stagedFile).use { fos ->
+                    val out = BufferedOutputStream(fos, IO_BUFFER_SIZE)
                     out.write(newTagBytes)
                     val buffer = ByteArray(IO_BUFFER_SIZE)
                     while (true) {
@@ -157,6 +164,7 @@ object Mp3TagPatcher {
                         copiedAudioBytes += read
                     }
                     out.flush()
+                    fos.fd.sync()
                 }
             }
         } catch (e: Exception) {
@@ -598,6 +606,8 @@ object TagRecoveryJournal {
         val expectedAudioLength: Long,
     )
 
+    const val TEMP_SUFFIX = ".tmp"
+
     fun write(journalFile: File, entry: Entry) {
         val props = Properties().apply {
             setProperty("uri", entry.uriString)
@@ -607,10 +617,42 @@ object TagRecoveryJournal {
             setProperty("expectedAudioSha256", entry.expectedAudioSha256)
             setProperty("expectedAudioLength", entry.expectedAudioLength.toString())
         }
-        FileOutputStream(journalFile).use { fos ->
-            props.store(fos, "Meloplay MP3 Tag Recovery Journal")
-            fos.flush()
-            fos.fd.sync()
+        val tempFile = File(journalFile.parentFile, journalFile.name + TEMP_SUFFIX)
+        try {
+            FileOutputStream(tempFile).use { fos ->
+                props.store(fos, "Meloplay MP3 Tag Recovery Journal")
+                fos.flush()
+                fos.fd.sync()
+            }
+            if (journalFile.exists() && !journalFile.delete()) {
+                throw IOException("Failed removing previous recovery journal")
+            }
+            if (!tempFile.renameTo(journalFile)) {
+                throw IOException("Failed atomically committing recovery journal")
+            }
+            syncDirectory(journalFile.parentFile)
+        } catch (e: Exception) {
+            tempFile.delete()
+            throw e
+        }
+    }
+
+    /**
+     * Best-effort fsync of a directory entry so newly created/renamed/deleted
+     * files are durable across power loss. Directory fsync is unsupported on
+     * some desktop JVM platforms used by unit tests; failures are ignored there.
+     */
+    fun syncDirectory(dir: File?) {
+        if (dir == null || !dir.isDirectory) return
+        try {
+            val fd = Os.open(dir.absolutePath, OsConstants.O_RDONLY, 0)
+            try {
+                Os.fsync(fd)
+            } finally {
+                Os.close(fd)
+            }
+        } catch (_: Throwable) {
+            // Directory fsync is best-effort on unit-test JVMs and unsupported filesystems.
         }
     }
 
@@ -658,6 +700,7 @@ object TagRecoveryJournal {
         journalFile: File,
         readTargetFullSha256: () -> String?,
         writeBackupToTarget: (File) -> Boolean,
+        readTargetAudioPayload: (() -> Mp3TagPatcher.AudioFingerprint?)? = null,
     ): Boolean {
         val entry = read(journalFile) ?: return false
         val backupFile = File(entry.backupPath)
@@ -665,9 +708,30 @@ object TagRecoveryJournal {
 
         // Target already matches either the committed staged file or the intact original.
         if (currentSha == entry.stagedFullSha256 || currentSha == entry.backupFullSha256) {
-            backupFile.delete()
-            journalFile.delete()
+            cleanupArtifacts(journalFile, backupFile)
             return true
+        }
+
+        if (readTargetAudioPayload != null) {
+            val currentAudio = readTargetAudioPayload()
+            if (currentAudio != null &&
+                currentAudio.audioLength == entry.expectedAudioLength &&
+                currentAudio.sha256Hex == entry.expectedAudioSha256
+            ) {
+                // Target still carries the exact original audio payload, but its tags
+                // changed (a newer successful edit). Never overwrite it with the old backup;
+                // the stale transaction is resolved by discarding its artifacts.
+                cleanupArtifacts(journalFile, backupFile)
+                return true
+            }
+            if (currentAudio != null &&
+                currentAudio.audioLength > 0L &&
+                currentAudio.audioLength >= entry.expectedAudioLength
+            ) {
+                // Target is a complete, different audio file (unrelated/newer content).
+                // Fail closed without overwriting it and retain the journal for inspection.
+                return false
+            }
         }
 
         // Target is damaged/partial: verify backup integrity before attempting restore.
@@ -686,9 +750,14 @@ object TagRecoveryJournal {
             return false
         }
 
+        cleanupArtifacts(journalFile, backupFile)
+        return true
+    }
+
+    private fun cleanupArtifacts(journalFile: File, backupFile: File) {
         backupFile.delete()
         journalFile.delete()
-        return true
+        syncDirectory(journalFile.parentFile)
     }
 }
 
@@ -716,14 +785,46 @@ object Id3TagEditor {
         for (journalFile in TagRecoveryJournal.listJournals(dir)) {
             val entry = TagRecoveryJournal.read(journalFile) ?: continue
             val uri = Uri.parse(entry.uriString)
+            try {
+                val ok = TagRecoveryJournal.reconcileEntry(
+                    journalFile = journalFile,
+                    readTargetFullSha256 = { readUriFullSha256(resolver, uri) },
+                    writeBackupToTarget = { backup -> writeFileToUri(resolver, uri, backup) },
+                    readTargetAudioPayload = { readUriAudioFingerprint(resolver, uri) },
+                )
+                if (ok) recovered++
+            } catch (_: RecoverableSecurityException) {
+                // Permission prompt not available at startup; keep journal for retry.
+            } catch (_: Exception) {
+                // Keep this journal and continue recovering other tracks.
+            }
+        }
+        recovered
+    }
+
+    /**
+     * Reconciles any pre-existing journal targeting [uri] before a new write.
+     * Must be called while holding [ioLock]. Returns false (fail closed) if a
+     * pending transaction for this URI cannot be safely reconciled.
+     */
+    private fun reconcilePendingJournalsForUri(
+        dir: File,
+        resolver: ContentResolver,
+        uri: Uri,
+    ): Boolean {
+        val targetUri = uri.toString()
+        for (journalFile in TagRecoveryJournal.listJournals(dir)) {
+            val entry = TagRecoveryJournal.read(journalFile) ?: continue
+            if (entry.uriString != targetUri) continue
             val ok = TagRecoveryJournal.reconcileEntry(
                 journalFile = journalFile,
                 readTargetFullSha256 = { readUriFullSha256(resolver, uri) },
                 writeBackupToTarget = { backup -> writeFileToUri(resolver, uri, backup) },
+                readTargetAudioPayload = { readUriAudioFingerprint(resolver, uri) },
             )
-            if (ok) recovered++
+            if (!ok) return false
         }
-        recovered
+        return true
     }
 
     fun applyTags(
@@ -767,18 +868,40 @@ object Id3TagEditor {
                 // embedded tags were updated.
                 return embeddedResult
             }
-            updateMediaStore(resolver, uri, fields)
-            rescanPath(context, path)
+            val updateOutcome = updateMediaStore(resolver, uri, fields)
+            val rescanned = rescanPath(context, path)
+            if (updateOutcome.rowsUpdated <= 0 && !rescanned) {
+                val reason = when {
+                    updateOutcome.permissionDenied ->
+                        updateOutcome.errorMessage ?: "Permission denied"
+                    !updateOutcome.errorMessage.isNullOrBlank() -> updateOutcome.errorMessage
+                    else -> "MediaStore update affected no rows"
+                }
+                return TagUpdateResult(
+                    status = if (updateOutcome.permissionDenied) {
+                        TagUpdateStatus.PERMISSION_DENIED
+                    } else {
+                        TagUpdateStatus.FAILED
+                    },
+                    detail = "Embedded tags written, but MediaStore metadata sync failed: $reason",
+                )
+            }
             return embeddedResult
         }
 
         // Non-MP3 formats: embedded writing is unsupported; update MediaStore only
         // and report that truthfully.
-        val rowsUpdated = updateMediaStore(resolver, uri, fields)
-        return if (rowsUpdated > 0) {
-            TagUpdateResult(TagUpdateStatus.MEDIASTORE_ONLY)
-        } else {
-            TagUpdateResult(TagUpdateStatus.UNSUPPORTED, "Embedded tags unsupported for this format")
+        val outcome = updateMediaStore(resolver, uri, fields)
+        return when {
+            outcome.rowsUpdated > 0 -> TagUpdateResult(TagUpdateStatus.MEDIASTORE_ONLY)
+            outcome.permissionDenied -> TagUpdateResult(
+                TagUpdateStatus.PERMISSION_DENIED,
+                outcome.errorMessage,
+            )
+            else -> TagUpdateResult(
+                TagUpdateStatus.FAILED,
+                outcome.errorMessage ?: "MediaStore metadata update affected no rows",
+            )
         }
     }
 
@@ -798,6 +921,12 @@ object Id3TagEditor {
         fields: TagFields,
     ): TagUpdateResult {
         val dir = recoveryDir(context)
+        if (!reconcilePendingJournalsForUri(dir, resolver, uri)) {
+            return TagUpdateResult(
+                TagUpdateStatus.FAILED,
+                "Existing recovery journal for this track could not be reconciled",
+            )
+        }
         val stamp = System.currentTimeMillis()
         val backupFile = File(dir, "backup_$stamp.mp3")
         val stagedFile = File(dir, "staged_$stamp.mp3")
@@ -806,18 +935,33 @@ object Id3TagEditor {
         try {
             // 1. Create a persistent recovery backup copy in noBackupFilesDir and
             //    compute its full-file SHA-256 digest before touching the target URI.
-            val copiedBytes = resolver.openInputStream(uri)?.use { input ->
-                BufferedOutputStream(FileOutputStream(backupFile), IO_BUFFER_SIZE).use { out ->
-                    copyStream(input, out)
+            var copiedBytes = 0L
+            val opened = resolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(backupFile).use { fos ->
+                    val out = BufferedOutputStream(fos, IO_BUFFER_SIZE)
+                    copiedBytes = copyStream(input, out)
+                    out.flush()
+                    fos.fd.sync()
                 }
-            } ?: return TagUpdateResult(TagUpdateStatus.FAILED, "Could not open source stream")
+                true
+            } ?: false
+            if (!opened) {
+                backupFile.delete()
+                stagedFile.delete()
+                return TagUpdateResult(TagUpdateStatus.FAILED, "Could not open source stream")
+            }
 
             if (copiedBytes <= 0L) {
                 backupFile.delete()
+                stagedFile.delete()
                 return TagUpdateResult(TagUpdateStatus.FAILED, "Empty source file")
             }
             val backupFullSha256 = Mp3TagPatcher.sha256File(backupFile)
-                ?: return TagUpdateResult(TagUpdateStatus.FAILED, "Failed hashing recovery backup")
+            if (backupFullSha256 == null) {
+                backupFile.delete()
+                stagedFile.delete()
+                return TagUpdateResult(TagUpdateStatus.FAILED, "Failed hashing recovery backup")
+            }
 
             // 2. Validate & stage the patched MP3 without touching the original URI.
             val stageResult = Mp3TagPatcher.stagePatchedMp3(
@@ -841,31 +985,54 @@ object Id3TagEditor {
             }
 
             val expectedAudio = stageResult.originalAudio
-                ?: return TagUpdateResult(TagUpdateStatus.FAILED, "Missing audio fingerprint")
+            if (expectedAudio == null) {
+                backupFile.delete()
+                stagedFile.delete()
+                return TagUpdateResult(TagUpdateStatus.FAILED, "Missing audio fingerprint")
+            }
             val stagedFullSha256 = Mp3TagPatcher.sha256File(stagedFile)
-                ?: return TagUpdateResult(TagUpdateStatus.FAILED, "Failed hashing staged candidate")
+            if (stagedFullSha256 == null) {
+                backupFile.delete()
+                stagedFile.delete()
+                return TagUpdateResult(TagUpdateStatus.FAILED, "Failed hashing staged candidate")
+            }
 
-            // 3. Persist & fsync the transaction journal BEFORE mutating the target URI.
-            TagRecoveryJournal.write(
-                journalFile = journalFile,
-                entry = TagRecoveryJournal.Entry(
-                    uriString = uri.toString(),
-                    backupPath = backupFile.absolutePath,
-                    backupFullSha256 = backupFullSha256,
-                    stagedFullSha256 = stagedFullSha256,
-                    expectedAudioSha256 = expectedAudio.sha256Hex,
-                    expectedAudioLength = expectedAudio.audioLength,
-                ),
-            )
+            // Make both recovery artifacts durable before committing the journal.
+            TagRecoveryJournal.syncDirectory(dir)
+
+            // 3. Persist & fsync the transaction journal atomically BEFORE mutating the target URI.
+            try {
+                TagRecoveryJournal.write(
+                    journalFile = journalFile,
+                    entry = TagRecoveryJournal.Entry(
+                        uriString = uri.toString(),
+                        backupPath = backupFile.absolutePath,
+                        backupFullSha256 = backupFullSha256,
+                        stagedFullSha256 = stagedFullSha256,
+                        expectedAudioSha256 = expectedAudio.sha256Hex,
+                        expectedAudioLength = expectedAudio.audioLength,
+                    ),
+                )
+            } catch (e: Exception) {
+                // Journal write failed: discard all partial artifacts so no
+                // half-transaction can be observed on a later startup.
+                stagedFile.delete()
+                backupFile.delete()
+                journalFile.delete()
+                File(journalFile.parentFile, journalFile.name + TagRecoveryJournal.TEMP_SUFFIX).delete()
+                TagRecoveryJournal.syncDirectory(dir)
+                return TagUpdateResult(
+                    TagUpdateStatus.FAILED,
+                    "Failed persisting recovery journal: ${e.message}",
+                )
+            }
 
             // 4. Write staged bytes into the authorized URI, then independently verify
             //    BOTH full-file SHA-256 AND audio payload SHA-256.
             val writeOk = writeFileToUri(resolver, uri, stagedFile)
             val verifiedAfterWrite = if (writeOk) {
                 val finalFullSha = readUriFullSha256(resolver, uri)
-                val finalAudioFp = resolver.openInputStream(uri)?.use { input ->
-                    Mp3TagPatcher.verifyAudioPayloadStream(input)
-                }
+                val finalAudioFp = readUriAudioFingerprint(resolver, uri)
                 finalFullSha == stagedFullSha256 &&
                     finalAudioFp != null &&
                     finalAudioFp.audioLength == expectedAudio.audioLength &&
@@ -880,6 +1047,7 @@ object Id3TagEditor {
                     journalFile = journalFile,
                     readTargetFullSha256 = { readUriFullSha256(resolver, uri) },
                     writeBackupToTarget = { backup -> writeFileToUri(resolver, uri, backup) },
+                    readTargetAudioPayload = { readUriAudioFingerprint(resolver, uri) },
                 )
                 return if (restoredAndVerified) {
                     TagUpdateResult(
@@ -898,7 +1066,14 @@ object Id3TagEditor {
             stagedFile.delete()
             backupFile.delete()
             journalFile.delete()
+            TagRecoveryJournal.syncDirectory(dir)
             return TagUpdateResult(TagUpdateStatus.EMBEDDED_WRITTEN)
+        } catch (e: RecoverableSecurityException) {
+            stagedFile.delete()
+            if (!journalFile.exists()) {
+                backupFile.delete()
+            }
+            throw e
         } catch (e: SecurityException) {
             stagedFile.delete()
             if (!journalFile.exists()) {
@@ -918,6 +1093,23 @@ object Id3TagEditor {
     private fun readUriFullSha256(resolver: ContentResolver, uri: Uri): String? {
         return try {
             resolver.openInputStream(uri)?.use { Mp3TagPatcher.sha256Stream(it) }
+        } catch (e: RecoverableSecurityException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun readUriAudioFingerprint(
+        resolver: ContentResolver,
+        uri: Uri,
+    ): Mp3TagPatcher.AudioFingerprint? {
+        return try {
+            resolver.openInputStream(uri)?.use { input ->
+                Mp3TagPatcher.verifyAudioPayloadStream(input)
+            }
+        } catch (e: RecoverableSecurityException) {
+            throw e
         } catch (_: Exception) {
             null
         }
@@ -941,6 +1133,8 @@ object Id3TagEditor {
                     }
                 }
             } ?: false
+        } catch (e: RecoverableSecurityException) {
+            throw e
         } catch (_: Exception) {
             false
         }
@@ -958,41 +1152,70 @@ object Id3TagEditor {
         return total
     }
 
+    private data class MediaStoreUpdateOutcome(
+        val rowsUpdated: Int = 0,
+        val errorMessage: String? = null,
+        val permissionDenied: Boolean = false,
+    )
+
+    private fun parsePositiveInt(value: String): Int? {
+        return value.substringBefore('/').trim().toIntOrNull()?.takeIf { it > 0 }
+    }
+
     private fun updateMediaStore(
         resolver: ContentResolver,
         uri: Uri,
         fields: TagFields,
-    ): Int {
+    ): MediaStoreUpdateOutcome {
         val values = ContentValues().apply {
             put(MediaStore.Audio.Media.TITLE, fields.title)
             put(MediaStore.Audio.Media.ARTIST, fields.artist)
             put(MediaStore.Audio.Media.ALBUM, fields.album)
-            val parsedYear = fields.year.trim().toIntOrNull()
-            if (parsedYear != null && parsedYear > 0) {
-                put(MediaStore.Audio.Media.YEAR, parsedYear)
+            parsePositiveInt(fields.year)?.let {
+                put(MediaStore.Audio.Media.YEAR, it)
+            }
+            parsePositiveInt(fields.track)?.let {
+                put(MediaStore.Audio.Media.TRACK, it)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                put(MediaStore.Audio.Media.ALBUM_ARTIST, fields.albumArtist)
+                put(MediaStore.Audio.Media.GENRE, fields.genre)
+                parsePositiveInt(fields.disc)?.let {
+                    put(MediaStore.Audio.Media.DISC_NUMBER, it)
+                }
             }
         }
         return try {
-            resolver.update(uri, values, null, null)
-        } catch (_: Exception) {
-            0
+            MediaStoreUpdateOutcome(
+                rowsUpdated = resolver.update(uri, values, null, null),
+            )
+        } catch (e: RecoverableSecurityException) {
+            throw e
+        } catch (e: SecurityException) {
+            MediaStoreUpdateOutcome(errorMessage = e.message, permissionDenied = true)
+        } catch (e: Exception) {
+            MediaStoreUpdateOutcome(errorMessage = e.message)
         }
     }
 
-    private fun rescanPath(context: Context, path: String?) {
-        if (path.isNullOrEmpty()) return
+    private fun rescanPath(context: Context, path: String?): Boolean {
+        if (path.isNullOrEmpty()) return false
         val latch = CountDownLatch(1)
+        val scanned = AtomicBoolean(false)
         MediaScannerConnection.scanFile(
             context,
             arrayOf(path),
             null,
-        ) { _, _ ->
+        ) { uri, _ ->
+            if (uri != null) scanned.set(true)
             latch.countDown()
         }
-        try {
-            latch.await(3, TimeUnit.SECONDS)
+        return try {
+            val finished = latch.await(3, TimeUnit.SECONDS)
+            finished && scanned.get()
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
+            false
         }
     }
 }

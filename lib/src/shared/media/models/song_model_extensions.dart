@@ -5,11 +5,13 @@ extension SongModelToMediaItem on SongModel {
   MediaItem toMediaItem() => MediaItem(
     id: id.toString(),
     title: title,
-    artist: artist ?? 'Unknown Artist',
-    album: album ?? 'Unknown Album',
-    genre: genre ?? 'Unknown Genre',
+    artist: artist,
+    album: album,
+    genre: genre,
     duration: Duration(milliseconds: duration ?? 0),
-    artUri: Uri.parse('content://media/external/audio/albumart/$albumId'),
+    artUri: albumId != null && albumId! > 0
+        ? Uri.parse('content://media/external/audio/albumart/$albumId')
+        : null,
     extras: {'uri': uri ?? ''},
   );
 

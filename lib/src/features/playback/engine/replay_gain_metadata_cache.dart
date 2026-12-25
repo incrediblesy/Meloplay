@@ -42,7 +42,9 @@ class ReplayGainMetadataCache {
     if (filePath == null) {
       _entries.clear();
     } else {
-      _entries.removeWhere((key, _) => key.startsWith('$filePath|'));
+      _entries.removeWhere(
+        (key, _) => key == filePath || key.startsWith('$filePath|'),
+      );
     }
   }
 }

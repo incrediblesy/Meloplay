@@ -191,11 +191,15 @@ class LrcParser {
   static Future<List<LrcLine>> loadSidecar(String audioFilePath) async {
     try {
       if (audioFilePath.isEmpty) return const [];
-      final dotIndex = audioFilePath.lastIndexOf('.');
-      final basePath = dotIndex > 0
-          ? audioFilePath.substring(0, dotIndex)
-          : audioFilePath;
-      final lrcFile = File('$basePath.lrc');
+      final normalized = audioFilePath.replaceAll('\\', '/');
+      final slash = normalized.lastIndexOf('/');
+      final dir = slash >= 0 ? normalized.substring(0, slash + 1) : '';
+      final baseName = slash >= 0
+          ? normalized.substring(slash + 1)
+          : normalized;
+      final dotIndex = baseName.lastIndexOf('.');
+      final stem = dotIndex > 0 ? baseName.substring(0, dotIndex) : baseName;
+      final lrcFile = File('$dir$stem.lrc');
       if (!await lrcFile.exists()) return const [];
       final content = await readBoundedImportFile(lrcFile.path);
       return parse(content);

@@ -2,10 +2,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoLocalizations, DefaultCupertinoLocalizations;
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/core/l10n/translations/en.dart';
-import 'package:meloplay/src/core/l10n/translations/es.dart';
-import 'package:meloplay/src/core/l10n/translations/ru.dart';
-import 'package:meloplay/src/core/l10n/translations/uz.dart';
+import 'package:meloplay/src/core/l10n/translations/translations.dart';
 
 /// Lightweight multi-language localization support for Meloplay.
 class AppLocalizations {
@@ -39,25 +36,27 @@ class AppLocalizations {
   }
 
   static Set<String> keysForLocale(String languageCode) {
-    return _localizedValues[languageCode]?.keys.toSet() ?? const {};
+    return localizedTranslations[languageCode]?.keys.toSet() ?? const {};
   }
 
-  static const Map<String, Map<String, String>> _localizedValues = {
-    'en': enTranslations,
-    'ru': ruTranslations,
-    'uz': uzTranslations,
-    'es': esTranslations,
-  };
+  String tr(String key, [Map<String, Object?>? params]) =>
+      translateKey(locale.languageCode, key, params);
 
-  String tr(String key, [Map<String, Object?>? params]) {
-    final lang =
-        _localizedValues[locale.languageCode] ?? _localizedValues['en']!;
-    var value = lang[key] ?? _localizedValues['en']![key] ?? key;
-    if (params != null) {
-      params.forEach((paramKey, paramValue) {
-        value = value.replaceAll('{$paramKey}', paramValue.toString());
-      });
-    }
+  /// Localizes an empty/corrupt stored playlist name.
+  String playlistName(String? raw) {
+    final value = raw?.trim() ?? '';
+    return value.isEmpty ? tr('playlistLabel') : value;
+  }
+
+  /// Localizes canonical media sentinel labels produced by data grouping.
+  String mediaLabel(String? raw, {String fallback = ''}) {
+    final value = raw?.trim() ?? '';
+    if (value.isEmpty) return fallback;
+    final lower = value.toLowerCase();
+    if (lower == 'unknown album') return tr('unknownAlbum');
+    if (lower == 'unknown artist') return tr('unknownArtist');
+    if (lower == 'various artists') return tr('variousArtists');
+    if (lower == 'unknown genre') return tr('unknown');
     return value;
   }
 }

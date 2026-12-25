@@ -46,7 +46,10 @@ class RankedBreakdownCard extends StatelessWidget {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: AppSpacing.tiny,
+                ),
                 decoration: BoxDecoration(
                   color: ThemeColors.surfaceRaised(context),
                   borderRadius: BorderRadius.circular(AppRadius.pill),
@@ -54,7 +57,7 @@ class RankedBreakdownCard extends StatelessWidget {
                 child: Text(
                   badge,
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: AppSizing.font11,
                     fontWeight: FontWeight.w600,
                     color: ThemeColors.onSurfaceMuted(context),
                   ),
@@ -64,95 +67,102 @@ class RankedBreakdownCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           for (var i = 0; i < items.length; i++) ...[
-            if (i > 0) const SizedBox(height: 4),
+            if (i > 0) const SizedBox(height: AppSpacing.xs),
             Material(
               color: Colors.transparent,
               borderRadius: BorderRadius.circular(AppRadius.sm),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: items[i].onTap,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 6,
-                  ),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 22,
-                        child: Text(
-                          '${i + 1}.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                            color: ThemeColors.onSurfaceMuted(context),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.xs,
+                      vertical: AppSpacing.xsSm,
+                    ),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: AppSizing.size22,
+                          child: Text(
+                            '${i + 1}.',
+                            style: TextStyle(
+                              fontSize: AppSizing.font12,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                              color: ThemeColors.onSurfaceMuted(context),
+                            ),
                           ),
                         ),
-                      ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              items[i].label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                                color: colorScheme.onSurface,
-                              ),
-                            ),
-                            if (items[i].subtitle.isNotEmpty)
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
                               Text(
-                                items[i].subtitle,
+                                items[i].label,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: ThemeColors.onSurfaceMuted(context),
+                                  fontSize: AppSizing.font13,
+                                  fontWeight: FontWeight.w600,
+                                  color: colorScheme.onSurface,
                                 ),
                               ),
-                            const SizedBox(height: 4),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(3),
-                              child: LinearProgressIndicator(
-                                value: (items[i].plays / maxPlays).clamp(
-                                  0.0,
-                                  1.0,
+                              if (items[i].subtitle.isNotEmpty)
+                                Text(
+                                  items[i].subtitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: AppSizing.font11,
+                                    color: ThemeColors.onSurfaceMuted(context),
+                                  ),
                                 ),
-                                minHeight: 4,
-                                backgroundColor: ThemeColors.dividerSubtle(
-                                  context,
+                              const SizedBox(height: AppSpacing.xs),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.progress,
                                 ),
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  colorScheme.primary.withValues(alpha: 0.8),
+                                child: LinearProgressIndicator(
+                                  value: (items[i].plays / maxPlays).clamp(
+                                    0.0,
+                                    1.0,
+                                  ),
+                                  minHeight: 4,
+                                  backgroundColor: ThemeColors.dividerSubtle(
+                                    context,
+                                  ),
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    colorScheme.primary.withValues(alpha: 0.8),
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        '${items[i].plays}×',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                          color: colorScheme.primary,
+                        const SizedBox(width: AppSpacing.smLg),
+                        Text(
+                          '${items[i].plays}×',
+                          style: TextStyle(
+                            fontSize: AppSizing.font12,
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: colorScheme.primary,
+                          ),
                         ),
-                      ),
-                      if (items[i].onTap != null) ...[
-                        const SizedBox(width: 2),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          size: 18,
-                          color: ThemeColors.onSurfaceMuted(context),
-                        ),
+                        if (items[i].onTap != null) ...[
+                          const SizedBox(width: AppSpacing.xxs),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: AppSizing.size18,
+                            color: ThemeColors.onSurfaceMuted(context),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),

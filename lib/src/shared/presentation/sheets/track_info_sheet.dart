@@ -4,6 +4,7 @@ import 'package:meloplay/src/shared/media/models/song_model_extensions.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/core/design_system/widgets/sheets/app_bottom_sheet.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 
 /// Displays detailed metadata for a local audio track in a consistent bottom sheet.
 Future<void> showTrackInfoSheet(BuildContext context, SongModel song) {
@@ -18,12 +19,18 @@ Future<void> showTrackInfoSheet(BuildContext context, SongModel song) {
 
   final rows = <(String, String)>[
     (l10n.tr('titleLabel'), song.title),
-    (l10n.tr('artistLabel'), song.artist ?? l10n.tr('unknown')),
+    (
+      l10n.tr('artistLabel'),
+      l10n.mediaLabel(song.artist, fallback: l10n.tr('unknown')),
+    ),
     if (song.albumArtist != null &&
         song.albumArtist!.trim().isNotEmpty &&
         song.albumArtist != song.artist)
       (l10n.tr('albumArtistLabel'), song.albumArtist!),
-    (l10n.tr('albumLabel'), song.album ?? l10n.tr('unknown')),
+    (
+      l10n.tr('albumLabel'),
+      l10n.mediaLabel(song.album, fallback: l10n.tr('unknown')),
+    ),
     if (song.year != null && song.year! > 0)
       (l10n.tr('yearLabel'), '${song.year}'),
     if (song.genre != null && song.genre!.trim().isNotEmpty)
@@ -46,7 +53,7 @@ Future<void> showTrackInfoSheet(BuildContext context, SongModel song) {
   return showAppBottomSheet<void>(
     context: context,
     title: l10n.tr('trackDetails'),
-    subtitle: song.artist ?? l10n.tr('unknownArtist'),
+    subtitle: l10n.mediaLabel(song.artist, fallback: l10n.tr('unknownArtist')),
     builder: (sheetContext) {
       final theme = Theme.of(sheetContext);
       Widget details(List<(String, String)> entries) => Column(
@@ -54,7 +61,7 @@ Future<void> showTrackInfoSheet(BuildContext context, SongModel song) {
         children: [
           for (final (label, value) in entries)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xsSm),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

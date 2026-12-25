@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_list_tile.dart';
 
 /// Grouped tonal container with a section title for Settings rows.
 class SettingsGroup extends StatelessWidget {
@@ -17,11 +18,14 @@ class SettingsGroup extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.only(left: 6, bottom: 8),
+          padding: const EdgeInsets.only(
+            left: AppSpacing.xsSm,
+            bottom: AppSpacing.sm,
+          ),
           child: Text(
             title,
             style: TextStyle(
-              fontSize: 16,
+              fontSize: AppSizing.font16,
               fontWeight: FontWeight.w600,
               letterSpacing: 0.3,
               color: colorScheme.primary,
@@ -38,9 +42,9 @@ class SettingsGroup extends StatelessWidget {
                 children[i],
                 if (i < children.length - 1)
                   Divider(
-                    height: 1,
-                    indent: 64,
-                    endIndent: 14,
+                    height: AppSizing.strokeThin,
+                    indent: AppSizing.size64,
+                    endIndent: AppSpacing.mdSm,
                     color: ThemeColors.dividerSubtle(context),
                   ),
               ],
@@ -95,58 +99,38 @@ class SettingsRow extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: AppSizing.font12,
                   fontWeight: FontWeight.w600,
                   color: ThemeColors.onSurfaceMuted(context),
                 ),
               ),
             ),
-          if (value != null && showChevron) const SizedBox(width: 4),
+          if (value != null && showChevron)
+            const SizedBox(width: AppSpacing.xs),
           if (showChevron)
             Icon(
               Icons.chevron_right_rounded,
-              size: 20,
+              size: AppSizing.size20,
               color: colorScheme.onSurface.withValues(alpha: 0.54),
             ),
         ],
       );
     }
 
-    return ListTile(
+    return AppListTile(
       onTap: onTap,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
-      minVerticalPadding: 8,
-      minTileHeight: 48,
+      minHeight: AppSizing.size56,
       leading: Container(
-        width: 36,
-        height: 36,
+        width: AppSizing.size36,
+        height: AppSizing.size36,
         decoration: BoxDecoration(
           color: colorScheme.primary.withValues(alpha: 0.11),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppRadius.artwork),
         ),
-        child: Icon(icon, size: 19, color: colorScheme.primary),
+        child: Icon(icon, size: AppSizing.size19, color: colorScheme.primary),
       ),
-      title: Text(
-        title,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 14.5,
-          fontWeight: FontWeight.w600,
-          color: colorScheme.onSurface,
-        ),
-      ),
-      subtitle: hasSubtitle
-          ? Text(
-              subtitle!,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12.5,
-                color: ThemeColors.onSurfaceMuted(context),
-              ),
-            )
-          : null,
+      title: title,
+      subtitle: hasSubtitle ? subtitle : null,
       trailing: resolvedTrailing,
     );
   }

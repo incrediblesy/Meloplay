@@ -49,6 +49,9 @@ EventTransformer<SearchQueryChanged> _debounceRestartable(Duration duration) {
       onCancel: () async {
         timer?.cancel();
         await subscription?.cancel();
+        if (controller != null && !controller.isClosed) {
+          await controller.close();
+        }
       },
     );
 

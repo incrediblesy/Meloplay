@@ -31,19 +31,19 @@ class ThemeLivePreviewCard extends StatelessWidget {
       color: ThemeColors.miniPlayerSurface(context),
       borderRadius: BorderRadius.circular(AppRadius.md),
       child: SizedBox(
-        height: 54,
+        height: AppSizing.size54,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
           child: Column(
             children: [
               SizedBox(
-                height: 48,
+                height: AppSizing.size48,
                 child: Row(
                   children: [
                     CachedArtwork(
                       id: int.tryParse(track.id ?? '') ?? 0,
                       type: ArtworkKind.audio,
-                      size: 36,
+                      size: AppSizing.size36,
                       borderRadius: AppRadius.sm,
                     ),
                     const SizedBox(width: AppSpacing.sm),
@@ -61,7 +61,10 @@ class ThemeLivePreviewCard extends StatelessWidget {
                               style: theme.textTheme.titleSmall,
                             ),
                             Text(
-                              track.artist ?? l10n.tr('previewTrackArtist'),
+                              l10n.mediaLabel(
+                                track.artist,
+                                fallback: l10n.tr('previewTrackArtist'),
+                              ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodySmall?.copyWith(
@@ -73,11 +76,11 @@ class ThemeLivePreviewCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(
-                      width: 32,
+                      width: AppSizing.size32,
                       child: Icon(Icons.skip_previous_rounded),
                     ),
                     SizedBox(
-                      width: 32,
+                      width: AppSizing.size32,
                       child: Icon(
                         track.playing
                             ? Icons.pause_rounded
@@ -86,7 +89,7 @@ class ThemeLivePreviewCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(
-                      width: 32,
+                      width: AppSizing.size32,
                       child: Icon(Icons.skip_next_rounded),
                     ),
                   ],
@@ -106,18 +109,24 @@ class _PreviewProgress extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final value = context.select<PlayerBloc?, double>((bloc) {
-      final state = bloc?.state;
-      final total = state?.duration.inMilliseconds ?? 0;
-      return total > 0
-          ? (state!.position.inMilliseconds / total).clamp(0.0, 1.0)
-          : 0.62;
-    });
-    return LinearProgressIndicator(
-      value: value,
-      minHeight: 2,
-      color: Theme.of(context).colorScheme.primary,
-      backgroundColor: Theme.of(context).colorScheme.outlineVariant,
+    return RepaintBoundary(
+      child: Builder(
+        builder: (context) {
+          final value = context.select<PlayerBloc?, double>((bloc) {
+            final state = bloc?.state;
+            final total = state?.duration.inMilliseconds ?? 0;
+            return total > 0
+                ? (state!.position.inMilliseconds / total).clamp(0.0, 1.0)
+                : 0.62;
+          });
+          return LinearProgressIndicator(
+            value: value,
+            minHeight: 2,
+            color: Theme.of(context).colorScheme.primary,
+            backgroundColor: Theme.of(context).colorScheme.outlineVariant,
+          );
+        },
+      ),
     );
   }
 }

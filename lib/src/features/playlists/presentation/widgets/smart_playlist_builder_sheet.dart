@@ -1,14 +1,15 @@
 import 'package:meloplay/src/features/playlists/presentation/widgets/smart_playlist_rule_card.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/shared/presentation/di/app_scope.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/design_system/widgets/app_segmented_button.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
 import 'package:meloplay/src/features/playlists/data/models/smart_playlist.dart';
-import 'package:meloplay/src/features/library/data/repositories/song_repository.dart';
+import 'package:meloplay/src/features/library/data/song_catalog.dart';
+import 'package:meloplay/src/core/design_system/widgets/sheets/app_sheet_actions.dart';
 
 class SmartPlaylistResult {
   const SmartPlaylistResult({
@@ -82,9 +83,7 @@ class _SmartPlaylistBuilderSheetState extends State<SmartPlaylistBuilderSheet> {
   int _previewCount(BuildContext context) {
     final songs = context.read<LibraryBloc>().state.songs;
     if (songs.isEmpty) return 0;
-    final repo = sl.isRegistered<SongRepository>()
-        ? sl<SongRepository>()
-        : null;
+    final repo = AppScope.maybe<SongCatalog>(context);
     final favs = <String>{};
     final counts = <String, int>{};
     if (repo != null) {
@@ -127,7 +126,7 @@ class _SmartPlaylistBuilderSheetState extends State<SmartPlaylistBuilderSheet> {
         borderRadius: BorderRadius.circular(AppRadius.md),
         borderSide: BorderSide(
           color: Theme.of(context).colorScheme.primary,
-          width: 1.4,
+          width: AppSizing.strokeProminent,
         ),
       ),
     );
@@ -210,26 +209,33 @@ class _SmartPlaylistBuilderSheetState extends State<SmartPlaylistBuilderSheet> {
                     );
                   });
                 },
-                icon: const Icon(Icons.add_rounded, size: 18),
+                icon: const Icon(Icons.add_rounded, size: AppSizing.size18),
                 label: Text(l10n.tr('addRule')),
               ),
             ),
           const SizedBox(height: AppSpacing.xs),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.smMd,
+              vertical: AppSpacing.xsSm,
+            ),
             decoration: BoxDecoration(
               color: ThemeColors.surfaceSubtle(context),
               borderRadius: BorderRadius.circular(AppRadius.md),
             ),
             child: Row(
               children: [
-                Icon(Icons.sort_rounded, size: 18, color: colorScheme.primary),
-                const SizedBox(width: 10),
+                Icon(
+                  Icons.sort_rounded,
+                  size: AppSizing.size18,
+                  color: colorScheme.primary,
+                ),
+                const SizedBox(width: AppSpacing.smLg),
                 Expanded(
                   child: Text(
                     l10n.tr('smartSortBy'),
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: AppSizing.font13,
                       fontWeight: FontWeight.w600,
                       color: colorScheme.onSurface,
                     ),
@@ -244,8 +250,8 @@ class _SmartPlaylistBuilderSheetState extends State<SmartPlaylistBuilderSheet> {
                   ],
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 6,
+                      horizontal: AppSpacing.sm,
+                      vertical: AppSpacing.xsSm,
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -253,15 +259,15 @@ class _SmartPlaylistBuilderSheetState extends State<SmartPlaylistBuilderSheet> {
                         Text(
                           _sortLabel(l10n, _sortBy),
                           style: TextStyle(
-                            fontSize: 13,
+                            fontSize: AppSizing.font13,
                             fontWeight: FontWeight.w600,
                             color: colorScheme.primary,
                           ),
                         ),
-                        const SizedBox(width: 2),
+                        const SizedBox(width: AppSpacing.xxs),
                         Icon(
                           Icons.keyboard_arrow_down_rounded,
-                          size: 18,
+                          size: AppSizing.size18,
                           color: colorScheme.primary,
                         ),
                       ],
@@ -273,7 +279,10 @@ class _SmartPlaylistBuilderSheetState extends State<SmartPlaylistBuilderSheet> {
           ),
           const SizedBox(height: AppSpacing.smMd),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.smMd,
+              vertical: AppSpacing.sm,
+            ),
             decoration: BoxDecoration(
               color: colorScheme.primary.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(AppRadius.md),
@@ -282,15 +291,15 @@ class _SmartPlaylistBuilderSheetState extends State<SmartPlaylistBuilderSheet> {
               children: [
                 Icon(
                   Icons.auto_awesome_rounded,
-                  size: 16,
+                  size: AppSizing.size16,
                   color: colorScheme.primary,
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Text(
                     l10n.tr('smartMatchingSongs', {'count': previewMatches}),
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: AppSizing.font13,
                       fontWeight: FontWeight.w600,
                       color: colorScheme.primary,
                     ),
@@ -300,8 +309,9 @@ class _SmartPlaylistBuilderSheetState extends State<SmartPlaylistBuilderSheet> {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          FilledButton(
-            onPressed: canSave
+          AppSheetActions(
+            primaryLabel: l10n.tr('saveSmartPlaylist'),
+            onPrimary: canSave
                 ? () {
                     Navigator.of(context).pop(
                       SmartPlaylistResult(
@@ -312,7 +322,6 @@ class _SmartPlaylistBuilderSheetState extends State<SmartPlaylistBuilderSheet> {
                     );
                   }
                 : null,
-            child: Text(l10n.tr('saveSmartPlaylist')),
           ),
         ],
       ),

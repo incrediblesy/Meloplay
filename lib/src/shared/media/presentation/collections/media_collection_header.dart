@@ -5,24 +5,24 @@ import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/core/design_system/widgets/marquee_text.dart';
-import 'package:meloplay/src/shared/media/presentation/songs/play_shuffle_bar.dart';
+import 'package:meloplay/src/app/widgets/songs/play_shuffle_bar.dart';
 import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 
-/// Formats total runtime across [songs] as a concise label (e.g. `42 min`, `1 hr 12 min`).
-String formatTotalRuntime(List<SongModel> songs) {
+/// Formats total runtime across [songs] as a concise localized label.
+String formatTotalRuntime(List<SongModel> songs, AppLocalizations l10n) {
   final totalMs = songs.fold<int>(0, (sum, s) => sum + (s.duration ?? 0));
   if (totalMs <= 0) return '';
   final totalMinutes = (totalMs / 60000).round();
   if (totalMinutes < 1) {
     final secs = (totalMs / 1000).round();
-    return '${secs}s';
+    return '$secs ${l10n.tr('secShort')}';
   }
   final hours = totalMinutes ~/ 60;
   final mins = totalMinutes % 60;
-  if (hours == 0) return '$mins min';
-  if (mins == 0) return '$hours hr';
-  return '$hours hr $mins min';
+  if (hours == 0) return '$mins ${l10n.tr('minShort')}';
+  if (mins == 0) return '$hours ${l10n.tr('hrShort')}';
+  return '$hours ${l10n.tr('hrShort')} $mins ${l10n.tr('minShort')}';
 }
 
 /// Builds a subtle palette-tinted top gradient shared by `PlayerPage` and
@@ -122,7 +122,7 @@ class MediaCollectionHeader extends StatelessWidget {
         borderRadius: isCircular ? null : BorderRadius.circular(radius),
         boxShadow: [
           BoxShadow(
-            color: (ambientColor ?? Colors.black).withValues(
+            color: (ambientColor ?? AppArtworkColors.background).withValues(
               alpha: isDark ? 0.30 : 0.12,
             ),
             blurRadius: 12,
@@ -138,11 +138,16 @@ class MediaCollectionHeader extends StatelessWidget {
 
     if (isLandscape) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lgSm,
+          AppSpacing.sm,
+          AppSpacing.lgSm,
+          AppSpacing.md,
+        ),
         child: Row(
           children: [
             artworkBox,
-            const SizedBox(width: 20),
+            const SizedBox(width: AppSpacing.lgSm),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -151,22 +156,22 @@ class MediaCollectionHeader extends StatelessWidget {
                   MarqueeText(
                     title,
                     style: TextStyle(
-                      fontSize: 19,
+                      fontSize: AppSizing.font20,
                       fontWeight: FontWeight.w800,
                       letterSpacing: -0.4,
                       color: colorScheme.onSurface,
                     ),
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: AppSpacing.tiny),
                   MarqueeText(
                     subtitle,
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: AppSizing.font13,
                       color: colorScheme.onSurface.withValues(alpha: 0.64),
                     ),
                   ),
                   if (songs.isNotEmpty) ...[
-                    const SizedBox(height: 14),
+                    const SizedBox(height: AppSpacing.mdSm),
                     PlayShuffleBar(
                       songs: songs,
                       playLabel: AppLocalizations.of(context).tr('play'),
@@ -181,32 +186,37 @@ class MediaCollectionHeader extends StatelessWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lgSm,
+        AppSpacing.xs,
+        AppSpacing.lgSm,
+        AppSpacing.mdSm,
+      ),
       child: Column(
         children: [
           artworkBox,
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpacing.mdSm),
           MarqueeText(
             title,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 19,
+              fontSize: AppSizing.font20,
               fontWeight: FontWeight.w800,
               letterSpacing: -0.4,
               color: colorScheme.onSurface,
             ),
           ),
-          const SizedBox(height: 3),
+          const SizedBox(height: AppSpacing.tiny),
           MarqueeText(
             subtitle,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: AppSizing.font13,
               color: colorScheme.onSurface.withValues(alpha: 0.64),
             ),
           ),
           if (songs.isNotEmpty) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: AppSpacing.mdSm),
             PlayShuffleBar(
               songs: songs,
               playLabel: AppLocalizations.of(context).tr('play'),

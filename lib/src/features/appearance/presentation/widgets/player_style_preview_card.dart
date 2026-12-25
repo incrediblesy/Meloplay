@@ -49,7 +49,7 @@ class PlayerStylePreviewCard extends StatelessWidget {
         maxScaleFactor: 1.15,
         child: Center(
           child: Container(
-            width: 196,
+            width: AppSizing.size196,
             height: style == PlayerStyle.classic ? 376 : 330,
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
@@ -74,7 +74,12 @@ class PlayerStylePreviewCard extends StatelessWidget {
               children: [
                 if (!fullBleed)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.smMd,
+                      AppSpacing.smMd,
+                      AppSpacing.smMd,
+                      0,
+                    ),
                     child: _PreviewHeader(label: l10n.tr('nowPlaying')),
                   ),
                 if (fullBleed)
@@ -86,7 +91,10 @@ class PlayerStylePreviewCard extends StatelessWidget {
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                           colors: [
-                            Color.alphaBlend(Colors.black54, colors.primary),
+                            Color.alphaBlend(
+                              AppArtworkColors.backgroundMuted,
+                              colors.primary,
+                            ),
                             colors.tertiary,
                             surface,
                           ],
@@ -99,8 +107,8 @@ class PlayerStylePreviewCard extends StatelessWidget {
                           const Center(
                             child: Icon(
                               Icons.album_rounded,
-                              size: 44,
-                              color: Colors.white70,
+                              size: AppSizing.size44,
+                              color: AppArtworkColors.foregroundMuted,
                             ),
                           ),
                           Positioned(
@@ -109,7 +117,7 @@ class PlayerStylePreviewCard extends StatelessWidget {
                             right: 12,
                             child: _PreviewHeader(
                               label: l10n.tr('nowPlaying'),
-                              color: Colors.white,
+                              color: AppArtworkColors.foreground,
                             ),
                           ),
                         ],
@@ -138,7 +146,7 @@ class PlayerStylePreviewCard extends StatelessWidget {
                               ? const []
                               : [
                                   BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.18),
+                                    color: AppArtworkColors.scrim(0.18),
                                     blurRadius: 10,
                                     offset: const Offset(0, 4),
                                   ),
@@ -160,7 +168,9 @@ class PlayerStylePreviewCard extends StatelessWidget {
                   ),
                 const SizedBox(height: AppSpacing.xs),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.smMd,
+                  ),
                   child: Row(
                     children: [
                       Expanded(
@@ -182,7 +192,10 @@ class PlayerStylePreviewCard extends StatelessWidget {
                           ],
                         ),
                       ),
-                      const Icon(Icons.favorite_border_rounded, size: 14),
+                      const Icon(
+                        Icons.favorite_border_rounded,
+                        size: AppSizing.size14,
+                      ),
                     ],
                   ),
                 ),
@@ -196,42 +209,61 @@ class PlayerStylePreviewCard extends StatelessWidget {
                 ]),
                 const SizedBox(height: AppSpacing.xs),
                 const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12),
+                  padding: EdgeInsets.symmetric(horizontal: AppSpacing.smMd),
                   child: Column(
                     children: [
                       LinearProgressIndicator(value: 0.42, minHeight: 2),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('1:24', style: TextStyle(fontSize: 9)),
-                          Text('3:20', style: TextStyle(fontSize: 9)),
+                          Text(
+                            '1:24',
+                            style: TextStyle(fontSize: AppSizing.font10),
+                          ),
+                          Text(
+                            '3:20',
+                            style: TextStyle(fontSize: AppSizing.font10),
+                          ),
                         ],
                       ),
-                      SizedBox(height: 4),
+                      SizedBox(height: AppSpacing.xs),
                     ],
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.smMd,
+                  ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Icon(Icons.shuffle_rounded, size: 16),
-                      const Icon(Icons.skip_previous_rounded, size: 16),
+                      const Icon(Icons.shuffle_rounded, size: AppSizing.size16),
+                      const Icon(
+                        Icons.skip_previous_rounded,
+                        size: AppSizing.size16,
+                      ),
                       CircleAvatar(
-                        radius: 14,
+                        radius: AppSizing.avatarRadiusSm,
                         backgroundColor: colors.primary,
                         foregroundColor: colors.onPrimary,
-                        child: const Icon(Icons.play_arrow_rounded, size: 18),
+                        child: const Icon(
+                          Icons.play_arrow_rounded,
+                          size: AppSizing.size18,
+                        ),
                       ),
-                      const Icon(Icons.skip_next_rounded, size: 16),
-                      const Icon(Icons.repeat_rounded, size: 16),
+                      const Icon(
+                        Icons.skip_next_rounded,
+                        size: AppSizing.size16,
+                      ),
+                      const Icon(Icons.repeat_rounded, size: AppSizing.size16),
                     ],
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.smMd,
+                  ),
                   child: Row(
                     children: [
                       Expanded(
@@ -242,7 +274,10 @@ class PlayerStylePreviewCard extends StatelessWidget {
                           style: theme.textTheme.labelSmall,
                         ),
                       ),
-                      const Icon(Icons.queue_music_rounded, size: 14),
+                      const Icon(
+                        Icons.queue_music_rounded,
+                        size: AppSizing.size14,
+                      ),
                     ],
                   ),
                 ),
@@ -270,9 +305,9 @@ class _MinimalStylePreview extends StatelessWidget {
         maxScaleFactor: 1.15,
         child: Center(
           child: Container(
-            width: 196,
-            height: 330,
-            padding: const EdgeInsets.all(12),
+            width: AppSizing.size196,
+            height: AppSizing.size330,
+            padding: const EdgeInsets.all(AppSpacing.smMd),
             decoration: BoxDecoration(
               color: theme.scaffoldBackgroundColor,
               borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -290,15 +325,20 @@ class _MinimalStylePreview extends StatelessWidget {
                         Row(
                           children: [
                             Container(
-                              width: 36,
-                              height: 36,
+                              width: AppSizing.size36,
+                              height: AppSizing.size36,
                               decoration: BoxDecoration(
                                 color: colors.surfaceContainerHigh,
-                                borderRadius: BorderRadius.circular(6),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.chip,
+                                ),
                               ),
-                              child: const Icon(Icons.album_outlined, size: 18),
+                              child: const Icon(
+                                Icons.album_outlined,
+                                size: AppSizing.size18,
+                              ),
                             ),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: AppSpacing.xsSm),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -318,10 +358,13 @@ class _MinimalStylePreview extends StatelessWidget {
                                 ],
                               ),
                             ),
-                            const Icon(Icons.favorite_border_rounded, size: 14),
+                            const Icon(
+                              Icons.favorite_border_rounded,
+                              size: AppSizing.size14,
+                            ),
                           ],
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: AppSpacing.smLg),
                         const LinearProgressIndicator(
                           value: 0.42,
                           minHeight: 2,
@@ -329,30 +372,48 @@ class _MinimalStylePreview extends StatelessWidget {
                         const Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text('1:24', style: TextStyle(fontSize: 9)),
-                            Text('3:20', style: TextStyle(fontSize: 9)),
+                            Text(
+                              '1:24',
+                              style: TextStyle(fontSize: AppSizing.font10),
+                            ),
+                            Text(
+                              '3:20',
+                              style: TextStyle(fontSize: AppSizing.font10),
+                            ),
                           ],
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: AppSpacing.xs),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Icon(Icons.shuffle_rounded, size: 16),
-                            const Icon(Icons.skip_previous_rounded, size: 16),
+                            const Icon(
+                              Icons.shuffle_rounded,
+                              size: AppSizing.size16,
+                            ),
+                            const Icon(
+                              Icons.skip_previous_rounded,
+                              size: AppSizing.size16,
+                            ),
                             CircleAvatar(
-                              radius: 15,
+                              radius: AppSizing.avatarRadiusMd,
                               backgroundColor: colors.primary,
                               foregroundColor: colors.onPrimary,
                               child: const Icon(
                                 Icons.play_arrow_rounded,
-                                size: 18,
+                                size: AppSizing.size18,
                               ),
                             ),
-                            const Icon(Icons.skip_next_rounded, size: 16),
-                            const Icon(Icons.repeat_rounded, size: 16),
+                            const Icon(
+                              Icons.skip_next_rounded,
+                              size: AppSizing.size16,
+                            ),
+                            const Icon(
+                              Icons.repeat_rounded,
+                              size: AppSizing.size16,
+                            ),
                           ],
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: AppSpacing.sm),
                         Row(
                           children: [
                             for (final (icon, label) in [
@@ -366,12 +427,14 @@ class _MinimalStylePreview extends StatelessWidget {
                               Expanded(
                                 child: Column(
                                   children: [
-                                    Icon(icon, size: 12),
+                                    Icon(icon, size: AppSizing.size12),
                                     Text(
                                       label,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 8),
+                                      style: const TextStyle(
+                                        fontSize: AppSizing.font10,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -402,23 +465,23 @@ class _PreviewDock extends StatelessWidget {
       for (final (icon, label) in actions)
         Expanded(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxs),
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: Theme.of(context).colorScheme.onSurface
                     .withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppRadius.md),
               ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3),
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.tiny),
                 child: Column(
                   children: [
-                    Icon(icon, size: 12),
+                    Icon(icon, size: AppSizing.size12),
                     Text(
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 8),
+                      style: const TextStyle(fontSize: AppSizing.font10),
                     ),
                   ],
                 ),
@@ -440,7 +503,11 @@ class _PreviewHeader extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     mainAxisAlignment: MainAxisAlignment.spaceBetween,
     children: [
-      Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: color),
+      Icon(
+        Icons.keyboard_arrow_down_rounded,
+        size: AppSizing.size16,
+        color: color,
+      ),
       Flexible(
         child: Text(
           label,
@@ -449,7 +516,11 @@ class _PreviewHeader extends StatelessWidget {
           style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color),
         ),
       ),
-      Icon(Icons.auto_awesome_mosaic_outlined, size: 16, color: color),
+      Icon(
+        Icons.auto_awesome_mosaic_outlined,
+        size: AppSizing.size16,
+        color: color,
+      ),
     ],
   );
 }

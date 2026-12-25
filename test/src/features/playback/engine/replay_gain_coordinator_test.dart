@@ -43,6 +43,14 @@ void main() {
     },
   );
 
+  test('ReplayGain peak protection holds even for malformed peak values', () {
+    final scale = ReplayGainTags.computeScale(
+      const ReplayGainTags(trackGainDb: 0, trackPeak: 10),
+      ReplayGainMode.track,
+    );
+    expect(scale * 10, lessThanOrEqualTo(1.0));
+  });
+
   test(
     'turning ReplayGain off resets scale and invalidates pending reads',
     () async {

@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/storage/app_storage.dart';
 import 'package:meloplay/src/core/storage/hive_box.dart';
 import 'package:meloplay/src/core/design_system/theme/app_accent.dart';
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 
 part 'theme_event.dart';
 part 'theme_state.dart';
@@ -259,6 +262,14 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
   }
 
   final AppStorage _storage;
+
+  @override
+  void onError(Object error, StackTrace stackTrace) {
+    unawaited(
+      ErrorLogger.instance.recordError(error, stackTrace, context: 'ThemeBloc'),
+    );
+    super.onError(error, stackTrace);
+  }
 
   static ThemeState _initialState(AppStorage storage) {
     final rawAccent = storage.getValue<String>(

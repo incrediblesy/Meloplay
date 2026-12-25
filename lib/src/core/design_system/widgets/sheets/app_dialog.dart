@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 
 /// Displays a consistent Material 3 confirmation dialog.
 /// Returns `true` if confirmed, `false`/`null` otherwise.
@@ -21,18 +22,20 @@ Future<bool> showAppConfirmDialog({
     context: context,
     builder: (dialogContext) => AlertDialog(
       scrollable: true,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+      ),
       icon: icon != null
           ? Icon(
               icon,
-              size: 28,
+              size: AppSizing.size28,
               color: isDestructive ? colorScheme.error : colorScheme.primary,
             )
           : null,
       title: Text(
         title,
         style: const TextStyle(
-          fontSize: 19,
+          fontSize: AppSizing.font20,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.2,
         ),
@@ -40,12 +43,17 @@ Future<bool> showAppConfirmDialog({
       content: Text(
         message,
         style: TextStyle(
-          fontSize: 14.5,
-          height: 1.4,
+          fontSize: AppSizing.font14,
+          height: AppSizing.lineHeightSnug,
           color: colorScheme.onSurface.withValues(alpha: 0.78),
         ),
       ),
-      actionsPadding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
+      actionsPadding: const EdgeInsets.fromLTRB(
+        AppSpacing.lgSm,
+        AppSpacing.xs,
+        AppSpacing.lgSm,
+        AppSpacing.mdLg,
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -144,11 +152,13 @@ class _AppTextInputDialogState extends State<_AppTextInputDialog> {
 
     return AlertDialog(
       scrollable: true,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+      ),
       title: Text(
         widget.title,
         style: const TextStyle(
-          fontSize: 19,
+          fontSize: AppSizing.font20,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.2,
         ),
@@ -169,20 +179,28 @@ class _AppTextInputDialogState extends State<_AppTextInputDialog> {
               ? Colors.white.withValues(alpha: 0.07)
               : Colors.black.withValues(alpha: 0.045),
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(AppRadius.card),
             borderSide: BorderSide.none,
           ),
           focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            borderSide: BorderSide(
+              color: colorScheme.primary,
+              width: AppSizing.strokeMedium,
+            ),
           ),
           contentPadding: const EdgeInsets.symmetric(
-            horizontal: 14,
-            vertical: 14,
+            horizontal: AppSpacing.mdSm,
+            vertical: AppSpacing.mdSm,
           ),
         ),
       ),
-      actionsPadding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
+      actionsPadding: const EdgeInsets.fromLTRB(
+        AppSpacing.lgSm,
+        AppSpacing.xs,
+        AppSpacing.lgSm,
+        AppSpacing.mdLg,
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),

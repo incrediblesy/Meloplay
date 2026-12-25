@@ -6,7 +6,7 @@ import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/features/backup/data/backup_service.dart';
 import 'package:meloplay/src/features/playlists/data/storage/playlist_db.dart';
 import 'package:meloplay/src/core/storage/storage_mutation_coordinator.dart';
-import 'package:meloplay/src/features/backup/presentation/restore_backup_sheet.dart';
+import 'package:meloplay/src/app/widgets/sheets/restore_backup_sheet.dart';
 
 import '../../../../helpers/fake_storage.dart';
 

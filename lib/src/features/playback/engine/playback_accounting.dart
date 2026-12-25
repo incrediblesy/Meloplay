@@ -2,22 +2,16 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:just_audio/just_audio.dart';
+import 'package:meloplay/src/core/services/storage/playback_activity.dart';
 import 'package:meloplay/src/features/listening_history/data/listening_stats.dart';
 import 'package:meloplay/src/features/playback/engine/play_count_tracker.dart';
+
+export 'package:meloplay/src/core/services/storage/playback_activity.dart';
 
 final Stopwatch _defaultAccountingStopwatch = Stopwatch()..start();
 
 Duration _defaultAccountingMonotonicNow() =>
     _defaultAccountingStopwatch.elapsed;
-
-/// Signature for persisting qualified plays and listening duration atomically.
-typedef PersistPlaybackActivity = Future<void> Function({
-  required String activityId,
-  required String songId,
-  required int addedSeconds,
-  required int addedPlays,
-  required DateTime now,
-});
 
 final Random _activityRandom = Random.secure();
 
@@ -137,15 +131,6 @@ class PlaybackAccountingCoordinator {
       var flushedSeconds = 0;
       var countedPlay = false;
       if (activeSong != null && _wasEffectivelyPlaying) {
-        if (activeKey != null) {
-          countedPlay = _playCountTracker.update(
-            songId: activeKey,
-            isPlaying: true,
-            position: position,
-            trackDuration: trackDuration,
-            now: monotonicTs,
-          );
-        }
         flushedSeconds = _statsTracker.recordTick(
           isPlaying: false,
           now: monotonicTs,
@@ -153,6 +138,9 @@ class PlaybackAccountingCoordinator {
         );
       } else {
         _statsTracker.reset();
+      }
+      if (activeKey != null) {
+        countedPlay = _playCountTracker.finalize(now: monotonicTs);
       }
       _wasEffectivelyPlaying = false;
       _playCountTracker.reset();
@@ -178,22 +166,24 @@ class PlaybackAccountingCoordinator {
 
     // 3. Handle track/instance change: flush previous track before switching.
     if (trackChanged && _currentSongId != null) {
+      var flushedPrev = 0;
       if (_wasEffectivelyPlaying) {
-        final flushedPrev = _statsTracker.recordTick(
+        flushedPrev = _statsTracker.recordTick(
           isPlaying: false,
           now: monotonicTs,
           flush: true,
         );
-        if (flushedPrev > 0) {
-          _dispatchPersist(
-            songId: _currentSongId!,
-            addedSeconds: flushedPrev,
-            addedPlays: 0,
-            now: _calendarNow(),
-          );
-        }
       } else {
         _statsTracker.reset();
+      }
+      final countedPrev = _playCountTracker.finalize(now: monotonicTs);
+      if (flushedPrev > 0 || countedPrev) {
+        _dispatchPersist(
+          songId: _currentSongId!,
+          addedSeconds: flushedPrev,
+          addedPlays: countedPrev ? 1 : 0,
+          now: _calendarNow(),
+        );
       }
       _wasEffectivelyPlaying = false;
       _playCountTracker.reset();
@@ -202,26 +192,26 @@ class PlaybackAccountingCoordinator {
     // 4. Handle transient loading/buffering/sequence-load without losing
     //    in-progress play-count accumulation for the same track.
     if (isTransientHold) {
+      var flushedHold = 0;
       if (_wasEffectivelyPlaying && _currentSongId != null) {
-        final flushedHold = _statsTracker.recordTick(
+        flushedHold = _statsTracker.recordTick(
           isPlaying: false,
           now: monotonicTs,
           flush: true,
         );
-        if (flushedHold > 0) {
-          _dispatchPersist(
-            songId: _currentSongId!,
-            addedSeconds: flushedHold,
-            addedPlays: 0,
-            now: _calendarNow(),
-          );
-        }
       } else {
         _statsTracker.reset();
       }
       _wasEffectivelyPlaying = false;
-      if (!trackChanged) {
-        _playCountTracker.pause(now: monotonicTs);
+      final countedHold =
+          !trackChanged && _playCountTracker.pause(now: monotonicTs);
+      if (_currentSongId != null && (flushedHold > 0 || countedHold)) {
+        _dispatchPersist(
+          songId: _currentSongId!,
+          addedSeconds: flushedHold,
+          addedPlays: countedHold ? 1 : 0,
+          now: _calendarNow(),
+        );
       }
       if (!isLoadingSequence) {
         _currentSongId = songId;
@@ -269,34 +259,36 @@ class PlaybackAccountingCoordinator {
       _monotonicNow().inMilliseconds,
     );
     final songId = _currentSongId;
-    var dispatchedForCurrent = false;
+    var flushed = 0;
+    var countedOnFlush = false;
     if (songId != null && _wasEffectivelyPlaying) {
-      final flushed = _statsTracker.recordTick(
+      flushed = _statsTracker.recordTick(
         isPlaying: false,
         now: monotonicTs,
         flush: true,
       );
-      if (flushed > 0) {
-        dispatchedForCurrent = true;
-        _dispatchPersist(
-          songId: songId,
-          addedSeconds: flushed,
-          addedPlays: 0,
-          now: _calendarNow(),
-        );
-      }
     } else {
       _statsTracker.reset();
+    }
+    if (songId != null) {
+      countedOnFlush = resetPlayCount
+          ? _playCountTracker.finalize(now: monotonicTs)
+          : _playCountTracker.pause(now: monotonicTs);
     }
     _wasEffectivelyPlaying = false;
     if (resetPlayCount) {
       _playCountTracker.reset();
       _currentSongId = null;
       _currentInstanceKey = null;
-    } else {
-      _playCountTracker.pause(now: monotonicTs);
     }
-    if (!dispatchedForCurrent) {
+    if (songId != null && (flushed > 0 || countedOnFlush)) {
+      _dispatchPersist(
+        songId: songId,
+        addedSeconds: flushed,
+        addedPlays: countedOnFlush ? 1 : 0,
+        now: _calendarNow(),
+      );
+    } else {
       _retryAllPending();
     }
   }
@@ -386,20 +378,4 @@ class PlaybackAccountingCoordinator {
     _inFlightPersists.add(task);
     unawaited(task);
   }
-}
-
-class PlaybackActivity {
-  const PlaybackActivity({
-    required this.id,
-    required this.songId,
-    required this.seconds,
-    required this.plays,
-    required this.now,
-  });
-
-  final String id;
-  final String songId;
-  final int seconds;
-  final int plays;
-  final DateTime now;
 }

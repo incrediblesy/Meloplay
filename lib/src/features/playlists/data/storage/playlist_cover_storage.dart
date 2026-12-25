@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
@@ -5,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:meloplay/src/core/storage/hive_box.dart';
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 
 /// Manages app-owned persistent playlist cover images so user-selected covers
 /// remain readable across restarts without relying on temporary URI grants,
@@ -68,7 +70,10 @@ class PlaylistCoverStorage {
   }) async {
     if (bytes.length > maxCoverBytes) return null;
     final image = inspectImageBytes(bytes);
-    if (image == null) return null;
+    if (image == null || !_validDimensions(image.width, image.height)) {
+      return null;
+    }
+    if (!await _verifyBoundedDecode(bytes)) return null;
     final dir = await _coversDirectory();
     if (dir == null) return null;
 
@@ -80,10 +85,25 @@ class PlaylistCoverStorage {
       await tmp.writeAsBytes(bytes, flush: true);
       await tmp.rename(dest.path);
       return dest.path;
-    } catch (_) {
+    } catch (error, stack) {
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'PlaylistCoverWrite',
+        ),
+      );
       try {
         if (await tmp.exists()) await tmp.delete();
-      } catch (_) {}
+      } catch (deleteError, deleteStack) {
+        unawaited(
+          ErrorLogger.instance.recordError(
+            deleteError,
+            deleteStack,
+            context: 'PlaylistCoverCleanup',
+          ),
+        );
+      }
       return null;
     }
   }
@@ -159,12 +179,28 @@ class PlaylistCoverStorage {
             );
             if (canonicalActive == canonicalFile) return false;
           }
-        } catch (_) {}
+        } catch (error, stack) {
+          unawaited(
+            ErrorLogger.instance.recordError(
+              error,
+              stack,
+              context: 'PlaylistCoverReferenceCheck',
+            ),
+          );
+          return false;
+        }
       }
 
       await file.delete();
       return true;
-    } catch (_) {
+    } catch (error, stack) {
+      unawaited(
+        ErrorLogger.instance.recordError(
+          error,
+          stack,
+          context: 'PlaylistCoverDelete',
+        ),
+      );
       return false;
     }
   }
@@ -350,16 +386,19 @@ class PlaylistCoverStorage {
         }
         offset += segLen;
       }
-      final hasEoi =
-          bytes.length >= 2 &&
-          bytes[bytes.length - 2] == 0xFF &&
-          bytes[bytes.length - 1] == 0xD9;
+      var hasEoi = false;
+      for (var i = bytes.length - 2; i >= 0; i--) {
+        if (bytes[i] == 0xFF && bytes[i + 1] == 0xD9) {
+          hasEoi = true;
+          break;
+        }
+      }
       if (width == null || height == null || !hasSos || !hasEoi) return null;
       return (ext: 'jpg', width: width, height: height);
     }
 
     // WebP: RIFF....WEBP with complete RIFF container length + VP8/VP8L/VP8X.
-    if (bytes.length >= 30 &&
+    if (bytes.length >= 20 &&
         bytes[0] == 0x52 &&
         bytes[1] == 0x49 &&
         bytes[2] == 0x46 &&
@@ -373,9 +412,10 @@ class PlaylistCoverStorage {
         4,
         8,
       ).getUint32(0, Endian.little);
-      if (riffSize < 22 || 8 + riffSize > bytes.length) return null;
+      if (riffSize < 12 || 8 + riffSize > bytes.length) return null;
       final chunk = String.fromCharCodes(bytes.sublist(12, 16));
       if (chunk == 'VP8 ' &&
+          bytes.length >= 30 &&
           bytes[23] == 0x9D &&
           bytes[24] == 0x01 &&
           bytes[25] == 0x2A) {
@@ -383,7 +423,7 @@ class PlaylistCoverStorage {
         final h = ((bytes[28] | (bytes[29] << 8)) & 0x3FFF);
         return (ext: 'webp', width: w, height: h);
       }
-      if (chunk == 'VP8L' && bytes[20] == 0x2F) {
+      if (chunk == 'VP8L' && bytes.length >= 25 && bytes[20] == 0x2F) {
         final bits =
             bytes[21] |
             (bytes[22] << 8) |
@@ -393,7 +433,7 @@ class PlaylistCoverStorage {
         final h = ((bits >> 14) & 0x3FFF) + 1;
         return (ext: 'webp', width: w, height: h);
       }
-      if (chunk == 'VP8X') {
+      if (chunk == 'VP8X' && bytes.length >= 30) {
         final w = 1 + (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16));
         final h = 1 + (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16));
         return (ext: 'webp', width: w, height: h);

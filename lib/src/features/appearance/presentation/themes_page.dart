@@ -32,16 +32,14 @@ class ThemesPage extends StatelessWidget {
             physics: const BouncingScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(
               AppSpacing.md,
-              6,
+              AppSpacing.viewTop,
               AppSpacing.md,
               AppSpacing.lg,
             ),
             children: [
               const ThemeLivePreviewCard(),
               ListTile(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm,
-                ),
+                contentPadding: const EdgeInsets.only(right: AppSpacing.xs),
                 leading: const Icon(Icons.auto_awesome_mosaic_outlined),
                 title: Text(l10n.tr('playerAppearance')),
                 trailing: const Icon(Icons.chevron_right_rounded),
@@ -149,15 +147,24 @@ class ThemesPage extends StatelessWidget {
                 child: Column(
                   children: [
                     RadioListTile<_ColorSource>(
+                      contentPadding: const EdgeInsets.only(
+                        right: AppSpacing.xs,
+                      ),
                       value: _ColorSource.fixed,
                       title: Text(l10n.tr('fixedAccent')),
                     ),
                     RadioListTile<_ColorSource>(
+                      contentPadding: const EdgeInsets.only(
+                        right: AppSpacing.xs,
+                      ),
                       value: _ColorSource.materialYou,
                       title: Text(l10n.tr('materialYou')),
                       subtitle: Text(l10n.tr('materialYouSub')),
                     ),
                     RadioListTile<_ColorSource>(
+                      contentPadding: const EdgeInsets.only(
+                        right: AppSpacing.xs,
+                      ),
                       value: _ColorSource.artwork,
                       title: Text(l10n.tr('followNowPlaying')),
                       subtitle: Text(l10n.tr('followNowPlayingSub')),
@@ -218,7 +225,10 @@ class ThemesPage extends StatelessWidget {
                       context.read<ThemeBloc>().add(ResetAppearanceDefaults());
                     }
                   },
-                  icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                  icon: const Icon(
+                    Icons.restart_alt_rounded,
+                    size: AppSizing.size18,
+                  ),
                   label: Text(l10n.tr('resetAppearance')),
                 ),
               ),
@@ -327,14 +337,15 @@ class _GroupedSwitchCard extends StatelessWidget {
           for (var i = 0; i < children.length; i++) ...[
             if (i > 0)
               Divider(
-                height: 1,
-                indent: 52,
+                height: AppSizing.strokeThin,
+                indent: AppSizing.size52,
                 color: colorScheme.outlineVariant.withValues(
                   alpha: isDark ? 0.16 : 0.3,
                 ),
               ),
             SwitchListTile(
               dense: true,
+              contentPadding: const EdgeInsets.only(right: AppSpacing.xs),
               value: children[i].value,
               onChanged: children[i].onChanged,
               secondary: Icon(
@@ -345,7 +356,7 @@ class _GroupedSwitchCard extends StatelessWidget {
               title: Text(
                 children[i].title,
                 style: const TextStyle(
-                  fontSize: 14,
+                  fontSize: AppSizing.font14,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -422,10 +433,11 @@ class _CustomSeedColorCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: ListTile(
         dense: true,
+        contentPadding: const EdgeInsets.only(right: AppSpacing.xs),
         onTap: () => _pickCustomColor(context),
         leading: Container(
-          width: 28,
-          height: 28,
+          width: AppSizing.size28,
+          height: AppSizing.size28,
           decoration: BoxDecoration(
             color: previewColor,
             shape: BoxShape.circle,
@@ -436,7 +448,10 @@ class _CustomSeedColorCard extends StatelessWidget {
         ),
         title: Text(
           l10n.tr('customAccent'),
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          style: const TextStyle(
+            fontSize: AppSizing.font14,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         subtitle: Text(
           hasCustom

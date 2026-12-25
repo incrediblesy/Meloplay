@@ -20,6 +20,12 @@ internal class MediaArtworkLoader(
     private val context: Context,
     private val hasAudioPermission: () -> Boolean,
 ) {
+    private companion object {
+        const val MAX_EMBEDDED_PICTURE_BYTES = 8 * 1024 * 1024
+        const val MAX_OUTPUT_ARTWORK_BYTES = 2 * 1024 * 1024
+        const val RAW_PASSTHROUGH_LIMIT_BYTES = 768 * 1024
+    }
+
     fun queryArtwork(
         id: Long,
         type: Int,
@@ -62,10 +68,11 @@ internal class MediaArtworkLoader(
                     Size(targetSize, targetSize),
                     null,
                 )
-                val out = ByteArrayOutputStream()
-                bitmap.compress(compressFormat, safeQuality, out)
-                bitmap.recycle()
-                return out.toByteArray()
+                try {
+                    return compressBounded(bitmap, compressFormat, safeQuality)
+                } finally {
+                    if (!bitmap.isRecycled) bitmap.recycle()
+                }
             } catch (_: Exception) {
                 // Fall through to MediaMetadataRetriever fallback.
             }
@@ -92,6 +99,7 @@ internal class MediaArtworkLoader(
             }
             retriever.setDataSource(context, audioUri)
             val raw = retriever.embeddedPicture ?: return null
+            if (raw.size > MAX_EMBEDDED_PICTURE_BYTES) return null
             downsampleIfNeeded(raw, targetSize, compressFormat, safeQuality)
         } catch (_: Exception) {
             null
@@ -111,27 +119,52 @@ internal class MediaArtworkLoader(
         targetSize: Int,
         compressFormat: Bitmap.CompressFormat,
         quality: Int,
-    ): ByteArray {
+    ): ByteArray? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
         val width = bounds.outWidth
         val height = bounds.outHeight
         if (width <= 0 || height <= 0) return raw
-        if (width <= targetSize && height <= targetSize && raw.size <= 768 * 1024) {
+        val maxDimension = maxOf(width, height)
+        if (maxDimension <= targetSize && raw.size <= RAW_PASSTHROUGH_LIMIT_BYTES) {
             return raw
         }
         var sampleSize = 1
-        while ((width / (sampleSize * 2)) >= targetSize && (height / (sampleSize * 2)) >= targetSize) {
+        while ((maxDimension / (sampleSize * 2)) >= targetSize) {
             sampleSize *= 2
         }
         val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
         val bitmap = BitmapFactory.decodeByteArray(raw, 0, raw.size, decodeOpts) ?: return raw
         return try {
-            val out = ByteArrayOutputStream()
-            bitmap.compress(compressFormat, quality, out)
-            out.toByteArray()
+            compressBounded(bitmap, compressFormat, quality)
         } finally {
-            bitmap.recycle()
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
+    }
+
+    /**
+     * Compresses [bitmap] while enforcing a hard cap on the encoded byte size.
+     * JPEG outputs are retried at lower quality before giving up; PNG cannot be
+     * quality-adjusted so an oversized result is rejected.
+     */
+    private fun compressBounded(
+        bitmap: Bitmap,
+        compressFormat: Bitmap.CompressFormat,
+        quality: Int,
+    ): ByteArray? {
+        var attemptQuality = quality.coerceIn(50, 100)
+        val out = ByteArrayOutputStream()
+        while (true) {
+            out.reset()
+            val wrote = bitmap.compress(compressFormat, attemptQuality, out)
+            if (!wrote) return null
+            if (out.size() <= MAX_OUTPUT_ARTWORK_BYTES) {
+                return out.toByteArray()
+            }
+            if (compressFormat == Bitmap.CompressFormat.PNG || attemptQuality <= 50) {
+                return null
+            }
+            attemptQuality = (attemptQuality - 15).coerceAtLeast(50)
         }
     }
 

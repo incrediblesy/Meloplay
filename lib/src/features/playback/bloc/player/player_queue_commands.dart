@@ -14,12 +14,28 @@ class QueueBatchResult {
 
 /// Serializes user-facing queue batches and validates undo against the live queue.
 class PlayerQueueCommands {
-  PlayerQueueCommands(this._player);
+  PlayerQueueCommands(this._player, {PlaybackQueueOperations? operations})
+    : _operations = operations ?? PlaybackQueueOperations();
 
   final MusicPlayer _player;
-  final _operations = PlaybackQueueOperations();
+  final PlaybackQueueOperations _operations;
 
   Future<void> clear() => _operations.run(_player.clearQueue);
+
+  Future<void> addToQueue(SongModel song) =>
+      _operations.run(() => _player.addToQueue(song));
+
+  Future<void> addToQueueNext(SongModel song) =>
+      _operations.run(() => _player.addToQueueNext(song));
+
+  Future<void> removeFromQueue(int index) =>
+      _operations.run(() => _player.removeFromQueue(index));
+
+  Future<void> removeSongById(int songId) =>
+      _operations.run(() => _player.removeSongById(songId));
+
+  Future<void> moveInQueue(int oldIndex, int newIndex) =>
+      _operations.run(() => _player.moveInQueue(oldIndex, newIndex));
 
   Future<QueueBatchResult> enqueueSongs(
     List<SongModel> songs, {

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/app/navigation/app_router.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/core/design_system/widgets/sheets/app_bottom_sheet.dart';
 import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 import 'package:meloplay/src/features/appearance/bloc/theme/theme_bloc.dart';
 
@@ -12,13 +13,19 @@ import 'package:meloplay/src/features/appearance/bloc/theme/theme_bloc.dart';
 /// active Now Playing screen update behind the sheet.
 Future<void> showPlayerStyleSheet(BuildContext context) {
   HapticFeedback.selectionClick();
-  return showModalBottomSheet<void>(
+  final l10n = AppLocalizations.of(context);
+  return showAppBottomSheet<void>(
     context: context,
-    useSafeArea: true,
-    barrierColor: Colors.black26,
-    backgroundColor: Theme.of(context).colorScheme.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    title: l10n.tr('playerStyle'),
+    scrollContent: false,
+    trailing: TextButton.icon(
+      onPressed: () {
+        Navigator.of(context).pop();
+        Navigator.of(context).pushNamed(AppRouter.playerAppearanceRoute);
+      },
+      icon: const Icon(Icons.tune_rounded, size: AppSizing.size16),
+      label: Text(l10n.tr('playerAppearance')),
+      style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
     ),
     builder: (sheetContext) => const _PlayerStyleSheetBody(),
   );
@@ -30,7 +37,6 @@ class _PlayerStyleSheetBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final colorScheme = Theme.of(context).colorScheme;
 
     return BlocBuilder<ThemeBloc, ThemeState>(
       builder: (context, state) {
@@ -57,76 +63,25 @@ class _PlayerStyleSheetBody extends StatelessWidget {
           ),
         ];
 
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md,
-            10,
-            AppSpacing.md,
-            AppSpacing.lg,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 36,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(
-                  color: colorScheme.onSurface.withValues(alpha: 0.22),
-                  borderRadius: BorderRadius.circular(4),
-                ),
+        return GridView.count(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          crossAxisCount: 2,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 10,
+          childAspectRatio: 2.8,
+          children: [
+            for (final opt in options)
+              _QuickStyleTile(
+                icon: opt.icon,
+                label: opt.label,
+                isSelected: state.playerStyle == opt.style,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  context.read<ThemeBloc>().add(ChangePlayerStyle(opt.style));
+                },
               ),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n.tr('playerStyle'),
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: colorScheme.onSurface,
-                      ),
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: () {
-                      Navigator.of(context).pop();
-                      Navigator.of(context)
-                          .pushNamed(AppRouter.playerAppearanceRoute);
-                    },
-                    icon: const Icon(Icons.tune_rounded, size: 16),
-                    label: Text(l10n.tr('playerAppearance')),
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              GridView.count(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                crossAxisCount: 2,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-                childAspectRatio: 2.8,
-                children: [
-                  for (final opt in options)
-                    _QuickStyleTile(
-                      icon: opt.icon,
-                      label: opt.label,
-                      isSelected: state.playerStyle == opt.style,
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        context.read<ThemeBloc>().add(
-                          ChangePlayerStyle(opt.style),
-                        );
-                      },
-                    ),
-                ],
-              ),
-            ],
-          ),
+          ],
         );
       },
     );
@@ -158,7 +113,7 @@ class _QuickStyleTile extends StatelessWidget {
         side: isSelected
             ? BorderSide(
                 color: colorScheme.primary.withValues(alpha: 0.72),
-                width: 1.5,
+                width: AppSizing.strokeMedium,
               )
             : BorderSide.none,
       ),
@@ -166,34 +121,37 @@ class _QuickStyleTile extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.smMd,
+            vertical: AppSpacing.sm,
+          ),
           child: Row(
             children: [
               Container(
-                width: 30,
-                height: 30,
+                width: AppSizing.size30,
+                height: AppSizing.size30,
                 decoration: BoxDecoration(
                   color: isSelected
                       ? colorScheme.primary.withValues(alpha: 0.22)
                       : colorScheme.onSurface.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
                 ),
                 child: Icon(
                   icon,
-                  size: 16,
+                  size: AppSizing.size16,
                   color: isSelected
                       ? colorScheme.primary
                       : ThemeColors.onSurfaceMuted(context),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: AppSpacing.smLg),
               Expanded(
                 child: Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: AppSizing.font13,
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
                     color: isSelected
                         ? colorScheme.primary

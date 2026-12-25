@@ -6,13 +6,16 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/design_system/widgets/empty_state_view.dart';
-import 'package:meloplay/src/shared/presentation/layout/song_row_metrics.dart';
-import 'package:meloplay/src/shared/media/presentation/songs/song_list_tile.dart';
+import 'package:meloplay/src/app/widgets/layout/song_row_metrics.dart';
+import 'package:meloplay/src/app/widgets/songs/song_list_tile.dart';
 import 'package:meloplay/src/shared/presentation/songs/song_selection_bar.dart';
-import 'package:meloplay/src/features/library/presentation/song_bulk_actions.dart';
+import 'package:meloplay/src/app/widgets/songs/song_bulk_actions.dart';
 import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
 import 'package:meloplay/src/features/library/presentation/widgets/alphabet_scrubber.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_state_views.dart';
+import 'package:meloplay/src/core/design_system/theme/app_motion.dart';
 
 class SongsView extends StatefulWidget {
   const SongsView({super.key, this.scrollController, this.isActiveTab = true});
@@ -196,7 +199,7 @@ class _SongsViewState extends State<SongsView>
           prev.error != curr.error,
       builder: (context, state) {
         if (state.isLoading && state.songs.isEmpty) {
-          return const Center(child: CircularProgressIndicator());
+          return const AppLoadingView();
         }
 
         if (state.songs.isEmpty) {
@@ -209,7 +212,7 @@ class _SongsViewState extends State<SongsView>
               action: FilledButton.icon(
                 onPressed: () =>
                     context.read<LibraryBloc>().add(GetSongsEvent()),
-                icon: const Icon(Icons.refresh_rounded, size: 18),
+                icon: const Icon(Icons.refresh_rounded, size: AppSizing.size18),
                 label: Text(l10n.tr('retry')),
               ),
             );
@@ -220,7 +223,7 @@ class _SongsViewState extends State<SongsView>
             subtitle: l10n.tr('noSongsSub'),
             action: FilledButton.icon(
               onPressed: () => context.read<LibraryBloc>().add(GetSongsEvent()),
-              icon: const Icon(Icons.refresh_rounded, size: 18),
+              icon: const Icon(Icons.refresh_rounded, size: AppSizing.size18),
               label: Text(l10n.tr('refresh')),
             ),
           );
@@ -274,7 +277,12 @@ class _SongsViewState extends State<SongsView>
                 children: [
                   if (_isSelectionMode)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 12, 6),
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md,
+                        AppSpacing.sm,
+                        AppSpacing.smMd,
+                        AppSpacing.xsSm,
+                      ),
                       child: SongSelectionHeaderBar(
                         selectedCount: activeSelectedCount,
                         allSelected: allSelected,
@@ -321,10 +329,12 @@ class _SongsViewState extends State<SongsView>
                                   child: Padding(
                                     key: _headerKey,
                                     padding: EdgeInsetsDirectional.fromSTEB(
-                                      16,
-                                      4,
-                                      showActiveScrubber ? 28 : 12,
-                                      4,
+                                      AppSpacing.md,
+                                      AppSpacing.xs,
+                                      showActiveScrubber
+                                          ? AppSpacing.lgXl
+                                          : AppSpacing.smMd,
+                                      AppSpacing.xs,
                                     ),
                                     child: SongsBrowseHeader(
                                       songs: songs,
@@ -340,8 +350,10 @@ class _SongsViewState extends State<SongsView>
                               if (isWide)
                                 SliverPadding(
                                   padding: EdgeInsetsDirectional.only(
-                                    start: 8,
-                                    end: showActiveScrubber ? 28 : 8,
+                                    start: AppSpacing.sm,
+                                    end: showActiveScrubber
+                                        ? AppSpacing.lgXl
+                                        : AppSpacing.sm,
                                   ),
                                   sliver: SliverGrid(
                                     gridDelegate:
@@ -361,7 +373,9 @@ class _SongsViewState extends State<SongsView>
                               else
                                 SliverPadding(
                                   padding: EdgeInsetsDirectional.only(
-                                    end: showActiveScrubber ? 26 : 0,
+                                    end: showActiveScrubber
+                                        ? AppSizing.size28
+                                        : 0,
                                   ),
                                   sliver: SliverFixedExtentList(
                                     itemExtent: itemExtent,
@@ -375,7 +389,9 @@ class _SongsViewState extends State<SongsView>
                                 ),
                               SliverToBoxAdapter(
                                 child: SizedBox(
-                                  height: _isSelectionMode ? 8 : 24,
+                                  height: _isSelectionMode
+                                      ? AppSpacing.sm
+                                      : AppSpacing.lg,
                                 ),
                               ),
                             ],
@@ -408,25 +424,26 @@ class _SongsViewState extends State<SongsView>
                               scale: _activeLetter != null ? 1.0 : 0.65,
                               duration: reduceMotion
                                   ? Duration.zero
-                                  : const Duration(milliseconds: 140),
+                                  : AppMotion.fast,
                               curve: Curves.easeOutBack,
                               child: AnimatedOpacity(
                                 opacity: _activeLetter != null ? 1.0 : 0.0,
                                 duration: reduceMotion
                                     ? Duration.zero
-                                    : const Duration(milliseconds: 120),
+                                    : AppMotion.fast,
                                 child: Container(
-                                  width: 68,
-                                  height: 68,
+                                  width: AppSizing.size68,
+                                  height: AppSizing.size68,
                                   alignment: Alignment.center,
                                   decoration: BoxDecoration(
                                     color: colorScheme.primary,
-                                    borderRadius: BorderRadius.circular(20),
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.lg,
+                                    ),
                                     boxShadow: [
                                       BoxShadow(
-                                        color: Colors.black.withValues(
-                                          alpha: 0.35,
-                                        ),
+                                        color: AppArtworkColors.background
+                                            .withValues(alpha: 0.35),
                                         blurRadius: 16,
                                       ),
                                     ],
@@ -434,7 +451,7 @@ class _SongsViewState extends State<SongsView>
                                   child: Text(
                                     _activeLetter ?? '',
                                     style: TextStyle(
-                                      fontSize: 30,
+                                      fontSize: AppSizing.font30,
                                       fontWeight: FontWeight.w800,
                                       color: colorScheme.onPrimary,
                                     ),
@@ -449,7 +466,12 @@ class _SongsViewState extends State<SongsView>
                   ),
                   if (_isSelectionMode)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.smMd,
+                        0,
+                        AppSpacing.smMd,
+                        AppSpacing.smMd,
+                      ),
                       child: SongSelectionActionBar(
                         hasSelection: activeSelectedCount > 0,
                         isBusy: _isBulkBusy,

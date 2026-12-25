@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/core/design_system/widgets/themed_scaffold.dart';
 import 'package:meloplay/src/features/equalizer/presentation/equalizer_page.dart';
 import 'package:meloplay/src/features/appearance/presentation/player_appearance_page.dart';
@@ -26,6 +28,7 @@ import 'package:meloplay/src/features/playlists/presentation/playlist_details_pa
 import 'package:meloplay/src/features/playlists/presentation/recently_added_page.dart';
 import 'package:meloplay/src/features/listening_history/presentation/recents_page.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
+import 'package:meloplay/src/core/design_system/theme/app_motion.dart';
 
 class ManagePlaylistArgs {
   const ManagePlaylistArgs({required this.playlist});
@@ -60,8 +63,8 @@ class AppRouter {
   ) {
     return PageRouteBuilder<dynamic>(
       settings: settings,
-      transitionDuration: const Duration(milliseconds: 180),
-      reverseTransitionDuration: const Duration(milliseconds: 150),
+      transitionDuration: AppMotion.standard,
+      reverseTransitionDuration: AppMotion.fast,
       pageBuilder: (context, animation, secondaryAnimation) => builder(context),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
         if (MediaQuery.disableAnimationsOf(context)) return child;
@@ -112,7 +115,7 @@ class AppRouter {
         );
       case artistRoute:
         if (args is! ArtistModel) {
-          return _errorRoute('Missing artist details');
+          return _errorRoute('navigationError', 'missingArtistDetails');
         }
         return _buildRoute(
           (_) => ArtistPage(
@@ -125,7 +128,7 @@ class AppRouter {
         );
       case albumRoute:
         if (args is! AlbumModel) {
-          return _errorRoute('Missing album details');
+          return _errorRoute('navigationError', 'missingAlbumDetails');
         }
         return _buildRoute(
           (_) => AlbumPage(
@@ -138,7 +141,7 @@ class AppRouter {
         );
       case genreRoute:
         if (args is! GenreModel) {
-          return _errorRoute('Missing genre details');
+          return _errorRoute('navigationError', 'missingGenreDetails');
         }
         return _buildRoute(
           (_) => GenrePage(
@@ -151,7 +154,7 @@ class AppRouter {
         );
       case folderRoute:
         if (args is! FolderGroup) {
-          return _errorRoute('Missing folder details');
+          return _errorRoute('navigationError', 'missingFolderDetails');
         }
         return _buildRoute((_) => FolderPage(folder: args), settings);
       case themesRoute:
@@ -166,7 +169,7 @@ class AppRouter {
         return _buildRoute((_) => const ScanPage(), settings);
       case playlistDetailsRoute:
         if (args is! Playlist) {
-          return _errorRoute('Missing playlist details');
+          return _errorRoute('navigationError', 'missingPlaylistDetails');
         }
         return _buildRoute(
           (_) => PlaylistDetailsPage(playlist: args),
@@ -189,28 +192,39 @@ class AppRouter {
             settings,
           );
         }
-        return _errorRoute('Missing playlist for management');
+        return _errorRoute('navigationError', 'missingPlaylistForManagement');
       case tagEditorRoute:
         if (args is! SongModel) {
-          return _errorRoute('Missing song for tag editor');
+          return _errorRoute('navigationError', 'missingSongForTagEditor');
         }
-        return _buildRoute((_) => TagEditorPage(song: args), settings);
+        return _buildRoute(
+          (_) => TagEditorPage(song: args, mediaLibrary: sl<MediaLibrary>()),
+          settings,
+        );
       default:
-        return _errorRoute('Route not found: ${settings.name}');
+        return _errorRoute('routeNotFound', settings.name ?? '');
     }
   }
 
-  static Route<dynamic> _errorRoute(String message) {
+  static Route<dynamic> _errorRoute(String titleKey, String message) {
     return MaterialPageRoute<dynamic>(
-      builder: (_) => ThemedScaffold(
-        title: 'Navigation Error',
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(message, textAlign: TextAlign.center),
+      builder: (context) {
+        final l10n = AppLocalizations.of(context);
+        return ThemedScaffold(
+          title: l10n.tr(titleKey),
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Text(
+                titleKey == 'routeNotFound'
+                    ? l10n.tr(titleKey, {'route': message})
+                    : l10n.tr(message),
+                textAlign: TextAlign.center,
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

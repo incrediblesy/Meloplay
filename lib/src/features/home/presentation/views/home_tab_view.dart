@@ -3,12 +3,10 @@ import 'dart:math';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/shared/presentation/di/app_scope.dart';
 import 'package:meloplay/src/shared/media/models/song_model_extensions.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
-import 'package:meloplay/src/core/storage/app_storage.dart';
-import 'package:meloplay/src/features/playlists/data/storage/playlist_db.dart';
 import 'package:meloplay/src/shared/presentation/layout/primary_tab_header.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
@@ -17,10 +15,12 @@ import 'package:meloplay/src/features/home/bloc/home_dashboard/home_dashboard_st
 import 'package:meloplay/src/features/home/presentation/widgets/home_dashboard_sections.dart';
 import 'package:meloplay/src/features/home/presentation/widgets/home_activity_section.dart';
 import 'package:meloplay/src/features/home/presentation/widgets/home_featured_sections.dart';
-import 'package:meloplay/src/features/home/presentation/widgets/customize_home_sheet.dart';
+import 'package:meloplay/src/shared/presentation/sheets/customize_home_sheet.dart';
 import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
-import 'package:meloplay/src/features/library/data/repositories/song_repository.dart';
+import 'package:meloplay/src/features/playlists/data/pinned_playlist_reader.dart';
+import 'package:meloplay/src/features/library/data/song_catalog.dart';
+import 'package:meloplay/src/core/services/preferences/app_preferences.dart';
 
 /// Dedicated local-first Home dashboard surfacing Continue Listening,
 /// quick collections, listening activity chart, recently played albums,
@@ -52,11 +52,9 @@ class _HomeTabViewState extends State<HomeTabView>
   void initState() {
     super.initState();
     _dashboardCubit = HomeDashboardCubit(
-      songRepository: sl.isRegistered<SongRepository>()
-          ? sl<SongRepository>()
-          : null,
-      playlistDB: sl.isRegistered<PlaylistDB>() ? sl<PlaylistDB>() : null,
-      storage: sl.isRegistered<AppStorage>() ? sl<AppStorage>() : null,
+      songRepository: AppScope.maybe<SongCatalog>(context),
+      playlistDB: AppScope.maybe<PinnedPlaylistReader>(context),
+      preferences: AppScope.maybe<AppPreferences>(context),
     );
     unawaited(_dashboardCubit.refresh());
   }
@@ -111,7 +109,7 @@ class _HomeTabViewState extends State<HomeTabView>
               title: 'Meloplay',
               onOpenSettings: widget.onOpenSettings,
               trailingAction: IconButton(
-                icon: const Icon(Icons.tune_rounded, size: 21),
+                icon: const Icon(Icons.tune_rounded, size: AppSizing.size21),
                 tooltip: l10n.tr('homeCustomize'),
                 onPressed: () => showCustomizeHomeSheet(
                   context,

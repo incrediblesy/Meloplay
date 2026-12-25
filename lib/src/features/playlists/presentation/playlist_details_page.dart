@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/shared/presentation/di/app_scope.dart';
 import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/core/diagnostics/error_logger.dart';
@@ -15,15 +15,15 @@ import 'package:meloplay/src/core/design_system/widgets/sheets/app_bottom_sheet.
 import 'package:meloplay/src/core/design_system/widgets/sheets/app_dialog.dart';
 import 'package:meloplay/src/core/design_system/widgets/marquee_text.dart';
 import 'package:meloplay/src/shared/media/presentation/collections/media_collection_header.dart';
-import 'package:meloplay/src/shared/media/presentation/songs/play_shuffle_bar.dart';
-import 'package:meloplay/src/shared/media/presentation/collections/smart_collection_scaffold.dart';
-import 'package:meloplay/src/shared/media/presentation/songs/song_list_tile.dart';
+import 'package:meloplay/src/app/widgets/songs/play_shuffle_bar.dart';
+import 'package:meloplay/src/app/widgets/collections/smart_collection_scaffold.dart';
+import 'package:meloplay/src/app/widgets/songs/song_list_tile.dart';
 import 'package:meloplay/src/features/library/bloc/library/library_bloc.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
 import 'package:meloplay/src/features/playlists/data/models/smart_playlist.dart';
-import 'package:meloplay/src/features/library/data/repositories/song_repository.dart';
-import 'package:meloplay/src/features/playlists/presentation/widgets/playlist_cover.dart';
+import 'package:meloplay/src/features/library/data/song_catalog.dart';
+import 'package:meloplay/src/shared/media/presentation/playlist_cover.dart';
 import 'package:meloplay/src/features/playlists/presentation/widgets/smart_playlist_builder_sheet.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -64,19 +64,9 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
     final def = _smartDef;
     if (def == null) return const [];
     final allSongs = context.watch<LibraryBloc>().state.songs;
-    final repo = sl.isRegistered<SongRepository>()
-        ? sl<SongRepository>()
-        : null;
-    final favs = <String>{};
-    final counts = <String, int>{};
-    if (repo != null) {
-      for (final s in allSongs) {
-        final id = s.id.toString();
-        if (repo.isFavorite(id)) favs.add(id);
-        final c = repo.getPlayCount(id);
-        if (c > 0) counts[id] = c;
-      }
-    }
+    final repo = AppScope.maybe<SongCatalog>(context);
+    final favs = repo?.favoriteIdsSnapshot() ?? const <String>{};
+    final counts = repo?.playCountsSnapshot() ?? const <String, int>{};
     return SmartPlaylistEvaluator.evaluate(
       def,
       allSongs,
@@ -219,7 +209,15 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
     if (_isExporting) return;
     _isExporting = true;
     try {
-      final file = await M3uHelper.writeTempM3u(_playlistName, _songs);
+      final songs = widget.playlist.isSmart
+          ? _evaluateSmartSongs(context)
+          : _songs;
+      final l10n = AppLocalizations.of(context);
+      final file = await M3uHelper.writeTempM3u(
+        _playlistName,
+        songs,
+        unknownArtist: l10n.tr('unknownArtist'),
+      );
       await SharePlus.instance.share(
         ShareParams(files: [XFile(file.path)], subject: '$_playlistName.m3u'),
       );
@@ -254,7 +252,7 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
         borderRadius: BorderRadius.circular(AppRadius.artworkLarge),
         boxShadow: [
           BoxShadow(
-            color: (_ambientColor ?? Colors.black).withValues(
+            color: (_ambientColor ?? AppArtworkColors.background).withValues(
               alpha: isDark ? 0.30 : 0.12,
             ),
             blurRadius: 12,
@@ -285,7 +283,7 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
           _songs = state.songs;
           _resolveAmbientColor(state.songs);
         } else if (state is PlaylistsError) {
-          AppSnackBar.show(context, state.message, isError: true);
+          AppSnackBar.show(context, l10n.tr(state.errorKey), isError: true);
         }
       },
       builder: (context, state) {
@@ -299,14 +297,14 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
         if (songs.isNotEmpty) {
           _resolveAmbientColor(songs);
         }
-        final runtime = formatTotalRuntime(songs);
+        final runtime = formatTotalRuntime(songs, l10n);
         final subtitleParts = <String>[
           '${songs.length} ${l10n.tr(songs.length == 1 ? 'songSingular' : 'songPlural')}',
           if (runtime.isNotEmpty) runtime,
         ];
 
         return SmartCollectionScaffold(
-          title: _playlistName,
+          title: AppLocalizations.of(context).playlistName(_playlistName),
           icon: widget.playlist.isSmart
               ? Icons.auto_awesome_rounded
               : Icons.playlist_play_rounded,
@@ -365,31 +363,36 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
               ? null
               : _removeSelectedSongs,
           customHeader: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lgSm,
+              AppSpacing.xs,
+              AppSpacing.lgSm,
+              AppSpacing.mdSm,
+            ),
             child: Column(
               children: [
                 _buildCoverMosaic(songs, colorScheme),
-                const SizedBox(height: 14),
+                const SizedBox(height: AppSpacing.mdSm),
                 MarqueeText(
-                  _playlistName,
+                  AppLocalizations.of(context).playlistName(_playlistName),
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 19,
+                    fontSize: AppSizing.font20,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.4,
                     color: colorScheme.onSurface,
                   ),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: AppSpacing.tiny),
                 Text(
                   subtitleParts.join(' • '),
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: AppSizing.font13,
                     color: colorScheme.onSurface.withValues(alpha: 0.64),
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: AppSpacing.mdSm),
                 PlayShuffleBar(songs: songs, playLabel: l10n.tr('play')),
               ],
             ),

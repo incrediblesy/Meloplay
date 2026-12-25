@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:meloplay/src/core/services/concurrency/exclusive_mutation_runner.dart';
+
 /// Application-scoped FIFO serializer for storage and playlist mutations so
 /// background playback accounting, repository writes, playlist mutations, and
 /// backup restore / startup recovery never interleave or overwrite each other's
@@ -8,7 +10,7 @@ import 'dart:async';
 /// Independent concurrent callers queue in strict FIFO order. True re-entrant
 /// calls (invoked synchronously or asynchronously from inside an active
 /// transaction on this coordinator) throw [StateError] to prevent self-deadlock.
-class StorageMutationCoordinator {
+class StorageMutationCoordinator implements ExclusiveMutationRunner {
   final Object _zoneToken = Object();
   Future<void> _tail = Future<void>.value();
   Object? _activeTransaction;
@@ -41,6 +43,7 @@ class StorageMutationCoordinator {
   /// Independent concurrent callers wait for earlier transactions to finish.
   /// Re-entrant calls from inside an active transaction on this coordinator
   /// throw [StateError] to prevent deadlocks.
+  @override
   Future<T> runExclusive<T>(Future<T> Function() action) =>
       _enqueue(action, recovery: false);
 

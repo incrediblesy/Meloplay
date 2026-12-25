@@ -1,6 +1,8 @@
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/core/design_system/theme/app_motion.dart';
 
 /// Vertical quick-jump scrubber bar overlaid on the songs list.
 class AlphabetScrubber extends StatelessWidget {
@@ -141,43 +143,52 @@ class AlphabetScrubber extends StatelessWidget {
                 _handlePosition(d.localPosition.dy, constraints.maxHeight),
             onTapUp: (_) => onLetterChanged(null),
             onTapCancel: () => onLetterChanged(null),
-            child: Container(
-              width: 24,
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest.withValues(
-                  alpha: 0.28,
-                ),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: letters.map((letter) {
-                  final isActive = letter == activeLetter;
-                  return Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: AnimatedScale(
-                        scale: isActive ? 1.45 : 1.0,
-                        duration: disableAnimations
-                            ? Duration.zero
-                            : const Duration(milliseconds: 100),
-                        child: Text(
-                          letter,
-                          style: TextStyle(
-                            fontSize: 9.5,
-                            fontWeight: isActive
-                                ? FontWeight.w900
-                                : FontWeight.w700,
-                            color: isActive
-                                ? colorScheme.primary
-                                : colorScheme.onSurface.withValues(alpha: 0.65),
+            child: SizedBox(
+              width: AppSizing.size48,
+              child: Center(
+                child: Container(
+                  width: AppSizing.size24,
+                  padding: const EdgeInsets.symmetric(
+                    vertical: AppSpacing.xsSm,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainerHighest.withValues(
+                      alpha: 0.28,
+                    ),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: letters.map((letter) {
+                      final isActive = letter == activeLetter;
+                      return Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: AnimatedScale(
+                            scale: isActive ? 1.45 : 1.0,
+                            duration: disableAnimations
+                                ? Duration.zero
+                                : AppMotion.fast,
+                            child: Text(
+                              letter,
+                              style: TextStyle(
+                                fontSize: AppSizing.font10,
+                                fontWeight: isActive
+                                    ? FontWeight.w900
+                                    : FontWeight.w700,
+                                color: isActive
+                                    ? colorScheme.primary
+                                    : colorScheme.onSurface.withValues(
+                                        alpha: 0.65,
+                                      ),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                  );
-                }).toList(),
+                      );
+                    }).toList(),
+                  ),
+                ),
               ),
             ),
           );

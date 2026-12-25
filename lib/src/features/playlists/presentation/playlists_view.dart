@@ -3,17 +3,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/design_system/widgets/app_snackbar.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/app/navigation/app_router.dart';
-import 'package:meloplay/src/features/playlists/data/storage/playlist_cover_storage.dart';
 import 'package:meloplay/src/core/design_system/widgets/empty_state_view.dart';
 import 'package:meloplay/src/core/design_system/widgets/sheets/app_bottom_sheet.dart';
 import 'package:meloplay/src/core/design_system/widgets/sheets/app_dialog.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
-import 'package:meloplay/src/features/home/presentation/widgets/quick_collection_card.dart';
+import 'package:meloplay/src/shared/presentation/widgets/quick_collection_card.dart';
 import 'package:meloplay/src/features/playlists/bloc/playlists/playlists_cubit.dart';
 import 'package:meloplay/src/features/playlists/data/models/playlist_model.dart';
 import 'package:meloplay/src/features/playlists/presentation/widgets/import_m3u_sheet.dart';
 import 'package:meloplay/src/features/playlists/presentation/widgets/playlist_tile.dart';
 import 'package:meloplay/src/features/playlists/presentation/widgets/smart_playlist_builder_sheet.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_state_views.dart';
 
 class PlaylistsView extends StatefulWidget {
   const PlaylistsView({super.key, this.scrollController});
@@ -50,7 +50,11 @@ class _PlaylistsViewState extends State<PlaylistsView> {
           } else if (state is PlaylistUpdated) {
             _loadPlaylists();
           } else if (state is PlaylistsError) {
-            AppSnackBar.show(context, state.message, isError: true);
+            AppSnackBar.show(
+              context,
+              AppLocalizations.of(context).tr(state.errorKey),
+              isError: true,
+            );
           }
         },
         builder: (context, state) {
@@ -61,7 +65,12 @@ class _PlaylistsViewState extends State<PlaylistsView> {
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.xs,
+                  AppSpacing.md,
+                  AppSpacing.smMd,
+                ),
                 sliver: SliverToBoxAdapter(
                   child: LayoutBuilder(
                     builder: (context, constraints) {
@@ -108,7 +117,7 @@ class _PlaylistsViewState extends State<PlaylistsView> {
                         return Row(
                           children: [
                             for (var i = 0; i < cards.length; i++) ...[
-                              if (i > 0) const SizedBox(width: 10),
+                              if (i > 0) const SizedBox(width: AppSpacing.smLg),
                               Expanded(child: cards[i]),
                             ],
                           ],
@@ -119,15 +128,15 @@ class _PlaylistsViewState extends State<PlaylistsView> {
                           Row(
                             children: [
                               Expanded(child: cards[0]),
-                              const SizedBox(width: 10),
+                              const SizedBox(width: AppSpacing.smLg),
                               Expanded(child: cards[1]),
                             ],
                           ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: AppSpacing.smLg),
                           Row(
                             children: [
                               Expanded(child: cards[2]),
-                              const SizedBox(width: 10),
+                              const SizedBox(width: AppSpacing.smLg),
                               Expanded(child: cards[3]),
                             ],
                           ),
@@ -138,20 +147,25 @@ class _PlaylistsViewState extends State<PlaylistsView> {
                 ),
               ),
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  0,
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                ),
                 sliver: SliverToBoxAdapter(
                   child: Wrap(
                     alignment: WrapAlignment.spaceBetween,
                     crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    runSpacing: 6,
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xsSm,
                     children: [
                       Text(
                         AppLocalizations.of(context).tr('yourPlaylists'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 18,
+                          fontSize: AppSizing.font18,
                           fontWeight: FontWeight.w700,
                           color: colorScheme.onSurface,
                           letterSpacing: -0.2,
@@ -182,17 +196,22 @@ class _PlaylistsViewState extends State<PlaylistsView> {
                                 ),
                               ],
                             ),
-                            const SizedBox(width: 4),
+                            const SizedBox(width: AppSpacing.xs),
                             FilledButton.tonalIcon(
                               onPressed: _showCreatePlaylistDialog,
-                              icon: const Icon(Icons.add_rounded, size: 18),
+                              icon: const Icon(
+                                Icons.add_rounded,
+                                size: AppSizing.size18,
+                              ),
                               label: Text(
                                 AppLocalizations.of(context).tr('newLabel'),
                               ),
                               style: FilledButton.styleFrom(
                                 visualDensity: VisualDensity.compact,
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(20),
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.lg,
+                                  ),
                                 ),
                               ),
                             ),
@@ -205,7 +224,7 @@ class _PlaylistsViewState extends State<PlaylistsView> {
               if (state is PlaylistsLoading && _playlists.isEmpty)
                 const SliverFillRemaining(
                   hasScrollBody: false,
-                  child: Center(child: CircularProgressIndicator()),
+                  child: AppLoadingView(),
                 )
               else if (list.isEmpty)
                 SliverToBoxAdapter(
@@ -220,13 +239,16 @@ class _PlaylistsViewState extends State<PlaylistsView> {
                       subtitle: AppLocalizations.of(context)
                           .tr('noPlaylistsSub'),
                       action: Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.sm,
                         alignment: WrapAlignment.center,
                         children: [
                           FilledButton.icon(
                             onPressed: _showCreatePlaylistDialog,
-                            icon: const Icon(Icons.add_rounded, size: 18),
+                            icon: const Icon(
+                              Icons.add_rounded,
+                              size: AppSizing.size18,
+                            ),
                             label: Text(
                               AppLocalizations.of(context).tr('newPlaylist'),
                             ),
@@ -235,7 +257,7 @@ class _PlaylistsViewState extends State<PlaylistsView> {
                             onPressed: _showCreateSmartPlaylistSheet,
                             icon: const Icon(
                               Icons.auto_awesome_rounded,
-                              size: 18,
+                              size: AppSizing.size18,
                             ),
                             label: Text(
                               AppLocalizations.of(context)
@@ -246,7 +268,7 @@ class _PlaylistsViewState extends State<PlaylistsView> {
                             onPressed: _showImportM3uSheet,
                             icon: const Icon(
                               Icons.file_open_outlined,
-                              size: 18,
+                              size: AppSizing.size18,
                             ),
                             label: Text(
                               AppLocalizations.of(context).tr('importLabel'),
@@ -259,7 +281,12 @@ class _PlaylistsViewState extends State<PlaylistsView> {
                 )
               else
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(8, 0, 4, 24),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.sm,
+                    0,
+                    AppSpacing.xs,
+                    AppSpacing.lg,
+                  ),
                   sliver: SliverList.builder(
                     itemCount: list.length,
                     itemBuilder: (context, index) {
@@ -338,7 +365,7 @@ class _PlaylistsViewState extends State<PlaylistsView> {
         >(
           context: context,
           title: l10n.tr('editDetails'),
-          subtitle: playlist.playlist,
+          subtitle: l10n.playlistName(playlist.playlist),
           builder: (_) => _EditPlaylistDetailsBody(playlist: playlist),
         );
     if (result == null || !mounted) return;
@@ -346,7 +373,7 @@ class _PlaylistsViewState extends State<PlaylistsView> {
     if (!result.clearCover &&
         result.coverPath != null &&
         result.coverPath != playlist.coverPath) {
-      importedCover = await PlaylistCoverStorage.importCoverFile(
+      importedCover = await context.read<PlaylistsCubit>().importCoverFile(
         result.coverPath!,
       );
     }
@@ -376,7 +403,7 @@ class _PlaylistsViewState extends State<PlaylistsView> {
       context: context,
       title: l10n.tr('renamePlaylist'),
       hintText: l10n.tr('playlistName'),
-      initialValue: playlist.playlist,
+      initialValue: l10n.playlistName(playlist.playlist),
       confirmLabel: l10n.tr('save'),
     );
     if (name == null || !mounted) return;
@@ -392,7 +419,8 @@ class _PlaylistsViewState extends State<PlaylistsView> {
     final confirmed = await showAppConfirmDialog(
       context: context,
       title: l10n.tr('deletePlaylist'),
-      message: '${l10n.tr('delete')} "${playlist.playlist}"?',
+      message:
+          '${l10n.tr('delete')} "${l10n.playlistName(playlist.playlist)}"?',
       confirmLabel: l10n.tr('delete'),
       isDestructive: true,
       icon: Icons.delete_outline_rounded,
@@ -401,7 +429,10 @@ class _PlaylistsViewState extends State<PlaylistsView> {
     final cubit = context.read<PlaylistsCubit>();
     await cubit.deletePlaylist(playlist.id);
     if (mounted && cubit.state is! PlaylistsError) {
-      AppSnackBar.show(context, '${l10n.tr('deleted')} "${playlist.playlist}"');
+      AppSnackBar.show(
+        context,
+        '${l10n.tr('deleted')} "${l10n.playlistName(playlist.playlist)}"',
+      );
     }
   }
 }

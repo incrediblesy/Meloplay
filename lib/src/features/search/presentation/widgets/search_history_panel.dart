@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 
 /// Displays recent search terms and forwards history/query actions.
 class SearchHistoryPanel extends StatelessWidget {
@@ -22,7 +23,12 @@ class SearchHistoryPanel extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     return SingleChildScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.xs,
+        AppSpacing.md,
+        AppSpacing.md,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -35,7 +41,7 @@ class SearchHistoryPanel extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 14,
+                    fontSize: AppSizing.font14,
                     fontWeight: FontWeight.w700,
                     color: colorScheme.onSurface,
                   ),
@@ -44,7 +50,7 @@ class SearchHistoryPanel extends StatelessWidget {
               TextButton(onPressed: onClear, child: Text(l10n.tr('clear'))),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: AppSpacing.xsSm),
           for (final term in history)
             ListTile(
               contentPadding: EdgeInsets.zero,

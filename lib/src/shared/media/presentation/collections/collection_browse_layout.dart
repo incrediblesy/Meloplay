@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/shared/media/presentation/collections/library_section_bar.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 
 /// Shared sliver composition for artwork-backed collection grids and list rows.
 class CollectionBrowseLayout extends StatelessWidget {
@@ -53,7 +54,12 @@ class CollectionBrowseLayout extends StatelessWidget {
       ),
       if (isGridView)
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.sm,
+            AppSpacing.md,
+            AppSpacing.lg,
+          ),
           sliver: SliverGrid(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: crossAxisCount,
@@ -70,7 +76,12 @@ class CollectionBrowseLayout extends StatelessWidget {
         )
       else
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.smMd,
+            AppSpacing.xs,
+            AppSpacing.smMd,
+            AppSpacing.lg,
+          ),
           sliver: SliverFixedExtentList(
             itemExtent: listItemExtent,
             delegate: SliverChildBuilderDelegate(

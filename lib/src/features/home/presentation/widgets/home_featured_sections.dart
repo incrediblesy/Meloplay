@@ -10,6 +10,7 @@ import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
 import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 import 'package:meloplay/src/core/design_system/theme/theme_colors.dart';
 import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
+import 'package:meloplay/src/core/design_system/widgets/app_surface_card.dart';
 
 class HomeContinueListeningCard extends StatelessWidget {
   const HomeContinueListeningCard({
@@ -32,175 +33,164 @@ class HomeContinueListeningCard extends StatelessWidget {
       builder: (context, playerState) {
         final song = playerState.currentSong;
         if (song == null) {
-          return Material(
-            color: ThemeColors.surfaceSubtle(context),
-            borderRadius: BorderRadius.circular(AppRadius.card),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () {
-                if (librarySongs.isNotEmpty) {
-                  onShuffleAll(librarySongs);
-                } else {
-                  Navigator.of(context).pushNamed(AppRouter.scanRoute);
-                }
-              },
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 88),
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 52,
-                        height: 52,
-                        decoration: BoxDecoration(
-                          color: colorScheme.primary.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
-                        child: Icon(
-                          librarySongs.isNotEmpty
-                              ? Icons.play_circle_fill_rounded
-                              : Icons.library_music_outlined,
-                          color: colorScheme.primary,
-                          size: 28,
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.smMd),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              librarySongs.isNotEmpty
-                                  ? l10n.tr('shuffleAll')
-                                  : l10n.tr('noSongsFound'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: colorScheme.onSurface,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              librarySongs.isNotEmpty
-                                  ? l10n.tr('continueListening')
-                                  : l10n.tr('scanMusic'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: ThemeColors.onSurfaceMuted(context),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        color: ThemeColors.onSurfaceMuted(context),
-                      ),
-                    ],
+          return AppSurfaceCard(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            onTap: () {
+              if (librarySongs.isNotEmpty) {
+                onShuffleAll(librarySongs);
+              } else {
+                Navigator.of(context).pushNamed(AppRouter.scanRoute);
+              }
+            },
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 88),
+              child: Row(
+                children: [
+                  Container(
+                    width: AppSizing.size52,
+                    height: AppSizing.size52,
+                    decoration: BoxDecoration(
+                      color: colorScheme.primary.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                    ),
+                    child: Icon(
+                      librarySongs.isNotEmpty
+                          ? Icons.play_circle_fill_rounded
+                          : Icons.library_music_outlined,
+                      color: colorScheme.primary,
+                      size: AppSizing.size28,
+                    ),
                   ),
-                ),
+                  const SizedBox(width: AppSpacing.smMd),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          librarySongs.isNotEmpty
+                              ? l10n.tr('shuffleAll')
+                              : l10n.tr('noSongsFound'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: AppSizing.font16,
+                            fontWeight: FontWeight.w700,
+                            color: colorScheme.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xxs),
+                        Text(
+                          librarySongs.isNotEmpty
+                              ? l10n.tr('continueListening')
+                              : l10n.tr('scanMusic'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: AppSizing.font13,
+                            color: ThemeColors.onSurfaceMuted(context),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: ThemeColors.onSurfaceMuted(context),
+                  ),
+                ],
               ),
             ),
           );
         }
 
         final songId = int.tryParse(song.id) ?? 0;
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          child: Material(
-            color: ThemeColors.surfaceSubtle(context),
-            child: InkWell(
-              onTap: () => showPlayerSheet(context),
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Row(
-                      children: [
-                        CachedArtwork(
-                          id: songId,
-                          type: ArtworkKind.audio,
-                          size: 64,
-                          decodeSize: 192,
-                          borderRadius: AppRadius.md,
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                l10n.tr('continueListening'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 0.4,
-                                  color: colorScheme.primary,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                song.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 16.5,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.2,
-                                  color: colorScheme.onSurface,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                song.artist ?? l10n.tr('unknownArtist'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: ThemeColors.onSurfaceMuted(context),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        FilledButton(
-                          onPressed: () {
-                            final bloc = context.read<PlayerBloc>();
-                            bloc.add(
-                              playerState.isPlaying
-                                  ? PlayerPause()
-                                  : PlayerPlay(),
-                            );
-                          },
-                          style: FilledButton.styleFrom(
-                            shape: const CircleBorder(),
-                            minimumSize: const Size(48, 48),
-                            padding: EdgeInsets.zero,
-                          ),
-                          child: Icon(
-                            playerState.isPlaying
-                                ? Icons.pause_rounded
-                                : Icons.play_arrow_rounded,
-                            size: 24,
-                          ),
-                        ),
-                      ],
+        return AppSurfaceCard(
+          padding: EdgeInsets.zero,
+          onTap: () => showPlayerSheet(context),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.mdSm),
+                child: Row(
+                  children: [
+                    CachedArtwork(
+                      id: songId,
+                      type: ArtworkKind.audio,
+                      size: AppSizing.size64,
+                      decodeSize: 192,
+                      borderRadius: AppRadius.md,
                     ),
-                  ),
-                  const _ContinueListeningProgress(),
-                ],
+                    const SizedBox(width: AppSpacing.mdSm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            l10n.tr('continueListening'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: AppSizing.font11,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.4,
+                              color: colorScheme.primary,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.tiny),
+                          Text(
+                            song.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: AppSizing.font16,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.2,
+                              color: colorScheme.onSurface,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xxs),
+                          Text(
+                            l10n.mediaLabel(
+                              song.artist,
+                              fallback: l10n.tr('unknownArtist'),
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: AppSizing.font13,
+                              color: ThemeColors.onSurfaceMuted(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.smLg),
+                    FilledButton(
+                      onPressed: () {
+                        final bloc = context.read<PlayerBloc>();
+                        bloc.add(
+                          playerState.isPlaying ? PlayerPause() : PlayerPlay(),
+                        );
+                      },
+                      style: FilledButton.styleFrom(
+                        shape: const CircleBorder(),
+                        minimumSize: const Size.square(AppSizing.touchTarget),
+                        padding: EdgeInsets.zero,
+                      ),
+                      child: Icon(
+                        playerState.isPlaying
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        size: AppSizing.size24,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
+              const _ContinueListeningProgress(),
+            ],
           ),
         );
       },
@@ -212,18 +202,19 @@ class _ContinueListeningProgress extends StatelessWidget {
   const _ContinueListeningProgress();
 
   @override
-  Widget build(BuildContext context) =>
-      BlocSelector<PlayerBloc, PlayerState, double?>(
-        selector: (state) {
-          final duration = state.duration.inMilliseconds;
-          return duration > 0
-              ? (state.position.inMilliseconds / duration).clamp(0.0, 1.0)
-              : null;
-        },
-        builder: (context, progress) => progress == null
-            ? const SizedBox.shrink()
-            : LinearProgressIndicator(value: progress, minHeight: 2),
-      );
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: BlocSelector<PlayerBloc, PlayerState, double?>(
+      selector: (state) {
+        final duration = state.duration.inMilliseconds;
+        return duration > 0
+            ? (state.position.inMilliseconds / duration).clamp(0.0, 1.0)
+            : null;
+      },
+      builder: (context, progress) => progress == null
+          ? const SizedBox.shrink()
+          : LinearProgressIndicator(value: progress, minHeight: 2),
+    ),
+  );
 }
 
 class HomeQuickActions extends StatelessWidget {
@@ -277,7 +268,7 @@ class HomeQuickActions extends StatelessWidget {
         const inset = AppSpacing.sm;
         const iconAndGap = 24.0;
         final labelStyle = DefaultTextStyle.of(context).style
-            .copyWith(fontSize: 13.5, fontWeight: FontWeight.w600);
+            .copyWith(fontSize: AppSizing.font13, fontWeight: FontWeight.w600);
         final painter = TextPainter(
           textDirection: Directionality.of(context),
           textScaler: textScaler,
@@ -326,8 +317,12 @@ class HomeQuickActions extends StatelessWidget {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(item.icon, size: 20, color: item.color),
-                        const SizedBox(height: 4),
+                        Icon(
+                          item.icon,
+                          size: AppSizing.size20,
+                          color: item.color,
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
                         Text(
                           item.label,
                           textAlign: TextAlign.center,

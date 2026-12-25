@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
-import 'package:meloplay/src/features/appearance/data/app_icon_service.dart';
+import 'package:meloplay/src/core/platform/app_icon_service.dart';
 import 'package:meloplay/src/features/listening_history/data/listening_stats.dart';
 import 'package:meloplay/src/features/lyrics/data/lyrics_resolver.dart';
 import 'package:meloplay/src/core/storage/app_storage.dart';
@@ -164,6 +164,23 @@ void main() {
         isNull,
       );
       await target.storage.setValue(HiveBox.localeKey, 'es');
+    },
+  );
+
+  test(
+    'merge restore preserves local custom seed when backup has none',
+    () async {
+      await target.storage.setValue(HiveBox.customSeedColorKey, 0xFFAABBCC);
+      final json = _backup(
+        tracks: {'1': _recording},
+        favorites: ['1'],
+        settings: {HiveBox.customSeedColorKey: null},
+      );
+      await target.service.restoreFromJson(json, mode: BackupRestoreMode.merge);
+      expect(
+        target.storage.getNullable<int>(HiveBox.customSeedColorKey),
+        0xFFAABBCC,
+      );
     },
   );
 
@@ -631,6 +648,35 @@ void main() {
   });
 
   test(
+    'unconfirmed rollback journal cleanup blocks mutations until recovery',
+    () async {
+      await target.storage.setValue(HiveBox.localeKey, 'en');
+      target.storage.failKey = HiveBox.playCountsKey;
+      target.storage.failDeleteKey = HiveBox.pendingRestoreJournalKey;
+      final json = _backup(
+        tracks: {'1': _recording},
+        settings: {HiveBox.localeKey: 'ru'},
+        counts: const {'1': 5},
+      );
+      await expectLater(
+        target.service.restoreFromJson(json, mode: BackupRestoreMode.replace),
+        throwsStateError,
+      );
+      expect(target.coordinator.isRecoveryBlocked, isTrue);
+      expect(target.storage.getNullable<String>(HiveBox.localeKey), 'en');
+      await expectLater(
+        target.storage.setValue(HiveBox.localeKey, 'es'),
+        throwsStateError,
+      );
+      expect(await target.service.recoverPendingRestore(), isTrue);
+      expect(target.coordinator.isRecoveryBlocked, isFalse);
+      expect(target.storage.getNullable<String>(HiveBox.localeKey), 'en');
+      await target.storage.setValue(HiveBox.localeKey, 'es');
+      expect(target.storage.getNullable<String>(HiveBox.localeKey), 'es');
+    },
+  );
+
+  test(
     'launcher icon update failure rolls back device and Hive state',
     () async {
       await target.storage.setValue(HiveBox.localeKey, 'en');
@@ -867,6 +913,7 @@ class _TrackingStorage extends HiveAppStorage {
   _TrackingStorage(super.box);
   int writes = 0;
   String? failKey;
+  String? failDeleteKey;
 
   @override
   Future<void> setValue(String key, dynamic value) async {
@@ -876,6 +923,15 @@ class _TrackingStorage extends HiveAppStorage {
       throw StateError('Injected write failure');
     }
     await super.setValue(key, value);
+  }
+
+  @override
+  Future<void> deleteValue(String key) async {
+    if (key == failDeleteKey) {
+      failDeleteKey = null;
+      throw StateError('Injected delete failure');
+    }
+    await super.deleteValue(key);
   }
 }
 

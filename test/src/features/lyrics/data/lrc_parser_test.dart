@@ -82,5 +82,21 @@ void main() {
         throwsA(isA<LrcImportException>()),
       );
     });
+
+    test(
+      'loadSidecar handles dotted folders and extensionless audio names',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp('meloplay_lrc_');
+        addTearDown(() => tempDir.delete(recursive: true));
+        final dottedDir = Directory('${tempDir.path}/Album.1');
+        await dottedDir.create(recursive: true);
+        await File('${dottedDir.path}/song.lrc')
+            .writeAsString('[00:01.00] Dotted folder lyric');
+
+        final lines = await LrcParser.loadSidecar('${dottedDir.path}/song');
+        expect(lines, hasLength(1));
+        expect(lines.single.text, 'Dotted folder lyric');
+      },
+    );
   });
 }

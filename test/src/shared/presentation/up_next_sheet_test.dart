@@ -7,7 +7,7 @@ import 'package:just_audio/just_audio.dart' show LoopMode, ProcessingState;
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/shared/media/models/song_model_extensions.dart';
 import 'package:meloplay/src/features/playback/engine/music_player.dart';
-import 'package:meloplay/src/shared/presentation/sheets/up_next_sheet.dart';
+import 'package:meloplay/src/app/widgets/sheets/up_next_sheet.dart';
 import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 

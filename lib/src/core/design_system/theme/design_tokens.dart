@@ -5,31 +5,61 @@ import 'package:meloplay/src/core/design_system/theme/app_accent.dart';
 class AppSpacing {
   const AppSpacing._();
 
+  static const double hairline = 1;
+  static const double hairlinePlus = 1.5;
+  static const double xxs = 2;
+  static const double xxsPlus = 2.5;
+  static const double tiny = 3;
   static const double xs = 4;
+  static const double xsSm = 6;
+  static const double xsLg = 7;
   static const double sm = 8;
+  static const double smLg = 10;
   static const double smMd = 12;
+  static const double mdSm = 14;
+  static const double viewTop = 12;
   static const double md = 16;
+  static const double mdLg = 18;
+  static const double lgSm = 20;
   static const double lg = 24;
+  static const double lgXl = 28;
   static const double xl = 32;
+  static const double xxl = 48;
+  static const double xxxl = 52;
+  static const double huge = 96;
 }
 
 /// Consistent border radius tokens across Meloplay.
 class AppRadius {
   const AppRadius._();
 
+  static const double progress = 3;
+  static const double xs = 4;
+  static const double xsLg = 5;
+  static const double chip = 6;
   static const double sm = 8;
-  static const double md = 12;
   static const double artwork = 10;
+  static const double artworkSm = 11;
+  static const double md = 12;
   static const double artworkLarge = 12;
   static const double card = 14;
+  static const double cardLarge = 15;
+  static const double soft = 16;
   static const double sheet = 18;
   static const double lg = 20;
+  static const double xl = 24;
   static const double pill = 999;
 }
 
 /// Universal compact-modern sizing & typography scale across Meloplay.
 class AppSizing {
   const AppSizing._();
+
+  // Interactive control sizes
+  static const double buttonCompact = 40;
+  static const double buttonRegular = 48;
+  static const double buttonLarge = 52;
+  static const double touchTarget = 48;
 
   // Chrome heights
   static const double appBarHeight = 50;
@@ -55,6 +85,76 @@ class AppSizing {
   static const double tileTitle = 14.5;
   static const double tileSubtitle = 12;
   static const double caption = 12;
+
+  // Canonical typography scale.
+  static const double font10 = 10;
+  static const double font11 = 11;
+  static const double font12 = 12;
+  static const double font13 = 13;
+  static const double font14 = 14;
+  static const double font16 = 16;
+  static const double font18 = 18;
+  static const double font20 = 20;
+  static const double font22 = 22;
+  static const double font24 = 24;
+  static const double font30 = 30;
+
+  // Dense component dimension scale for icons, previews, and indicators.
+  static const double size12 = 12;
+  static const double size13 = 13;
+  static const double size14 = 14;
+  static const double size15 = 15;
+  static const double size16 = 16;
+  static const double size17 = 17;
+  static const double size18 = 18;
+  static const double size19 = 19;
+  static const double size20 = 20;
+  static const double size21 = 21;
+  static const double size22 = 22;
+  static const double size24 = 24;
+  static const double size26 = 26;
+  static const double size28 = 28;
+  static const double size30 = 30;
+  static const double size32 = 32;
+  static const double size36 = 36;
+  static const double size40 = 40;
+  static const double size42 = 42;
+  static const double size44 = 44;
+  static const double size46 = 46;
+  static const double size48 = 48;
+  static const double size52 = 52;
+  static const double size54 = 54;
+  static const double size56 = 56;
+  static const double size64 = 64;
+  static const double size68 = 68;
+  static const double size76 = 76;
+  static const double size82 = 82;
+  static const double size120 = 120;
+  static const double size170 = 170;
+  static const double size196 = 196;
+  static const double size256 = 256;
+  static const double size330 = 330;
+
+  // Hairline strokes, text line-heights, and small indicator dimensions.
+  static const double strokeHairline = 0.6;
+  static const double strokeThin = 1;
+  static const double strokeProminent = 1.4;
+  static const double strokeMedium = 1.5;
+  static const double strokeThick = 2;
+  static const double lineHeightTight = 1.2;
+  static const double lineHeightCompact = 1.35;
+  static const double lineHeightSnug = 1.4;
+  static const double lineHeightApp = 1.45;
+  static const double lineHeightRelaxed = 1.65;
+  static const double accentBarWidth = 3;
+  static const double sheetHandleHeight = 3.5;
+  static const double barThickness = 4;
+
+  // Circular avatar radii.
+  static const double avatarRadiusSm = 14;
+  static const double avatarRadiusMd = 15;
+  static const double avatarRadiusLg = 18;
+  static const double avatarRadiusXl = 20;
 
   // Responsive grid breakpoints
   static int gridColumns(double maxWidth) => maxWidth >= 900
@@ -318,4 +418,17 @@ class MeloplayThemeExtension extends ThemeExtension<MeloplayThemeExtension> {
       dividerSubtle: Color.lerp(dividerSubtle, other.dividerSubtle, t)!,
     );
   }
+}
+
+/// Contrast constants and alpha helpers for content rendered over artwork.
+class AppArtworkColors {
+  const AppArtworkColors._();
+
+  static const Color foreground = Colors.white;
+  static const Color foregroundMuted = Color(0xB3FFFFFF);
+  static const Color background = Colors.black;
+  static const Color backgroundMuted = Color(0x8A000000);
+
+  static Color highlight(double alpha) => Colors.white.withValues(alpha: alpha);
+  static Color scrim(double alpha) => Colors.black.withValues(alpha: alpha);
 }

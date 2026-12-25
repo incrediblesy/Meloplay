@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/core/design_system/widgets/sheets/app_sheet_actions.dart';
 
 /// Bottom-sheet form body for editing or attaching `.lrc` lyrics to a song.
 class LyricsEditorSheetBody extends StatefulWidget {
@@ -38,28 +40,19 @@ class _LyricsEditorSheetBodyState extends State<LyricsEditorSheetBody> {
           maxLines: 6,
           minLines: 3,
           decoration: InputDecoration(
-            hintText: '[00:12.34] First line...\nor /path/to/song.lrc',
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            hintText: l10n.tr('lyricsEditorHint'),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
           ),
         ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text(l10n.tr('cancel')),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: FilledButton(
-                onPressed: () =>
-                    Navigator.of(context).pop(_controller.text.trim()),
-                child: Text(l10n.tr('saveLyrics')),
-              ),
-            ),
-          ],
+        const SizedBox(height: AppSpacing.smMd),
+        AppSheetActions(
+          stacked: false,
+          secondaryLabel: l10n.tr('cancel'),
+          onSecondary: () => Navigator.of(context).pop(),
+          primaryLabel: l10n.tr('saveLyrics'),
+          onPrimary: () => Navigator.of(context).pop(_controller.text.trim()),
         ),
       ],
     );

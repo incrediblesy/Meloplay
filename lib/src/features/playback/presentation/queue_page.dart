@@ -11,10 +11,10 @@ import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/core/design_system/widgets/sheets/app_dialog.dart';
 import 'package:meloplay/src/core/design_system/widgets/empty_state_view.dart';
-import 'package:meloplay/src/shared/presentation/player/player_bottom_app_bar.dart';
-import 'package:meloplay/src/shared/media/presentation/songs/song_list_tile.dart';
+import 'package:meloplay/src/app/widgets/player/player_bottom_app_bar.dart';
+import 'package:meloplay/src/app/widgets/songs/song_list_tile.dart';
 import 'package:meloplay/src/core/design_system/widgets/themed_scaffold.dart';
-import 'package:meloplay/src/shared/presentation/sheets/up_next_sheet.dart';
+import 'package:meloplay/src/app/widgets/sheets/up_next_sheet.dart';
 import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
 
 class QueuePage extends StatefulWidget {
@@ -162,11 +162,16 @@ class _QueuePageState extends State<QueuePage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md,
+                        AppSpacing.viewTop,
+                        AppSpacing.md,
+                        AppSpacing.sm,
+                      ),
                       child: Text(
                         '${playlist.length} ${l10n.tr(playlist.length == 1 ? 'songSingular' : 'songPlural')} • ${l10n.tr('playingIndex')} #${state.currentIndex + 1}',
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: AppSizing.font13,
                           fontWeight: FontWeight.w600,
                           color: colorScheme.onSurface.withValues(alpha: 0.65),
                         ),
@@ -174,7 +179,12 @@ class _QueuePageState extends State<QueuePage> {
                     ),
                     if (_showFilter && canFilter)
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.md,
+                          0,
+                          AppSpacing.md,
+                          AppSpacing.sm,
+                        ),
                         child: TextField(
                           controller: _filterController,
                           onChanged: (v) => setState(() => _filterQuery = v),
@@ -183,14 +193,15 @@ class _QueuePageState extends State<QueuePage> {
                             hintText: l10n.tr('filterSongs'),
                             prefixIcon: const Icon(
                               Icons.search_rounded,
-                              size: 19,
+                              size: AppSizing.size19,
                             ),
                             suffixIcon: _filterQuery.isNotEmpty
                                 ? IconButton(
                                     icon: const Icon(
                                       Icons.close_rounded,
-                                      size: 18,
+                                      size: AppSizing.size18,
                                     ),
+                                    tooltip: l10n.tr('clear'),
                                     onPressed: () {
                                       _filterController.clear();
                                       setState(() => _filterQuery = '');
@@ -201,11 +212,13 @@ class _QueuePageState extends State<QueuePage> {
                             fillColor: colorScheme.surfaceContainerHighest
                                 .withValues(alpha: 0.45),
                             border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.card,
+                              ),
                               borderSide: BorderSide.none,
                             ),
                             contentPadding: const EdgeInsets.symmetric(
-                              vertical: 10,
+                              vertical: AppSpacing.smLg,
                             ),
                           ),
                         ),
@@ -301,11 +314,26 @@ class _QueuePageState extends State<QueuePage> {
                                     },
                                     removeFromQueue: () async {
                                       final bloc = context.read<PlayerBloc>();
+                                      final currentPlaylist =
+                                          bloc.state.playlist;
+                                      var targetIndex = index;
+                                      if (targetIndex < 0 ||
+                                          targetIndex >=
+                                              currentPlaylist.length ||
+                                          currentPlaylist[targetIndex].id !=
+                                              song.id) {
+                                        final candidate = currentPlaylist
+                                            .indexWhere((s) => s.id == song.id);
+                                        if (candidate < 0) return;
+                                        targetIndex = candidate;
+                                      }
                                       final queueAfterRemoval =
-                                          List<SongModel>.of(playlist)
-                                            ..removeAt(index);
+                                          List<SongModel>.of(currentPlaylist)
+                                            ..removeAt(targetIndex);
                                       try {
-                                        await bloc.removeQueueOccurrence(index);
+                                        await bloc.removeQueueOccurrence(
+                                          targetIndex,
+                                        );
                                         if (!context.mounted) return;
                                         AppSnackBar.show(
                                           context,
@@ -315,7 +343,7 @@ class _QueuePageState extends State<QueuePage> {
                                             try {
                                               await bloc.restoreQueueOccurrence(
                                                 song: song,
-                                                originalIndex: index,
+                                                originalIndex: targetIndex,
                                                 expectedQueue:
                                                     queueAfterRemoval,
                                               );

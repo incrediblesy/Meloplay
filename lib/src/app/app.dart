@@ -16,6 +16,10 @@ import 'package:meloplay/src/features/settings/bloc/locale/locale_cubit.dart';
 import 'package:meloplay/src/features/appearance/bloc/theme/theme_bloc.dart';
 import 'package:meloplay/src/features/library/bloc/permission/permission_cubit.dart';
 import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
+import 'package:meloplay/src/shared/presentation/di/app_scope.dart';
+import 'package:meloplay/src/app/di/presentation_service_resolver.dart';
+import 'package:meloplay/src/shared/presentation/utils/optional_provider.dart';
+import 'package:meloplay/src/core/design_system/theme/app_motion.dart';
 
 class MyApp extends StatefulWidget {
   const MyApp({super.key});
@@ -74,15 +78,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_refreshDynamicPalette());
-      try {
-        context.read<PlayerBloc>().add(const PlayerSyncState());
-      } catch (_) {}
-      try {
-        final permCubit = context.read<PermissionCubit>();
-        if (permCubit.state.status == MediaPermissionStatus.denied) {
-          unawaited(permCubit.checkAndRequest());
-        }
-      } catch (_) {}
+      maybeRead<PlayerBloc>(context)?.add(const PlayerSyncState());
+      final permCubit = maybeRead<PermissionCubit>(context);
+      if (permCubit?.state.status == MediaPermissionStatus.denied) {
+        unawaited(permCubit!.checkAndRequest());
+      }
     }
   }
 
@@ -148,57 +148,60 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                   },
                 ),
               ],
-              child: MaterialApp(
-                debugShowCheckedModeBanner: false,
-                title: 'Meloplay',
-                locale: locale,
-                supportedLocales: AppLocalizations.supportedLocales,
-                localizationsDelegates: const [
-                  AppLocalizations.delegate,
-                  GlobalMaterialLocalizations.delegate,
-                  GlobalWidgetsLocalizations.delegate,
-                  AppLocalizations.fallbackCupertinoDelegate,
-                ],
-                themeMode: state.themeMode,
-                themeAnimationDuration: state.reducedMotion
-                    ? Duration.zero
-                    : const Duration(milliseconds: 120),
-                theme: AppThemeData.build(
-                  accent: effectiveAccent,
-                  brightness: Brightness.light,
-                  compactDensity: state.compactDensity,
-                  dynamicColorScheme: state.useDynamicColor
-                      ? _lightDynamic
-                      : null,
+              child: AppScope(
+                resolve: resolvePresentationService,
+                child: MaterialApp(
+                  debugShowCheckedModeBanner: false,
+                  title: 'Meloplay',
+                  locale: locale,
+                  supportedLocales: AppLocalizations.supportedLocales,
+                  localizationsDelegates: const [
+                    AppLocalizations.delegate,
+                    GlobalMaterialLocalizations.delegate,
+                    GlobalWidgetsLocalizations.delegate,
+                    AppLocalizations.fallbackCupertinoDelegate,
+                  ],
+                  themeMode: state.themeMode,
+                  themeAnimationDuration: state.reducedMotion
+                      ? Duration.zero
+                      : AppMotion.fast,
+                  theme: AppThemeData.build(
+                    accent: effectiveAccent,
+                    brightness: Brightness.light,
+                    compactDensity: state.compactDensity,
+                    dynamicColorScheme: state.useDynamicColor
+                        ? _lightDynamic
+                        : null,
+                  ),
+                  darkTheme: AppThemeData.build(
+                    accent: effectiveAccent,
+                    brightness: Brightness.dark,
+                    amoledBlack: state.amoledBlack,
+                    compactDensity: state.compactDensity,
+                    dynamicColorScheme: state.useDynamicColor
+                        ? _darkDynamic
+                        : null,
+                  ),
+                  builder: (context, child) {
+                    final mq = MediaQuery.of(context);
+                    final motionChild = state.reducedMotion
+                        ? MediaQuery(
+                            data: mq.copyWith(disableAnimations: true),
+                            child: child ?? const SizedBox.shrink(),
+                          )
+                        : (child ?? const SizedBox.shrink());
+                    return BlocSelector<PlayerBloc, PlayerState, String?>(
+                      selector: (playerState) => playerState.currentSong?.id,
+                      builder: (context, currentSongId) {
+                        return CurrentSongScope(
+                          currentSongId: currentSongId,
+                          child: motionChild,
+                        );
+                      },
+                    );
+                  },
+                  onGenerateRoute: AppRouter.generateRoute,
                 ),
-                darkTheme: AppThemeData.build(
-                  accent: effectiveAccent,
-                  brightness: Brightness.dark,
-                  amoledBlack: state.amoledBlack,
-                  compactDensity: state.compactDensity,
-                  dynamicColorScheme: state.useDynamicColor
-                      ? _darkDynamic
-                      : null,
-                ),
-                builder: (context, child) {
-                  final mq = MediaQuery.of(context);
-                  final motionChild = state.reducedMotion
-                      ? MediaQuery(
-                          data: mq.copyWith(disableAnimations: true),
-                          child: child ?? const SizedBox.shrink(),
-                        )
-                      : (child ?? const SizedBox.shrink());
-                  return BlocSelector<PlayerBloc, PlayerState, String?>(
-                    selector: (playerState) => playerState.currentSong?.id,
-                    builder: (context, currentSongId) {
-                      return CurrentSongScope(
-                        currentSongId: currentSongId,
-                        child: motionChild,
-                      );
-                    },
-                  );
-                },
-                onGenerateRoute: AppRouter.generateRoute,
               ),
             );
           },

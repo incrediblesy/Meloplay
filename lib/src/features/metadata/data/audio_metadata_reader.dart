@@ -185,7 +185,10 @@ class AudioMetadataReader {
       // Skip compressed/encrypted/unsynchronized or large non-text frames
       // (such as APIC artwork) by advancing pos without reading payload.
       final isRelevant = id == 'SYLT' || id == 'USLT' || id == 'TXXX';
-      if (isRelevant && (flag2 & 0x0E) == 0 && frameSize <= maxLyricsBytes) {
+      final unsupportedFrame = major == 3
+          ? (flag2 & 0xE0) != 0
+          : (flag2 & 0x4F) != 0;
+      if (isRelevant && !unsupportedFrame && frameSize <= maxLyricsBytes) {
         final payload = await source.readAt(pos, frameSize);
         if (payload.length == frameSize) {
           if (id == 'SYLT' && syncedLines.isEmpty) {

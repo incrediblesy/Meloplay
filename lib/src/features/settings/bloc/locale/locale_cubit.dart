@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:bloc/bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
 import 'package:meloplay/src/core/storage/app_storage.dart';
 import 'package:meloplay/src/core/storage/hive_box.dart';
 
@@ -16,13 +19,22 @@ class LocaleCubit extends Cubit<Locale?> {
   }
 
   Future<void> setLocale(Locale? locale) async {
-    if (locale == null) {
-      await storage.deleteValue(HiveBox.localeKey);
-    } else {
-      await storage.setValue(HiveBox.localeKey, locale.languageCode);
+    try {
+      if (locale == null) {
+        await storage.deleteValue(HiveBox.localeKey);
+      } else {
+        await storage.setValue(HiveBox.localeKey, locale.languageCode);
+      }
+      if (!isClosed) emit(locale);
+    } catch (error, stack) {
+      unawaited(
+        ErrorLogger.instance.recordError(error, stack, context: 'LocaleCubit'),
+      );
+      rethrow;
     }
-    emit(locale);
   }
 
-  void reload() => emit(_loadInitial(storage));
+  void reload() {
+    if (!isClosed) emit(_loadInitial(storage));
+  }
 }

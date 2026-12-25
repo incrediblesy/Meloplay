@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/features/lyrics/data/lyrics_resolver.dart';
 import 'package:meloplay/src/features/lyrics/data/online_lyrics_service.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
 
 /// Compact, horizontally safe controls for the lyrics panel.
 ///
@@ -54,7 +55,10 @@ class PlayerLyricsActionBar extends StatelessWidget {
     icon: icon,
     tooltip: tooltip,
     padding: EdgeInsets.zero,
-    constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+    constraints: const BoxConstraints.tightFor(
+      width: AppSizing.size48,
+      height: AppSizing.size48,
+    ),
   );
 
   /// Secondary lyric actions grouped behind a single accessible target.
@@ -67,11 +71,11 @@ class PlayerLyricsActionBar extends StatelessWidget {
       tooltip: l10n.tr('options'),
       padding: EdgeInsets.zero,
       child: SizedBox(
-        width: 48,
-        height: 48,
+        width: AppSizing.size48,
+        height: AppSizing.size48,
         child: Icon(
           Icons.more_vert_rounded,
-          size: 20,
+          size: AppSizing.size20,
           color: colorScheme.onSurface.withValues(alpha: 0.74),
         ),
       ),
@@ -121,8 +125,8 @@ class PlayerLyricsActionBar extends StatelessWidget {
   Widget _menuRow(IconData icon, String label) {
     return Row(
       children: [
-        Icon(icon, size: 20),
-        const SizedBox(width: 12),
+        Icon(icon, size: AppSizing.size20),
+        const SizedBox(width: AppSpacing.smMd),
         Flexible(
           child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
         ),
@@ -130,84 +134,157 @@ class PlayerLyricsActionBar extends StatelessWidget {
     );
   }
 
+  Widget _buildBadge(BuildContext context, ColorScheme colorScheme) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.xsSm,
+      ),
+      decoration: BoxDecoration(
+        color: colorScheme.onSurface.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+      ),
+      child: Text(
+        badge!,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: AppSizing.font11,
+          fontWeight: FontWeight.w600,
+          color: colorScheme.onSurface.withValues(alpha: 0.7),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOffsetControls(BuildContext context, ColorScheme colorScheme) {
+    return Container(
+      decoration: BoxDecoration(
+        color: colorScheme.onSurface.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(AppRadius.artwork),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _offsetButton(
+            context,
+            label: '-0.5s',
+            onTap: () => onNudgeOffset(-500),
+          ),
+          _offsetButton(
+            context,
+            label: offsetLabel,
+            onTap: offsetMs != 0 ? () => onNudgeOffset(0) : null,
+            color: offsetMs != 0
+                ? colorScheme.primary
+                : colorScheme.onSurface.withValues(alpha: 0.6),
+            tabular: true,
+          ),
+          _offsetButton(
+            context,
+            label: '+0.5s',
+            onTap: () => onNudgeOffset(500),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInlineActions(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _actionIcon(
+          onPressed: onCycleFontScale,
+          icon: const Icon(Icons.format_size_rounded, size: AppSizing.size19),
+          tooltip: l10n.tr('lyricsFontSize'),
+        ),
+        _actionIcon(
+          onPressed: onToggleAlignment,
+          icon: Icon(
+            centered
+                ? Icons.format_align_center_rounded
+                : Icons.format_align_left_rounded,
+            size: AppSizing.size19,
+          ),
+          tooltip: l10n.tr('lyricsAlignment'),
+        ),
+        _buildOverflowMenu(context),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final l10n = AppLocalizations.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 6, 2),
-      child: Row(
-        children: [
-          if (badge != null)
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 124),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                decoration: BoxDecoration(
-                  color: colorScheme.onSurface.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  badge!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: colorScheme.onSurface.withValues(alpha: 0.7),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.smMd,
+        0,
+        AppSpacing.xsSm,
+        AppSpacing.xxs,
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact =
+              constraints.maxWidth < 420 ||
+              (badge != null &&
+                  showOffsetControls &&
+                  constraints.maxWidth < 520);
+          if (!compact || badge == null) {
+            return Row(
+              children: [
+                if (badge != null)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                      end: AppSpacing.xsSm,
+                    ),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 124),
+                      child: _buildBadge(context, colorScheme),
+                    ),
                   ),
+                if (showOffsetControls)
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: _buildOffsetControls(context, colorScheme),
+                    ),
+                  ),
+                const Spacer(),
+                _buildInlineActions(context),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: _buildBadge(context, colorScheme),
                 ),
               ),
-            )
-          else if (showOffsetControls)
-            Container(
-              decoration: BoxDecoration(
-                color: colorScheme.onSurface.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
+              Row(
                 children: [
-                  _offsetButton(
-                    context,
-                    label: '-0.5s',
-                    onTap: () => onNudgeOffset(-500),
-                  ),
-                  _offsetButton(
-                    context,
-                    label: offsetLabel,
-                    onTap: offsetMs != 0 ? () => onNudgeOffset(0) : null,
-                    color: offsetMs != 0
-                        ? colorScheme.primary
-                        : colorScheme.onSurface.withValues(alpha: 0.6),
-                    tabular: true,
-                  ),
-                  _offsetButton(
-                    context,
-                    label: '+0.5s',
-                    onTap: () => onNudgeOffset(500),
-                  ),
+                  if (showOffsetControls)
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: _buildOffsetControls(context, colorScheme),
+                      ),
+                    ),
+                  const Spacer(),
+                  _buildInlineActions(context),
                 ],
               ),
-            ),
-          const Spacer(),
-          _actionIcon(
-            onPressed: onCycleFontScale,
-            icon: const Icon(Icons.format_size_rounded, size: 19),
-            tooltip: l10n.tr('lyricsFontSize'),
-          ),
-          _actionIcon(
-            onPressed: onToggleAlignment,
-            icon: Icon(
-              centered
-                  ? Icons.format_align_center_rounded
-                  : Icons.format_align_left_rounded,
-              size: 19,
-            ),
-            tooltip: l10n.tr('lyricsAlignment'),
-          ),
-          _buildOverflowMenu(context),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -221,17 +298,17 @@ class PlayerLyricsActionBar extends StatelessWidget {
   }) {
     final colorScheme = Theme.of(context).colorScheme;
     return InkWell(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(AppRadius.sm),
       onTap: onTap,
       child: SizedBox(
-        height: 48,
+        height: AppSizing.size48,
         child: Center(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 7),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xsLg),
             child: Text(
               label,
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: AppSizing.font11,
                 fontWeight: FontWeight.w700,
                 fontFeatures: tabular
                     ? const [FontFeature.tabularFigures()]

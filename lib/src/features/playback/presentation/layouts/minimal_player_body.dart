@@ -7,7 +7,6 @@ import 'package:meloplay/src/core/design_system/widgets/sheets/app_bottom_sheet.
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/features/appearance/bloc/theme/theme_bloc.dart';
 import 'package:meloplay/src/features/equalizer/bloc/equalizer/equalizer_cubit.dart';
-import 'package:meloplay/src/features/lyrics/presentation/player_lyrics_view.dart';
 import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
 import 'package:meloplay/src/features/playback/presentation/widgets/playback_speed_sheet.dart';
 import 'package:meloplay/src/features/playback/presentation/widgets/player_artwork_stage.dart';
@@ -18,9 +17,11 @@ import 'package:meloplay/src/features/playback/presentation/widgets/player_track
 import 'package:meloplay/src/features/playback/presentation/widgets/player_utility_dock.dart';
 import 'package:meloplay/src/features/playback/presentation/widgets/sleep_timer_indicator.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
-import 'package:meloplay/src/shared/presentation/player/seek_bar.dart';
-import 'package:meloplay/src/shared/presentation/sheets/sleep_timer_dialog.dart';
+import 'package:meloplay/src/app/widgets/player/seek_bar.dart';
+import 'package:meloplay/src/app/widgets/sheets/sleep_timer_dialog.dart';
 import 'package:meloplay/src/shared/presentation/sheets/track_info_sheet.dart';
+import 'package:meloplay/src/features/playback/presentation/widgets/player_lyrics_builder.dart';
+import 'package:meloplay/src/features/playback/presentation/widgets/favorite_dock_action.dart';
 
 enum _PlaybackOption { speed, equalizer, timer, info, style }
 
@@ -32,6 +33,7 @@ class MinimalPlayerBody extends StatelessWidget {
     required this.showLyrics,
     required this.onToggleLyrics,
     required this.speedOptions,
+    this.lyricsBuilder,
   });
 
   final MediaItem mediaItem;
@@ -39,6 +41,7 @@ class MinimalPlayerBody extends StatelessWidget {
   final bool showLyrics;
   final VoidCallback onToggleLyrics;
   final List<double> speedOptions;
+  final PlayerLyricsBuilder? lyricsBuilder;
 
   Future<void> _showOptions(BuildContext context) async {
     final l10n = AppLocalizations.of(context);
@@ -132,7 +135,7 @@ class MinimalPlayerBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final track = song;
-    final lyricsVisible = showLyrics && track != null;
+    final lyricsVisible = showLyrics && track != null && lyricsBuilder != null;
     final controls = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -161,6 +164,13 @@ class MinimalPlayerBody extends StatelessWidget {
         const SizedBox(height: AppSpacing.smMd),
         Row(
           children: [
+            if (track != null)
+              Expanded(
+                child: FavoriteDockAction(
+                  mediaItemId: mediaItem.id,
+                  filled: false,
+                ),
+              ),
             Expanded(
               child: PlayerDockAction(
                 filled: false,
@@ -210,7 +220,7 @@ class MinimalPlayerBody extends StatelessWidget {
         if (lyricsVisible) {
           return Column(
             children: [
-              Expanded(child: PlayerLyricsView(song: track)),
+              Expanded(child: lyricsBuilder!(context, track)),
               ConstrainedBox(
                 constraints: BoxConstraints(
                   maxHeight: (body.maxHeight - 80).clamp(0, body.maxHeight),

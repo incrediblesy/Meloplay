@@ -21,6 +21,7 @@ class PlayCountTracker {
   Duration _accumulatedPlayTime = Duration.zero;
   Duration? _playingStartedElapsed;
   Duration? _lastPosition;
+  Duration? _trackDuration;
 
   /// Clears all tracking state (e.g., when loading a new queue to play).
   void reset() {
@@ -29,15 +30,35 @@ class PlayCountTracker {
     _accumulatedPlayTime = Duration.zero;
     _playingStartedElapsed = null;
     _lastPosition = null;
+    _trackDuration = null;
   }
 
   /// Pauses active play-time accumulation without resetting the current track's
-  /// accumulated progress (e.g. on pause or transient buffering).
-  void pause({DateTime? now}) {
+  /// accumulated progress (e.g. on pause or transient buffering). Returns
+  /// `true` when pausing crosses the listening threshold for the first time.
+  bool pause({DateTime? now}) {
     final elapsedNow = now != null
         ? Duration(milliseconds: now.millisecondsSinceEpoch)
         : _monotonicNow();
     _pauseAccumulation(elapsedNow);
+    return _crossedThreshold();
+  }
+
+  bool finalize({DateTime? now}) {
+    final elapsedNow = now != null
+        ? Duration(milliseconds: now.millisecondsSinceEpoch)
+        : _monotonicNow();
+    _pauseAccumulation(elapsedNow);
+    return _crossedThreshold();
+  }
+
+  bool _crossedThreshold() {
+    if (_countedCurrentPlay) return false;
+    if (_accumulatedPlayTime >= _requiredListenDuration(_trackDuration)) {
+      _countedCurrentPlay = true;
+      return true;
+    }
+    return false;
   }
 
   /// Updates the tracker with the latest playback state and returns `true`
@@ -64,8 +85,10 @@ class PlayCountTracker {
       _accumulatedPlayTime = Duration.zero;
       _playingStartedElapsed = isPlaying ? elapsedNow : null;
       _lastPosition = position;
+      _trackDuration = trackDuration;
       return false;
     }
+    _trackDuration = trackDuration ?? _trackDuration;
 
     // Detect loop-one / 1-song queue repeat / Previous-to-restart / completed-then-replay,
     // including when the seek back to start happens while paused or during a loop wrap.
@@ -85,7 +108,7 @@ class PlayCountTracker {
         _pauseAccumulation(elapsedNow);
       }
       _lastPosition = position;
-      return false;
+      return _crossedThreshold();
     }
 
     _playingStartedElapsed ??= elapsedNow;
@@ -98,7 +121,7 @@ class PlayCountTracker {
         _accumulatedPlayTime +
         (currentSegment.isNegative ? Duration.zero : currentSegment);
 
-    if (elapsed >= _requiredListenDuration(trackDuration)) {
+    if (elapsed >= _requiredListenDuration(_trackDuration)) {
       _countedCurrentPlay = true;
       return true;
     }

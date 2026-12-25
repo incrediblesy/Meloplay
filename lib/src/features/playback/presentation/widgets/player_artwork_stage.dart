@@ -3,11 +3,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:meloplay/src/features/appearance/bloc/theme/theme_bloc.dart';
-import 'package:meloplay/src/features/lyrics/presentation/player_lyrics_view.dart';
 import 'package:meloplay/src/features/playback/bloc/player/player_bloc.dart';
+import 'package:meloplay/src/features/playback/presentation/widgets/player_lyrics_builder.dart';
 import 'package:meloplay/src/features/playback/presentation/widgets/player_style_sheet.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/shared/media/presentation/cached_artwork.dart';
+import 'package:meloplay/src/core/design_system/theme/design_tokens.dart';
+import 'package:meloplay/src/core/design_system/theme/app_motion.dart';
 
 class PlayerArtworkStage extends StatefulWidget {
   const PlayerArtworkStage({
@@ -18,6 +20,7 @@ class PlayerArtworkStage extends StatefulWidget {
     required this.isLandscape,
     this.style = PlayerStyle.classic,
     this.showCover = true,
+    this.lyricsBuilder,
   });
 
   final MediaItem mediaItem;
@@ -26,6 +29,7 @@ class PlayerArtworkStage extends StatefulWidget {
   final bool isLandscape;
   final PlayerStyle style;
   final bool showCover;
+  final PlayerLyricsBuilder? lyricsBuilder;
 
   @override
   State<PlayerArtworkStage> createState() => _PlayerArtworkStageState();
@@ -70,8 +74,10 @@ class _PlayerArtworkStageState extends State<PlayerArtworkStage> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.showLyrics && widget.songModel != null) {
-      return PlayerLyricsView(song: widget.songModel!);
+    if (widget.showLyrics &&
+        widget.songModel != null &&
+        widget.lyricsBuilder != null) {
+      return widget.lyricsBuilder!(context, widget.songModel!);
     }
     if (!widget.showCover) {
       return GestureDetector(
@@ -132,7 +138,7 @@ class _PlayerArtworkStageState extends State<PlayerArtworkStage> {
                       ? const []
                       : [
                           BoxShadow(
-                            color: Colors.black.withValues(
+                            color: AppArtworkColors.background.withValues(
                               alpha: dark ? 0.30 : 0.15,
                             ),
                             blurRadius: 18,
@@ -143,7 +149,7 @@ class _PlayerArtworkStageState extends State<PlayerArtworkStage> {
                 child: AnimatedSwitcher(
                   duration: reduced || style == PlayerStyle.minimal
                       ? Duration.zero
-                      : const Duration(milliseconds: 130),
+                      : AppMotion.fast,
                   child: vinyl
                       ? BlocSelector<PlayerBloc, PlayerState, bool>(
                           key: ValueKey(('vinyl', id)),
@@ -260,8 +266,8 @@ class _VinylDiscState extends State<_VinylDisc>
                   stops: [0, 0.52, 0.78, 1],
                 ),
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.14),
-                  width: 1.5,
+                  color: AppArtworkColors.highlight(0.14),
+                  width: AppSizing.strokeMedium,
                 ),
               ),
               child: CustomPaint(
@@ -286,8 +292,8 @@ class _VinylDiscState extends State<_VinylDisc>
                 shape: BoxShape.circle,
                 color: Theme.of(context).scaffoldBackgroundColor,
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.34),
-                  width: 2,
+                  color: AppArtworkColors.highlight(0.34),
+                  width: AppSizing.strokeThick,
                 ),
               ),
             ),
@@ -336,7 +342,7 @@ class _VinylGroovesPainter extends CustomPainter {
     final step = (endR - startR) / ringCount;
     for (var i = 0; i < ringCount; i++) {
       final r = startR + step * i;
-      groovePaint.color = Colors.white.withValues(
+      groovePaint.color = AppArtworkColors.foreground.withValues(
         alpha: i.isEven ? 0.065 : 0.032,
       );
       canvas.drawCircle(center, r, groovePaint);
@@ -361,7 +367,7 @@ class _VinylTonearmPainter extends CustomPainter {
 
     // Subtle drop shadow
     final shadowPaint = Paint()
-      ..color = Colors.black.withValues(alpha: 0.35)
+      ..color = AppArtworkColors.scrim(0.35)
       ..strokeWidth = 4.5
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
@@ -386,7 +392,7 @@ class _VinylTonearmPainter extends CustomPainter {
       pivot,
       10,
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.25)
+        ..color = AppArtworkColors.highlight(0.25)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2,
     );

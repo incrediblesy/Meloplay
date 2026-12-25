@@ -85,7 +85,7 @@ class OnlineLyricsService {
   final Duration _timeout;
 
   static const String _userAgent =
-      'Meloplay/2.4.6 (https://github.com/incrediblesy/Meloplay)';
+      'Meloplay/2.4.7 (https://github.com/incrediblesy/Meloplay)';
 
   static const int minIdentityConfidenceWithArtist = 60;
   static const int minIdentityConfidenceWithoutArtist = 65;
@@ -382,14 +382,30 @@ class OnlineLyricsService {
   }
 
   OnlineLyricsResult _fromJson(Map<String, dynamic> map) {
+    String? optionalString(String key) {
+      final value = map[key];
+      if (value == null || value is String) return value as String?;
+      throw const OnlineLyricsException('Malformed lyrics response');
+    }
+
+    final rawDuration = map['duration'];
+    final durationSeconds = switch (rawDuration) {
+      null => null,
+      final num value when value.isFinite => value.round(),
+      _ => throw const OnlineLyricsException('Malformed lyrics response'),
+    };
+    final instrumental = map['instrumental'];
+    if (instrumental != null && instrumental is! bool) {
+      throw const OnlineLyricsException('Malformed lyrics response');
+    }
     return OnlineLyricsResult(
-      syncedLyrics: map['syncedLyrics'] as String?,
-      plainLyrics: map['plainLyrics'] as String?,
-      instrumental: map['instrumental'] == true,
-      trackName: map['trackName'] as String? ?? map['name'] as String?,
-      artistName: map['artistName'] as String?,
-      albumName: map['albumName'] as String?,
-      durationSeconds: (map['duration'] as num?)?.round(),
+      syncedLyrics: optionalString('syncedLyrics'),
+      plainLyrics: optionalString('plainLyrics'),
+      instrumental: instrumental == true,
+      trackName: optionalString('trackName') ?? optionalString('name'),
+      artistName: optionalString('artistName'),
+      albumName: optionalString('albumName'),
+      durationSeconds: durationSeconds,
     );
   }
 

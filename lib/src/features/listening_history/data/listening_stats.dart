@@ -410,10 +410,15 @@ class ListeningStatsTracker {
   /// collisions match Library and Search consistently.
   static List<RecentAlbumEntry> deriveRecentAlbums(
     List<SongModel> recentlyPlayedSongs, {
+    List<SongModel>? librarySongs,
     int limit = 20,
   }) {
     if (recentlyPlayedSongs.isEmpty) return const [];
-    final grouped = AlbumGrouper.group(recentlyPlayedSongs);
+    final grouped = AlbumGrouper.group(
+      librarySongs == null || librarySongs.isEmpty
+          ? recentlyPlayedSongs
+          : librarySongs,
+    );
     final groupBySongId = <int, GroupedAlbum>{};
     for (final g in grouped) {
       for (final s in g.songs) {

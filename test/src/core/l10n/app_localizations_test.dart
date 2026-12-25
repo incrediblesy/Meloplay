@@ -155,4 +155,12 @@ void main() {
       );
     });
   });
+
+  test('playlistName localizes empty stored names', () {
+    for (final locale in AppLocalizations.supportedLocales) {
+      final l10n = AppLocalizations(locale);
+      expect(l10n.playlistName('  '), l10n.tr('playlistLabel'));
+      expect(l10n.playlistName('Chill'), 'Chill');
+    }
+  });
 }

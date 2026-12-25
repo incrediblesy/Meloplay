@@ -23,6 +23,7 @@ class AnimatedEqBars extends StatefulWidget {
 class _AnimatedEqBarsState extends State<AnimatedEqBars>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
+  bool _reducedMotion = false;
 
   @override
   void initState() {
@@ -31,19 +32,28 @@ class _AnimatedEqBarsState extends State<AnimatedEqBars>
       vsync: this,
       duration: const Duration(milliseconds: 900),
     );
-    if (widget.isPlaying) {
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reducedMotion = MediaQuery.disableAnimationsOf(context);
+    _syncAnimation();
+  }
+
+  void _syncAnimation() {
+    final shouldAnimate = widget.isPlaying && !_reducedMotion;
+    if (shouldAnimate && !_controller.isAnimating) {
       _controller.repeat();
+    } else if (!shouldAnimate && _controller.isAnimating) {
+      _controller.stop();
     }
   }
 
   @override
   void didUpdateWidget(AnimatedEqBars oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.isPlaying && !_controller.isAnimating) {
-      _controller.repeat();
-    } else if (!widget.isPlaying && _controller.isAnimating) {
-      _controller.stop();
-    }
+    _syncAnimation();
   }
 
   @override
@@ -63,7 +73,7 @@ class _AnimatedEqBarsState extends State<AnimatedEqBars>
           final maxHeight = widget.size;
 
           double heightFor(double phase) {
-            if (!widget.isPlaying) return maxHeight * 0.28;
+            if (!widget.isPlaying || _reducedMotion) return maxHeight * 0.28;
             final wave = (math.sin(t + phase) + 1) / 2;
             return maxHeight * (0.25 + 0.75 * wave);
           }

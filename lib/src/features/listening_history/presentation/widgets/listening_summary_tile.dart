@@ -30,36 +30,36 @@ class ListeningSummaryTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 18, color: colorScheme.primary),
+          Icon(icon, size: AppSizing.size18, color: colorScheme.primary),
           const SizedBox(height: AppSpacing.sm),
           Text(
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 18,
+              fontSize: AppSizing.font18,
               fontWeight: FontWeight.w700,
               color: colorScheme.onSurface,
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: AppSpacing.xxs),
           Text(
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 12,
+              fontSize: AppSizing.font12,
               color: ThemeColors.onSurfaceMuted(context),
             ),
           ),
           if (deltaLabel != null) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: AppSpacing.xs),
             Text(
               deltaLabel!,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: AppSizing.font11,
                 fontWeight: FontWeight.w600,
                 color: isPositiveDelta
                     ? colorScheme.primary

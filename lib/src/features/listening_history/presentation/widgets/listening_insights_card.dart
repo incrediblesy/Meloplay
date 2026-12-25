@@ -74,47 +74,47 @@ class ListeningInsightsCard extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.smMd),
             Divider(
-              height: 1,
+              height: AppSizing.strokeThin,
               color: colorScheme.outlineVariant.withValues(
                 alpha: isDark ? 0.16 : 0.3,
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: AppSpacing.smLg),
             _InsightRow(
               icon: Icons.person_outline_rounded,
               label: l10n.tr('topArtist'),
-              value: topArtist ?? unknownLabel,
+              value: l10n.mediaLabel(topArtist, fallback: unknownLabel),
             ),
             const SizedBox(height: AppSpacing.sm),
             _InsightRow(
               icon: Icons.album_outlined,
               label: l10n.tr('topAlbum'),
-              value: topAlbum ?? unknownLabel,
+              value: l10n.mediaLabel(topAlbum, fallback: unknownLabel),
             ),
             if (periodSummary != null && onPeriodChanged != null) ...[
               const SizedBox(height: AppSpacing.smMd),
               Divider(
-                height: 1,
+                height: AppSizing.strokeThin,
                 color: colorScheme.outlineVariant.withValues(
                   alpha: isDark ? 0.16 : 0.3,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.smLg),
               Row(
                 children: [
                   Icon(
                     Icons.bar_chart_rounded,
-                    size: 16,
+                    size: AppSizing.size16,
                     color: colorScheme.primary,
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: AppSpacing.xsSm),
                   Expanded(
                     child: Text(
                       l10n.tr('listeningActivity'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: AppSizing.font12,
                         fontWeight: FontWeight.w600,
                         color: colorScheme.onSurface.withValues(alpha: 0.62),
                       ),
@@ -123,7 +123,7 @@ class ListeningInsightsCard extends StatelessWidget {
                   Text(
                     '${_formatPeriodDuration(l10n, periodSummary!.listeningDuration)} • ${periodSummary!.plays}×',
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: AppSizing.font13,
                       fontWeight: FontWeight.w700,
                       color: colorScheme.onSurface,
                     ),
@@ -158,7 +158,9 @@ class ListeningInsightsCard extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               textAlign: TextAlign.center,
-                              style: const TextStyle(fontSize: 12),
+                              style: const TextStyle(
+                                fontSize: AppSizing.font12,
+                              ),
                             ),
                           ),
                           selected: selectedPeriod == period,
@@ -192,12 +194,12 @@ class _InsightRow extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     return Row(
       children: [
-        Icon(icon, size: 16, color: colorScheme.primary),
-        const SizedBox(width: 6),
+        Icon(icon, size: AppSizing.size16, color: colorScheme.primary),
+        const SizedBox(width: AppSpacing.xsSm),
         Text(
           '$label:',
           style: TextStyle(
-            fontSize: 12.5,
+            fontSize: AppSizing.font12,
             fontWeight: FontWeight.w600,
             color: colorScheme.onSurface.withValues(alpha: 0.62),
           ),
@@ -207,7 +209,7 @@ class _InsightRow extends StatelessWidget {
           child: MarqueeText(
             value,
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: AppSizing.font13,
               fontWeight: FontWeight.w700,
               color: colorScheme.onSurface,
             ),
@@ -238,7 +240,7 @@ class _InsightMetric extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, size: 15, color: colorScheme.primary),
+              Icon(icon, size: AppSizing.size15, color: colorScheme.primary),
               const SizedBox(width: AppSpacing.xs),
               Expanded(
                 child: Text(
@@ -246,7 +248,7 @@ class _InsightMetric extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: AppSizing.font11,
                     fontWeight: FontWeight.w600,
                     color: colorScheme.onSurface.withValues(alpha: 0.6),
                   ),
@@ -260,7 +262,7 @@ class _InsightMetric extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 15,
+              fontSize: AppSizing.font16,
               fontWeight: FontWeight.w700,
               color: colorScheme.onSurface,
             ),

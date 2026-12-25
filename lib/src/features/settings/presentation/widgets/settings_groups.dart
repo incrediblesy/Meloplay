@@ -1,21 +1,21 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:meloplay/src/app/di/service_locator.dart';
+import 'package:meloplay/src/shared/presentation/di/app_scope.dart';
 import 'package:meloplay/src/features/metadata/data/audio_metadata_reader.dart';
 import 'package:meloplay/src/core/l10n/app_localizations.dart';
 import 'package:meloplay/src/app/navigation/app_router.dart';
 import 'package:meloplay/src/features/playback/engine/music_player.dart';
 import 'package:meloplay/src/features/lyrics/data/online_lyrics_service.dart';
-import 'package:meloplay/src/core/storage/app_storage.dart';
-import 'package:meloplay/src/core/storage/hive_box.dart';
 import 'package:meloplay/src/features/appearance/bloc/theme/theme_bloc.dart';
 import 'package:meloplay/src/features/settings/presentation/widgets/settings_group.dart';
 import 'package:meloplay/src/features/settings/presentation/widgets/settings_content.dart';
 import 'package:meloplay/src/features/settings/presentation/widgets/settings_sheets.dart';
-import 'package:meloplay/src/features/home/presentation/widgets/customize_home_sheet.dart';
-import 'package:meloplay/src/features/home/bloc/home_dashboard/home_dashboard_state.dart';
-import 'package:meloplay/src/features/library/presentation/widgets/library_tabs_sheet.dart';
+import 'package:meloplay/src/shared/presentation/config/home_sections_config.dart';
+import 'package:meloplay/src/shared/presentation/sheets/customize_home_sheet.dart';
+import 'package:meloplay/src/shared/presentation/sheets/library_tabs_sheet.dart';
+import 'package:meloplay/src/shared/presentation/config/library_tabs_config.dart';
+import 'package:meloplay/src/core/services/preferences/app_preferences.dart';
 
 class SettingsGroups {
   const SettingsGroups({
@@ -44,49 +44,24 @@ class SettingsGroups {
   final bool isCheckingUpdates;
   final String version;
 
-  ReplayGainMode get _currentReplayGainMode => sl.isRegistered<MusicPlayer>()
-      ? sl<MusicPlayer>().replayGainMode
-      : ReplayGainMode.off;
-
-  OnlineLyricsPolicy get _onlineLyricsPolicy => sl.isRegistered<AppStorage>()
-      ? parseOnlineLyricsPolicy(
-          sl<AppStorage>().getNullable<String>(HiveBox.onlineLyricsPolicyKey),
-        )
-      : OnlineLyricsPolicy.manual;
-
-  bool get _autoUpdateCheck => sl.isRegistered<AppStorage>()
-      ? sl<AppStorage>().getValue<bool>(
-          HiveBox.autoUpdateCheckKey,
-          defaultValue: false,
-        )
-      : false;
-
-  int _visibleHomeSectionsCount() {
-    if (!sl.isRegistered<AppStorage>()) return defaultHomeSectionOrder.length;
-    final rawHidden = sl<AppStorage>().getNullable<List<dynamic>>(
-      HiveBox.homeHiddenSectionsKey,
-    );
-    final hiddenCount = rawHidden == null
-        ? 0
-        : rawHidden
-              .map((e) => e.toString())
-              .where(defaultHomeSectionOrder.contains)
-              .toSet()
-              .length;
-    final visible = defaultHomeSectionOrder.length - hiddenCount;
-    return visible > 0 ? visible : defaultHomeSectionOrder.length;
-  }
-
   List<SettingsGroupData> build(
     BuildContext context,
     AppLocalizations l10n,
     ThemeState themeState,
     String currentLangLabel,
   ) {
-    final visibleHomeSections = _visibleHomeSectionsCount();
-    final visibleLibraryTabs = resolveVisibleLibraryTabs(
-      sl.isRegistered<AppStorage>() ? sl<AppStorage>() : null,
-    ).length;
+    final storage = AppScope.maybe<AppPreferences>(context);
+    final currentReplayGainMode =
+        AppScope.maybe<MusicPlayer>(context)?.replayGainMode ??
+        ReplayGainMode.off;
+    final onlineLyricsPolicy = parseOnlineLyricsPolicy(
+      storage?.get<String>(PreferenceKey.onlineLyricsPolicy),
+    );
+    final autoUpdateCheck =
+        storage?.getOrDefault<bool>(PreferenceKey.autoUpdateCheck, false) ??
+        false;
+    final visibleHomeSections = resolveVisibleHomeSections(storage).length;
+    final visibleLibraryTabs = resolveVisibleLibraryTabs(storage).length;
 
     return [
       (
@@ -190,14 +165,14 @@ class SettingsGroups {
             icon: Icons.graphic_eq_rounded,
             title: l10n.tr('replayGain'),
             subtitle: l10n.tr('replayGainSub'),
-            value: replayGainLabel(l10n, _currentReplayGainMode),
+            value: replayGainLabel(l10n, currentReplayGainMode),
             searchKeywords: [
               l10n.tr('replayGainTrack'),
               l10n.tr('replayGainAlbum'),
             ],
             onTap: () => showReplayGainSheet(
               context,
-              currentMode: _currentReplayGainMode,
+              currentMode: currentReplayGainMode,
               onChanged: refresh,
             ),
           ),
@@ -254,10 +229,10 @@ class SettingsGroups {
           SettingsRow(
             icon: Icons.lyrics_outlined,
             title: l10n.tr('onlineLyrics'),
-            value: onlineLyricsPolicyLabel(l10n, _onlineLyricsPolicy),
+            value: onlineLyricsPolicyLabel(l10n, onlineLyricsPolicy),
             onTap: () => showOnlineLyricsPolicySheet(
               context,
-              current: _onlineLyricsPolicy,
+              current: onlineLyricsPolicy,
               onChanged: refresh,
             ),
           ),
@@ -267,13 +242,10 @@ class SettingsGroups {
             subtitle: l10n.tr('autoUpdateCheckSub'),
             showChevron: false,
             trailing: Switch(
-              value: _autoUpdateCheck,
+              value: autoUpdateCheck,
               onChanged: (value) async {
-                if (sl.isRegistered<AppStorage>()) {
-                  await sl<AppStorage>().setValue(
-                    HiveBox.autoUpdateCheckKey,
-                    value,
-                  );
+                if (storage != null) {
+                  await storage.set(PreferenceKey.autoUpdateCheck, value);
                 }
                 if (context.mounted) refresh();
               },

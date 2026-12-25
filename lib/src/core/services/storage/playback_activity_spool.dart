@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:meloplay/src/features/playback/engine/playback_accounting.dart';
+import 'package:meloplay/src/core/diagnostics/error_logger.dart';
+import 'package:meloplay/src/core/services/storage/playback_activity.dart';
 
 /// Independent of Hive so a shutdown can preserve deltas even when Hive
 /// cannot create its transaction journal.
@@ -60,16 +62,73 @@ class PlaybackActivitySpool {
 
   Future<void> replay(PersistPlaybackActivity persist) async {
     for (final file in await _entries()) {
-      final data =
-          jsonDecode(await file.readAsString()) as Map<String, Object?>;
+      final String songId;
+      final int seconds;
+      final int plays;
+      final DateTime now;
+      try {
+        final decoded = jsonDecode(await file.readAsString());
+        if (decoded is! Map) throw const FormatException('Invalid spool entry');
+        final data = Map<String, Object?>.from(decoded);
+        final rawSongId = data['songId'];
+        final rawSeconds = data['seconds'];
+        final rawPlays = data['plays'];
+        final rawNow = data['now'];
+        if (rawSongId is! String ||
+            rawSongId.isEmpty ||
+            rawSeconds is! int ||
+            rawSeconds < 0 ||
+            rawPlays is! int ||
+            rawPlays < 0 ||
+            rawNow is! String) {
+          throw const FormatException('Invalid spool entry');
+        }
+        songId = rawSongId;
+        seconds = rawSeconds;
+        plays = rawPlays;
+        now = DateTime.parse(rawNow);
+      } catch (error, stack) {
+        // A single corrupt/unreadable spool file must not brick startup recovery.
+        unawaited(
+          ErrorLogger.instance.recordError(
+            error,
+            stack,
+            context: 'PlaybackActivitySpoolReplay',
+          ),
+        );
+        try {
+          await file.delete();
+        } catch (deleteError, deleteStack) {
+          unawaited(
+            ErrorLogger.instance.recordError(
+              deleteError,
+              deleteStack,
+              context: 'PlaybackActivitySpoolCleanup',
+            ),
+          );
+        }
+        continue;
+      }
+      // Persistence failures must propagate so recovery stays gated and the
+      // spool file is retried later; only malformed files are discarded.
       await persist(
         activityId: _id(file),
-        songId: data['songId'] as String,
-        addedSeconds: data['seconds'] as int,
-        addedPlays: data['plays'] as int,
-        now: DateTime.parse(data['now'] as String),
+        songId: songId,
+        addedSeconds: seconds,
+        addedPlays: plays,
+        now: now,
       );
-      await file.delete();
+      try {
+        await file.delete();
+      } catch (error, stack) {
+        unawaited(
+          ErrorLogger.instance.recordError(
+            error,
+            stack,
+            context: 'PlaybackActivitySpoolDelete',
+          ),
+        );
+      }
     }
   }
 }

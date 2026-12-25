@@ -62,13 +62,18 @@ class ReplayGainTags {
     // Attenuation-only clamp: [-18 dB, 0 dB].
     final clampedDb = gainDb.clamp(-18.0, 0.0);
     var scale = math.pow(10.0, clampedDb / 20.0).toDouble();
+    scale = scale.clamp(0.125, 1.0);
 
-    // Prevent clipping if peak metadata is valid and positive.
-    if (peak != null && peak.isFinite && peak > 0.0 && scale * peak > 1.0) {
-      scale = 1.0 / peak;
+    // Prevent clipping if peak metadata is valid and positive. Re-apply after
+    // the lower-bound clamp so a malformed peak can never push scale*peak > 1.
+    if (peak != null && peak.isFinite && peak > 0.0) {
+      final peakCeiling = 1.0 / peak;
+      if (peakCeiling < scale) {
+        scale = peakCeiling.clamp(0.0001, 1.0);
+      }
     }
 
-    return scale.clamp(0.125, 1.0);
+    return scale;
   }
 }
 

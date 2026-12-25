@@ -1,7 +1,7 @@
 import 'package:meloplay/src/shared/media/library/album_grouper.dart';
 import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/features/listening_history/data/listening_stats.dart';
-import 'package:meloplay/src/features/library/data/repositories/song_repository.dart';
+import 'package:meloplay/src/features/library/data/song_catalog.dart';
 
 typedef RankedArtist = ({ArtistModel artist, int plays});
 typedef RankedAlbum = ({AlbumModel album, int plays});
@@ -26,7 +26,7 @@ class ListeningInsights {
   final List<RankedAlbum> albums;
 
   static Future<ListeningInsights> load(
-    SongRepository repository,
+    SongCatalog repository,
     ListeningStatsPeriod period, {
     int trackLimit = 10,
   }) async {

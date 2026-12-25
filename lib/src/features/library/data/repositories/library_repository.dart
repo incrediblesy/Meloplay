@@ -4,23 +4,29 @@ import 'package:meloplay/src/shared/media/library/media_library.dart';
 import 'package:meloplay/src/shared/media/library/media_library_index.dart';
 import 'package:meloplay/src/core/storage/app_storage.dart';
 import 'package:meloplay/src/core/storage/hive_box.dart';
+import 'package:meloplay/src/core/storage/storage_mutation_coordinator.dart';
 import 'package:meloplay/src/features/library/data/library_filter_policy.dart';
+import 'package:meloplay/src/features/library/data/library_catalog.dart';
 
-class LibraryRepository {
+class LibraryRepository implements LibraryCatalog {
   LibraryRepository({
     required MediaLibrary audioQuery,
     required AppStorage storage,
     MediaLibraryIndex? libraryIndex,
+    StorageMutationCoordinator? coordinator,
   }) : _mediaLibrary = audioQuery,
        _storage = storage,
-       _libraryIndex = libraryIndex;
+       _libraryIndex = libraryIndex,
+       _coordinator = coordinator;
 
   final MediaLibrary _mediaLibrary;
   final AppStorage _storage;
   final MediaLibraryIndex? _libraryIndex;
+  final StorageMutationCoordinator? _coordinator;
 
   bool get _hasActiveFilters => LibraryFilterPolicy.hasActiveFilters(_storage);
 
+  @override
   Future<List<SongModel>> getSongs() async {
     final sortTypeIndex = _storage.getValue<int>(
       HiveBox.songSortTypeKey,
@@ -50,11 +56,13 @@ class LibraryRepository {
 
   /// Queries all device songs without applying scan filters (used by Scan
   /// Settings to discover all folders, including currently excluded ones).
+  @override
   Future<List<SongModel>> getAllSongsUnfiltered() => _mediaLibrary.querySongs();
 
   List<SongModel> _applyFilters(List<SongModel> songs) =>
       LibraryFilterPolicy.apply(songs, _storage);
 
+  @override
   Future<List<SongModel>> getSongsByAlbum(
     int albumId, {
     String? groupKey,
@@ -108,6 +116,7 @@ class LibraryRepository {
     return const [];
   }
 
+  @override
   Future<List<SongModel>> getSongsByArtist(
     int artistId, {
     String? artistName,
@@ -150,6 +159,7 @@ class LibraryRepository {
     return const [];
   }
 
+  @override
   Future<List<SongModel>> getSongsByGenre(int genreId) async {
     final songs = await _mediaLibrary.querySongsFrom(
       AudioCollectionFilter.genreId,
@@ -176,6 +186,14 @@ class LibraryRepository {
       if (snapshot.rawSongs.isNotEmpty) {
         return const [];
       }
+    }
+    if (_hasActiveFilters) {
+      final filteredSongs = await _filteredSongsForCollections();
+      if (filteredSongs.isNotEmpty) {
+        return AlbumGrouper.group(filteredSongs).map((g) => g.album).toList();
+      }
+      if (_libraryIndex != null) return const [];
+      return const [];
     }
     final filteredSongs = await _filteredSongsForCollections();
     if (filteredSongs.isNotEmpty) {
@@ -262,7 +280,22 @@ class LibraryRepository {
   );
 
   Future<void> sortSongs(int sortField, int sortOrder) async {
-    await _storage.setValue(HiveBox.songSortTypeKey, sortField);
-    await _storage.setValue(HiveBox.songOrderTypeKey, sortOrder);
+    if (sortField < 0 || sortField >= SongSortField.values.length) {
+      throw ArgumentError.value(sortField, 'sortField');
+    }
+    if (sortOrder < 0 || sortOrder >= SortOrder.values.length) {
+      throw ArgumentError.value(sortOrder, 'sortOrder');
+    }
+    Future<void> write() async {
+      await _storage.setValue(HiveBox.songSortTypeKey, sortField);
+      await _storage.setValue(HiveBox.songOrderTypeKey, sortOrder);
+    }
+
+    final coordinator = _coordinator;
+    if (coordinator == null) {
+      await write();
+    } else {
+      await coordinator.runExclusive(write);
+    }
   }
 }

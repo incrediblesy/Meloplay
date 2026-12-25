@@ -51,8 +51,13 @@ class Id3MetadataParser {
       if (frameSize <= 0 || pos + frameSize > tagEnd) break;
       frameCount++;
 
-      // Skip compressed/encrypted/unsynchronized frames.
-      if ((flag2 & 0x0E) == 0 && frameSize <= maxLyricsBytes) {
+      // Skip compressed/encrypted/unsynchronized frames using version-specific
+      // format flags (v2.3: compression/encryption/grouping; v2.4: grouping/
+      // compression/encryption/unsync/data-length-indicator).
+      final unsupportedFrame = major == 3
+          ? (flag2 & 0xE0) != 0
+          : (flag2 & 0x4F) != 0;
+      if (!unsupportedFrame && frameSize <= maxLyricsBytes) {
         final payload = bytes.sublist(pos, pos + frameSize);
         if (id == 'SYLT' && syncedLines.isEmpty) {
           syncedLines = parseSyltFrame(payload);

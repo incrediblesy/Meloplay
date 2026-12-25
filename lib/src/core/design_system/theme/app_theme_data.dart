@@ -57,7 +57,80 @@ class AppThemeData {
     final baseTextTheme = isDark
         ? ThemeData.dark(useMaterial3: true).textTheme
         : ThemeData.light(useMaterial3: true).textTheme;
-    final textTheme = baseTextTheme.apply(fontFamily: fontFamily);
+    final textTheme = baseTextTheme
+        .apply(fontFamily: fontFamily)
+        .copyWith(
+          displaySmall: baseTextTheme.displaySmall?.copyWith(
+            fontFamily: fontFamily,
+            fontSize: AppSizing.font30,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.5,
+          ),
+          headlineSmall: baseTextTheme.headlineSmall?.copyWith(
+            fontFamily: fontFamily,
+            fontSize: AppSizing.font24,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.3,
+          ),
+          titleLarge: baseTextTheme.titleLarge?.copyWith(
+            fontFamily: fontFamily,
+            fontSize: AppSizing.font20,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.2,
+          ),
+          titleMedium: baseTextTheme.titleMedium?.copyWith(
+            fontFamily: fontFamily,
+            fontSize: AppSizing.font18,
+            fontWeight: FontWeight.w600,
+          ),
+          titleSmall: baseTextTheme.titleSmall?.copyWith(
+            fontFamily: fontFamily,
+            fontSize: AppSizing.font16,
+            fontWeight: FontWeight.w600,
+          ),
+          bodyLarge: baseTextTheme.bodyLarge?.copyWith(
+            fontFamily: fontFamily,
+            fontSize: AppSizing.font14,
+            fontWeight: FontWeight.w500,
+          ),
+          bodyMedium: baseTextTheme.bodyMedium?.copyWith(
+            fontFamily: fontFamily,
+            fontSize: AppSizing.font13,
+          ),
+          bodySmall: baseTextTheme.bodySmall?.copyWith(
+            fontFamily: fontFamily,
+            fontSize: AppSizing.font12,
+          ),
+          labelLarge: baseTextTheme.labelLarge?.copyWith(
+            fontFamily: fontFamily,
+            fontSize: AppSizing.font14,
+            fontWeight: FontWeight.w600,
+          ),
+          labelMedium: baseTextTheme.labelMedium?.copyWith(
+            fontFamily: fontFamily,
+            fontSize: AppSizing.font12,
+            fontWeight: FontWeight.w500,
+          ),
+          labelSmall: baseTextTheme.labelSmall?.copyWith(
+            fontFamily: fontFamily,
+            fontSize: AppSizing.font11,
+            fontWeight: FontWeight.w600,
+          ),
+        );
+    final buttonShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadius.card),
+    );
+    const buttonPadding = EdgeInsets.symmetric(
+      horizontal: AppSpacing.md,
+      vertical: AppSpacing.xsSm,
+    );
+    const buttonTextStyle = TextStyle(
+      fontSize: AppSizing.font14,
+      fontWeight: FontWeight.w600,
+    );
+    final inputFill = isDark
+        ? Colors.white.withValues(alpha: 0.06)
+        : Colors.black.withValues(alpha: 0.04);
 
     return ThemeData(
       useMaterial3: true,
@@ -81,20 +154,22 @@ class AppThemeData {
             ? SystemUiOverlayStyle.light
             : SystemUiOverlayStyle.dark,
         titleTextStyle: TextStyle(
-          fontSize: 24,
+          fontSize: AppSizing.font24,
           fontWeight: FontWeight.w600,
           letterSpacing: -0.3,
           color: colorScheme.onSurface,
         ),
       ),
       actionIconTheme: ActionIconThemeData(
-        backButtonIconBuilder: (context) =>
-            const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+        backButtonIconBuilder: (context) => const Icon(
+          Icons.arrow_back_ios_new_rounded,
+          size: AppSizing.size20,
+        ),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        height: 56,
+        height: AppSizing.size56,
         indicatorColor: colorScheme.primary.withValues(alpha: 0.16),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       ),
@@ -105,13 +180,100 @@ class AppThemeData {
         labelColor: colorScheme.onSurface,
         unselectedLabelColor: colorScheme.onSurface.withValues(alpha: 0.52),
         labelStyle: const TextStyle(
-          fontSize: 15,
+          fontSize: AppSizing.font16,
           fontWeight: FontWeight.w700,
           letterSpacing: -0.1,
         ),
         unselectedLabelStyle: const TextStyle(
-          fontSize: 15,
+          fontSize: AppSizing.font16,
           fontWeight: FontWeight.w500,
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, AppSizing.buttonRegular),
+          padding: buttonPadding,
+          shape: buttonShape,
+          textStyle: buttonTextStyle,
+          tapTargetSize: MaterialTapTargetSize.padded,
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, AppSizing.buttonRegular),
+          padding: buttonPadding,
+          shape: buttonShape,
+          textStyle: buttonTextStyle,
+          tapTargetSize: MaterialTapTargetSize.padded,
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          minimumSize: const Size(0, AppSizing.buttonRegular),
+          padding: buttonPadding,
+          shape: buttonShape,
+          textStyle: buttonTextStyle,
+          tapTargetSize: MaterialTapTargetSize.padded,
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          minimumSize: const Size(0, AppSizing.buttonRegular),
+          padding: buttonPadding,
+          shape: buttonShape,
+          textStyle: buttonTextStyle,
+          tapTargetSize: MaterialTapTargetSize.padded,
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          minimumSize: const Size.square(AppSizing.touchTarget),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+        ),
+      ),
+      listTileTheme: ListTileThemeData(
+        minTileHeight: AppSizing.touchTarget,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.mdSm,
+          vertical: AppSpacing.xxs,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+        ),
+        labelStyle: const TextStyle(
+          fontSize: AppSizing.font12,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: inputFill,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.mdSm,
+          vertical: AppSpacing.mdSm,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          borderSide: BorderSide.none,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          borderSide: BorderSide(
+            color: colorScheme.primary,
+            width: AppSizing.strokeMedium,
+          ),
         ),
       ),
       sliderTheme: SliderThemeData(

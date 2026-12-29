@@ -824,6 +824,32 @@ void main() {
     },
   );
 
+  test('frozen 2.4.6 v3 backup fixture remains restorable', () async {
+    final raw = await File('test/fixtures/backup_v3_2_4_6.json').readAsString();
+    final payload = BackupService.decodeBackup(raw);
+    expect(payload.tracks['1']?.title, 'Fixture Track');
+    expect(payload.tracks['2'], isNull);
+    target.library = [
+      SongModel({
+        '_id': 42,
+        'title': 'Fixture Track',
+        'artist': 'Fixture Artist',
+        '_data': '/storage/Music/fixture.mp3',
+        'duration': 180000,
+      }),
+    ];
+    final summary = await target.service.restoreFromJson(
+      raw,
+      mode: BackupRestoreMode.replace,
+    );
+    expect(summary.favoritesCount, 1);
+    expect(summary.playlistsCount, 1);
+    expect(target.storage.getNullable<String>(HiveBox.localeKey), 'en');
+    final playlists = await target.db.getPlaylists();
+    expect(playlists.single.playlist, 'Fixture Playlist');
+    expect(target.db.getStoredSongIds(playlists.single.id), [42]);
+  });
+
   test(
     'concurrent preferences, playback and another restore wait for rollback',
     () async {

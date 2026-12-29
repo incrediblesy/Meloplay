@@ -345,7 +345,9 @@ class _GroupedSwitchCard extends StatelessWidget {
               ),
             SwitchListTile(
               dense: true,
-              contentPadding: const EdgeInsets.only(right: AppSpacing.xs),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.smMd,
+              ),
               value: children[i].value,
               onChanged: children[i].onChanged,
               secondary: Icon(
@@ -433,7 +435,7 @@ class _CustomSeedColorCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: ListTile(
         dense: true,
-        contentPadding: const EdgeInsets.only(right: AppSpacing.xs),
+        contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.smMd),
         onTap: () => _pickCustomColor(context),
         leading: Container(
           width: AppSizing.size28,

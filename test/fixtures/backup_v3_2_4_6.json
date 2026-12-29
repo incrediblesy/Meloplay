@@ -1,0 +1,42 @@
+{
+  "version": 3,
+  "tracks": {
+    "1": {
+      "title": "Fixture Track",
+      "artist": "Fixture Artist",
+      "fileName": "fixture.mp3",
+      "durationMs": 180000
+    },
+    "2": null
+  },
+  "favoriteIds": ["1"],
+  "playCounts": {"1": 5},
+  "settings": {
+    "theme": "violet",
+    "themeMode": 2,
+    "locale": "en",
+    "equalizerEnabled": true
+  },
+  "playlists": [
+    {
+      "name": "Fixture Playlist",
+      "trackRefs": ["1"],
+      "description": "Frozen 2.4.6 backup fixture",
+      "isPinned": false,
+      "pinOrder": 0,
+      "smartDefinition": null,
+      "cover": null
+    }
+  ],
+  "listeningHistory": {
+    "lifetimeSeconds": 60,
+    "lifetimePlays": 1,
+    "daily": {"2026-12-10": {"seconds": 60, "plays": 1}},
+    "dailySongPlays": {"2026-12-10": {"1": 1}},
+    "recentIds": ["1"]
+  },
+  "lyrics": {
+    "1": {"text": "[00:01.00]Fixture lyric", "offsetMs": 0}
+  },
+  "launcherIcon": "midnight"
+}

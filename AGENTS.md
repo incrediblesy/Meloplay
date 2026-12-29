@@ -8,7 +8,7 @@ Meloplay is an Android-only, offline-first local music player written in Flutter
 - `lib/src/core/` contains design-system tokens, localization, storage/recovery primitives, diagnostics, platform adapters, and update checks. It is infrastructure-only.
 - `lib/src/shared/media/` owns neutral media models, the MediaStore gateway/index, canonical album grouping, artwork, and reusable media UI. `lib/src/shared/presentation/` owns app-wide widgets. There is no `core/shared/`.
 - Feature behavior belongs in `lib/src/features/<feature>/`: `appearance`, `backup`, `equalizer`, `home`, `library`, `listening_history`, `lyrics`, `metadata`, `playback`, `playlists`, `search`, `settings`. Data, repository, and engine code stays UI-free and must not import `lib/src/app/` or UI APIs (`BuildContext`, `Navigator`, messengers).
-- Read `docs/ARCHITECTURE.md` before changing playback coordination, tag recovery, backup/restore, playback accounting, lyrics resolution, or appearance.
+- Read `docs/ARCHITECTURE.md` before changing playback coordination, tag recovery, backup/restore, playback accounting, lyrics resolution, or appearance. Stability, CI, coverage, device-matrix, and release practices live in `docs/STABILITY.md`.
 - Mandatory invariants live in `.agents/rules/*.md`. Scoped workflows live in `.agents/skills/`: project skills are named `meloplay-*`; curated official Flutter/Dart skills are named `flutter-*` / `dart-*`. Precedence: user instructions → `.agents/rules/` → project `meloplay-*` skills → generic official skills.
 - The Dart MCP server is configured in `opencode.jsonc` for analyzer diagnostics, tests, formatting, and runtime inspection/hot reload. Use project commands for verification and reporting.
 

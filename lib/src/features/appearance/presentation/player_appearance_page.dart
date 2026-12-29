@@ -152,8 +152,8 @@ class PlayerAppearancePage extends StatelessWidget {
                 child: Column(
                   children: [
                     SwitchListTile(
-                      contentPadding: const EdgeInsets.only(
-                        right: AppSpacing.xs,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.smMd,
                       ),
                       secondary: Icon(
                         Icons.format_color_fill_rounded,
@@ -185,8 +185,8 @@ class PlayerAppearancePage extends StatelessWidget {
                       color: ThemeColors.dividerSubtle(context),
                     ),
                     SwitchListTile(
-                      contentPadding: const EdgeInsets.only(
-                        right: AppSpacing.xs,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.smMd,
                       ),
                       secondary: Icon(
                         Icons.dock_rounded,
@@ -218,8 +218,8 @@ class PlayerAppearancePage extends StatelessWidget {
                       color: ThemeColors.dividerSubtle(context),
                     ),
                     SwitchListTile(
-                      contentPadding: const EdgeInsets.only(
-                        right: AppSpacing.xs,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.smMd,
                       ),
                       secondary: Icon(
                         Icons.queue_music_rounded,

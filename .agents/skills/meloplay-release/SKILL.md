@@ -49,4 +49,4 @@ git commit -m "release: vX.Y.Z - <concise summary>"
 git tag -a vX.Y.Z -m "Release vX.Y.Z"
 git push origin main vX.Y.Z
 ```
-- Never force-push or move an already-published release tag unless explicitly instructed by the user.
+- Published tags are immutable. Never force-push or move a tag unless the release workflow failed without publishing a GitHub Release and the user explicitly approves the rewrite.

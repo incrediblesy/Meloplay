@@ -17,6 +17,7 @@ jobs:
   analyze_and_test:
     name: Format, Analyze & Test
     runs-on: ubuntu-latest
+    timeout-minutes: 35
 
     steps:
       - uses: actions/checkout@v5
@@ -39,6 +40,9 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Verify lockfile is up to date
+        run: git diff --exit-code -- pubspec.lock
+
       - name: Verify Dart formatting
         run: dart format --output=none --set-exit-if-changed lib test
 
@@ -47,6 +51,9 @@ jobs:
 
       - name: Run Flutter tests with coverage
         run: flutter test --coverage
+
+      - name: Enforce coverage floor
+        run: dart run tool/check_coverage.dart coverage/lcov.info 50
 
       - name: Upload coverage artifact
         uses: actions/upload-artifact@v4
@@ -60,3 +67,6 @@ jobs:
           flutter build apk --debug --config-only
           cd android
           gradle :app:testDebugUnitTest
+
+      - name: Build debug APK
+        run: flutter build apk --debug

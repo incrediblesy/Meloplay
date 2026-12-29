@@ -62,7 +62,28 @@ Hive storage uses Hive Community Edition (`hive_ce` / `hive_ce_flutter`), retain
 
 The composition root is `lib/src/app/`: `bootstrap/` sequences recovery before normal providers, `di/service_locator.dart` owns singleton wiring, `navigation/` owns route construction, and `shell/home_page.dart` retains the tab state. `lib/main.dart` delegates to `app/bootstrap/app_bootstrap.dart`.
 
-`core/` contains design-system widgets/theme, localization, diagnostics, platform adapters, shared storage primitives, and update checks. It is not the owner of feature repositories. `shared/` is the cross-feature layer: neutral MediaStore models and the canonical media gateway/index/grouping live in `shared/media/`, while reusable app-wide presentation widgets live in `shared/presentation/`. There is no `core/shared/` tree.
+`core/` contains design-system widgets/theme, localization, diagnostics, platform adapters, shared storage primitives, preferences/contracts, and update checks. It is not the owner of feature repositories. `shared/` is the cross-feature layer: neutral MediaStore models and the canonical media gateway/index/grouping live in `shared/media/`; feature-agnostic shared widgets live in `shared/presentation/`, while feature-coupled app-wide widgets (mini-player, seek bar, song lists, sheets, collection scaffold) live in `app/widgets/`. There is no `core/shared/` tree.
+
+### Dependency injection & contracts
+
+`AppScope` (`shared/presentation/di/app_scope.dart`) is wired once by `MyApp` with an explicit allowlist resolver in `app/di/presentation_service_resolver.dart`. Presentation resolves only documented contracts/preferences through it, never `service_locator.dart` or `sl<...>()`:
+
+- `AppPreferences` / `PreferenceKey` hide Hive keys and storage writes
+- `LibraryCatalog`, `SongCatalog`, `PinnedPlaylistReader`, `LyricsResolverFactory`, and `ExclusiveMutationRunner` are presentation-facing contracts implemented by feature repositories/services
+- `LibraryRepository`, `SongRepository`, `PlaylistDB`, and `StorageMutationCoordinator` implement those contracts
+
+Architecture guardrails enforce these boundaries in CI.
+
+### Design system & UI consistency
+
+`core/design_system/` owns:
+
+- canonical spacing/radius/sizing/stroke/line-height tokens and semantic `AppArtworkColors`
+- `AppMotion` reduced-motion-aware durations
+- shared `AppSurfaceCard`, `AppListTile`, `AppIconButton`, `AppStateViews`, `ImmersiveScaffold`, `ThemedScaffold`, and sheet helpers (`AppBottomSheet`, `AppSheetActions`, `AppSortSheet`)
+- button/input/list/chip themes and canonical typography roles in `AppThemeData`
+
+Sorting across songs and collections uses `showAppSortSheet`. Full-screen custom surfaces use `ImmersiveScaffold`; standard pages use `ThemedScaffold`; collection pages use `SmartCollectionScaffold`. Golden/consistency tests live under `test/src/core/design_system/`; stability practices live in `docs/STABILITY.md`.
 
 Feature owners include `library/` (LibraryBloc, filter policy, scan, favorites, and media deletion), `playback/` (the authoritative `MusicPlayer` and player UI), `playlists/` (playlist UI, record queries, and recovery snapshots), `listening_history/` (recents, history aggregation, and insights), `lyrics/`, `metadata/`, `appearance/`, `equalizer/`, `backup/`, `settings/`, `home/`, and `search/`. `SongRepository` coordinates mutations spanning these feature boundaries; backup/recovery remains gated by app bootstrap.
 

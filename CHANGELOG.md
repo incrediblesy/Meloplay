@@ -5,6 +5,13 @@ Unreleased changes on `main` are listed under **Unreleased** and are not shipped
 
 ## [Unreleased]
 
+## [2.4.8] - 2026-12-30
+
+- Fixed card-contained settings tiles retaining their internal horizontal padding while standalone sheet tiles align to content edges.
+- Added frozen 2.4.6 backup-v3 restore compatibility coverage, malformed-storage and parser resilience suites, and 10k-song performance budgets.
+- Added CI lockfile verification, a 50% line-coverage floor, full debug APK build validation, and workflow timeouts.
+- Documented stability practices, immutable release tags, and the Flutter/AGP Kotlin compatibility flags.
+
 ## [2.4.7] - 2026-12-25
 
 - Hardened playback coordination with atomic checkpoints, serialized queue commands, safe restore of temporarily unavailable tracks, and corrected play-count/accounting edge cases.
